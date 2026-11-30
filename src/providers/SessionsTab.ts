@@ -104,7 +104,7 @@ export function createSessionsTab(
           await vscode.commands.executeCommand("argus.sessions.installHooks");
           return;
         case "refreshSessions":
-          await sessions.refreshPrs();
+          await sessions.refreshPrs(true);
           return;
         case "markSessionRead":
           sessions.markRead(msg.sessionId);
