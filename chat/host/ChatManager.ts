@@ -16,6 +16,7 @@ import { BranchCache } from "./branchCache";
 import { ChatPanel } from "./ChatPanel";
 import { hasTranscript, readPanelState } from "./restore";
 import { ChatSession } from "./ChatSession";
+import { signInToClaude } from "./claudeLogin";
 import { DaemonClient } from "./daemonClient";
 import { forkTranscript } from "./history";
 import { SavedTab, tabsToSave, unrestored } from "./savedTabs";
@@ -241,6 +242,43 @@ export class ChatManager implements vscode.Disposable {
 
   public respond(sessionId: string, id: string, decision: PermissionDecision): void {
     this.sessions.get(sessionId)?.respond(id, decision);
+  }
+
+  // Signs Claude Code in through this chat's Claude process when it has one, so the chat carries on as it is.
+  // Every chat then stops offering to sign in; one whose process still can't reach Claude offers again.
+  public async signIn(session?: ChatSession): Promise<boolean> {
+    const cwd = session?.meta.cwd ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    const claudePath = session?.claudePath ?? findClaude(vscode.workspace.getConfiguration("argus.chat").get<string>("claudePath", ""));
+    try {
+      if (!(await signInToClaude({ query: session?.activeQuery, cwd, claudePath }))) {
+        return false;
+      }
+    } catch (error) {
+      void vscode.window.showErrorMessage(`Argus: couldn't sign in to Claude: ${error instanceof Error ? error.message : String(error)}`);
+      return false;
+    }
+    this.sessions.forEach((entry) => entry.signedIn());
+    this.deps.signedIn();
+    void vscode.window.showInformationMessage("Argus: signed in to Claude. Send your message again in any chat that failed.");
+    return true;
+  }
+
+  // One prompt at a time, however many chats hit the expired sign-in.
+  private offeringSignIn = false;
+
+  private async offerSignIn(session: ChatSession): Promise<void> {
+    if (this.offeringSignIn) {
+      return;
+    }
+    this.offeringSignIn = true;
+    try {
+      const choice = await vscode.window.showWarningMessage("Argus: Claude Code's sign-in has expired, so chats can't reach Claude.", "Sign In");
+      if (choice === "Sign In") {
+        await this.signIn(this.sessions.get(session.sessionId));
+      }
+    } finally {
+      this.offeringSignIn = false;
+    }
   }
 
   public send(sessionId: string, text: string): void {
@@ -678,7 +716,14 @@ export class ChatManager implements vscode.Disposable {
     void this.context.globalState.update(SESSION_CHOICES_KEY, { ...choices, [session.sessionId]: { ...started, ...choices[session.sessionId] } });
     session.onNewAgent((request) => void this.newAgent(session.sessionId, request));
     let status = session.meta.status;
+    let signInNeeded = Boolean(session.meta.signInNeeded);
     session.onMessage((message) => {
+      if (message.type === "meta" && Boolean(message.meta.signInNeeded) !== signInNeeded) {
+        signInNeeded = !signInNeeded;
+        if (signInNeeded) {
+          void this.offerSignIn(session);
+        }
+      }
       if (message.type === "meta" && message.meta.status !== status) {
         status = message.meta.status;
         this.deps.setLiveChats(() => this.liveChats());

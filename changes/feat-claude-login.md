@@ -1,0 +1,1 @@
+- Sign in to Claude from Argus when Claude Code's sign-in expires: a **Sign In** prompt, a **Sign in to Claude** chip in the chat header, `/login` and **Argus: Sign In to Claude** open the claude.ai sign-in page and pick the new sign-in up without a terminal.

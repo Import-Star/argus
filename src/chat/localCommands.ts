@@ -35,7 +35,7 @@ export const LOCAL_COMMANDS = [
   { name: "copy", description: "Copy Claude's last response (or the Nth-latest)", argumentHint: "[N]" },
   { name: "branch", aliases: ["fork"], description: "Copy this conversation into a new chat from here", argumentHint: "" },
   { name: "plan", description: "Switch to plan mode, or open the plan pane", argumentHint: "" },
-  { name: "login", description: "Sign in to Claude Code in a terminal", argumentHint: "" },
+  { name: "login", description: "Sign in to Claude Code with your Claude subscription", argumentHint: "" },
   { name: "logout", description: "Sign out of Claude Code in a terminal", argumentHint: "" },
   { name: "plugin", description: "Manage Claude Code plugins in a terminal", argumentHint: "" },
   { name: "feedback", aliases: ["bug"], description: "Send feedback to Anthropic in a terminal", argumentHint: "" },
@@ -56,7 +56,7 @@ export const PANEL_COMMANDS = ["mcp", "permissions", "hooks", "context", "usage"
 export const PICKER_COMMANDS = ["model", "effort", "output-style", "advisor", "autocompact", "color"] as const satisfies readonly LocalCommandName[];
 export const CLI_COMMANDS = ["export", "copy", "branch", "plan"] as const satisfies readonly LocalCommandName[];
 // These need the CLI's interactive screens, so Argus runs `claude /<command>` in a VS Code terminal.
-export const TERMINAL_COMMANDS = ["login", "logout", "plugin", "feedback", "privacy-settings", "install-github-app", "install-slack-app", "web-setup", "remote-env", "teleport", "ultraplan", "ultrareview", "autofix-pr"] as const satisfies readonly LocalCommandName[];
+export const TERMINAL_COMMANDS = ["logout", "plugin", "feedback", "privacy-settings", "install-github-app", "install-slack-app", "web-setup", "remote-env", "teleport", "ultraplan", "ultrareview", "autofix-pr"] as const satisfies readonly LocalCommandName[];
 
 export type PanelKind = (typeof PANEL_COMMANDS)[number];
 export type PickerName = (typeof PICKER_COMMANDS)[number];

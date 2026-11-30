@@ -14,6 +14,7 @@ export const activateChat: ActivateChat = (context, deps) => {
     send: (sessionId, text) => manager.send(sessionId, text),
     closeSession: (sessionId) => manager.closeSession(sessionId),
     showSearch: () => manager.showSearch(),
+    signIn: () => manager.signIn(),
     onDidChangePending: manager.onDidChangePending,
     dispose: () => manager.dispose()
   };

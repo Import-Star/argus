@@ -658,6 +658,7 @@ export class AgentSession {
 
   private track(message: SDKMessage): void {
     if (message.type === "assistant") {
+      this.trackSignIn(message.error, message.message.model);
       this.trackEdits(message.message.content);
       this.markResponse(message.parent_tool_use_id);
     } else if (message.type === "system" && message.subtype === "init") {
@@ -683,6 +684,22 @@ export class AgentSession {
       if (this.pendingName && this.meta.status === "idle") {
         this.syncName(this.pendingName);
       }
+    }
+  }
+
+  // The CLI reports a failed sign-in as a synthetic assistant message. Any real reply means it works again, e.g. after
+  // the user signed in somewhere else.
+  private trackSignIn(error: string | undefined, model: string): void {
+    if (error === "authentication_failed") {
+      this.update({ signInNeeded: true });
+    } else if (this.meta.signInNeeded && !error && model !== "<synthetic>") {
+      this.signedIn();
+    }
+  }
+
+  public signedIn(): void {
+    if (this.meta.signInNeeded) {
+      this.update({ signInNeeded: undefined });
     }
   }
 

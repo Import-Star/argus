@@ -30,6 +30,8 @@ export interface ChatDeps {
   // The usage status bar's reading, shared so chats don't each call the rate-limited endpoint. Null when it's off.
   planUsage(): PlanUsage | null | undefined;
   onDidChangePlanUsage: vscode.Event<unknown>;
+  // Claude Code was just signed in from Argus.
+  signedIn(): void;
   // Argus search (Cmd+K): chats plus plugin search sources.
   search: Pick<SearchRegistry, "search" | "open">;
 }
@@ -55,6 +57,8 @@ export interface ChatHost extends vscode.Disposable {
   closeSession(sessionId: string): boolean;
   // Shows the search overlay in the active chat tab. False when no chat tab is active.
   showSearch(): boolean;
+  // Signs Claude Code in with a Claude subscription. True once signed in.
+  signIn(): Promise<boolean>;
   onDidChangePending: vscode.Event<void>;
 }
 

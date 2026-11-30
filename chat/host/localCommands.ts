@@ -23,6 +23,9 @@ export async function runLocalCommand(manager: ChatManager, session: ChatSession
     if (isOneOf(CLI_COMMANDS, name)) {
       return await runCliCommand(manager, session, name, args);
     }
+    if (name === "login") {
+      return void (await manager.signIn(session));
+    }
     if (isOneOf(TERMINAL_COMMANDS, name)) {
       return terminal(session, name);
     }

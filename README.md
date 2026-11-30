@@ -185,10 +185,17 @@ processes and everything they started, such as background commands. Its log is `
     header. Plain-text command output is shown in a monospace block.
   - `/loops` lists the loops saved in the folder and the ones in this chat, and deletes them. `/daemon` shows the
     Claude background service with Stop, Logs and Open config.
-  - `/login`, `/logout` and `/plugin` open `claude` in a terminal.
+  - `/login` signs Claude Code in with your Claude subscription without leaving VS Code (see **Signing in** below).
+    `/logout` and `/plugin` open `claude` in a terminal.
 
   `/chrome` and `/add-dir` restart the chat's Claude process: they wait for the turn to end, and ask first while
   background tasks are running.
+- **Signing in.** When Claude Code's sign-in expires (`Failed to authenticate`), Argus shows a warning with
+  **Sign In** and a red **Sign in to Claude** chip in the chat header. Either one, `/login` or **Argus: Sign In to
+  Claude** opens the claude.ai sign-in page in your browser, with a picker that closes by itself once you're signed
+  in. If the browser can't get back to VS Code (a remote window, say), **Paste a code instead** opens the page that
+  shows a code to paste. Only a Claude subscription (Pro, Max, Team or Enterprise) signs in this way; for Console
+  billing or a cloud provider, run `claude /login` in a terminal. Send your message again afterwards.
 - ` ```mermaid ` blocks in replies are drawn as diagrams in your theme's colours, with **Show source** to see the
   code. A block that doesn't parse stays as code, with the error above it. Mermaid loads the first time a reply has
   a diagram.
@@ -384,7 +391,7 @@ Argus is local-only. It has no telemetry.
 
 Network use: `gh` calls to GitHub for PR state and PR diffs, using your existing `gh` login, and the Claude plan
 usage call above, and a request to `downloads.claude.ai` for the newest Claude Code version at startup and every 4
-hours. Argus chat talks to its background process over a local socket, which makes no network calls. A chat widget may load scripts from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com or cdn.tailwindcss.com. A plugin may make its own network calls; see its README.
+hours. Argus chat talks to its background process over a local socket, which makes no network calls. Signing in to Claude opens claude.ai in your browser; Claude Code, not Argus, exchanges the result for a sign-in. A chat widget may load scripts from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com or cdn.tailwindcss.com. A plugin may make its own network calls; see its README.
 
 ## Troubleshooting
 
