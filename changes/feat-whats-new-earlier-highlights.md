@@ -1,0 +1,1 @@
+- **What's New** keeps the highlights of the two releases before, with their screenshots, below the new version's notes instead of folding them into a text list.
