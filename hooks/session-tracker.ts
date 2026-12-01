@@ -193,11 +193,11 @@ function linkPendingWorktrees(record: SessionRecord, now: number): void {
 // The folder and shell variables in effect at `index` of a command, after any earlier `cd` and `NAME=value`.
 function shellContext(command: string, index: number, cwd: string): { cwd: string; vars: Map<string, string>; word: (value: string) => string } {
   const before = command.slice(0, index);
-  for (const cd of before.matchAll(/(?:^|[;&|]\s*)cd\s+(\S+)/g)) {
+  for (const cd of before.matchAll(/(?:^|[;&|]\s*)cd\s+([^\s;&|]+)/g)) {
     cwd = path.resolve(cwd, cd[1].replace(/^["']|["']$/g, "").replace(/^~(?=$|[\\/])/, os.homedir()));
   }
   const vars = new Map<string, string>();
-  for (const set of before.matchAll(/(?:^|[;&|]\s*)(?:export\s+)?([A-Za-z_]\w*)=("[^"]*"|'[^']*'|\S+)/g)) {
+  for (const set of before.matchAll(/(?:^|[;&|]\s*)(?:export\s+)?([A-Za-z_]\w*)=("[^"]*"|'[^']*'|[^\s;&|]+)/g)) {
     vars.set(set[1], set[2].replace(/^["']|["']$/g, ""));
   }
   const word = (value: string): string =>

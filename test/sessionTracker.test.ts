@@ -100,6 +100,14 @@ describe("session-tracker hook", () => {
     fire({ hook_event_name: "PostToolUse", cwd: home, tool_name: "Bash", tool_input: { command } });
     assert.deepEqual(saved().worktrees, [fs.realpathSync(wt)]);
   });
+  it("stops a variable and a cd at the semicolon that ends them", () => {
+    const { repo, git } = makeRepo();
+    const wt = path.join(home, "wt");
+    git("worktree", "add", "-q", wt);
+    const command = `cd ${repo}; WT=${home}; git worktree add -q -b fix/x $WT/wt origin/main`;
+    fire({ hook_event_name: "PostToolUse", cwd: home, tool_name: "Bash", tool_input: { command } });
+    assert.deepEqual(saved().worktrees, [fs.realpathSync(wt)]);
+  });
   it("links a worktree that only exists by a later hook, as when the command ran in the background", () => {
     const { repo, git } = makeRepo();
     const wt = path.join(home, "wt");
