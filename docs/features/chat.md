@@ -99,8 +99,15 @@ again": any web page could then start a chat with its own prompt.
 
 ## Signing in
 
-Argus chat uses Claude Code's own sign-in. When it expires or is revoked, Claude answers with `Failed to
-authenticate` and Argus shows a warning with **Sign In**, plus a red **Sign in to Claude** chip in that chat's header.
+Argus chat uses Claude Code's own sign-in. Argus shows a warning with **Sign In**, plus a red **Sign in to Claude**
+chip in the chat's header, when:
+
+- a chat's Claude process starts with no sign-in at all (no claude.ai login and no API key, on Anthropic's API);
+- a reply fails with `Failed to authenticate`, e.g. after the sign-in expired or was revoked;
+- a request such as picking a model fails with Claude Code's `run /login` error.
+
+Claude Code doesn't report an expired sign-in when a chat starts, so until one of those happens the only hint is a
+model picker that lists bare names (Opus, Sonnet) instead of your account's models.
 
 **Sign In**, the chip, `/login` and **Argus: Sign In to Claude** all start the same sign-in:
 
@@ -111,8 +118,10 @@ authenticate` and Argus shows a warning with **Sign In**, plus a red **Sign in t
 3. If the browser can't reach VS Code's machine (a remote window, say), **Paste a code instead** opens the version of
    the page that shows a code, and asks you to paste it.
 
-Claude Code saves the new sign-in where every Claude process reads it, so the chip clears in every chat, and the plan
-usage in the status bar refreshes. Send the message that failed again. Only a Claude subscription (Pro, Max, Team or
+Claude Code saves the new sign-in where every Claude process reads it. The chip then clears in every chat, in every
+window. Idle chats restart their Claude process, since it read the model list and account while signed out; a chat
+that's working or has background tasks keeps its process. The plan usage in the status bar refreshes. Send the
+message that failed again. Only a Claude subscription (Pro, Max, Team or
 Enterprise) signs in this way; for Anthropic Console billing or a cloud provider, run `claude /login` in a terminal.
 
 ## Finding Claude Code

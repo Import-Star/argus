@@ -244,8 +244,9 @@ export class ChatManager implements vscode.Disposable {
     this.sessions.get(sessionId)?.respond(id, decision);
   }
 
-  // Signs Claude Code in through this chat's Claude process when it has one, so the chat carries on as it is.
-  // Every chat then stops offering to sign in; one whose process still can't reach Claude offers again.
+  // Signs Claude Code in through this chat's Claude process when it has one. Then every chat in the background
+  // process, whichever window shows it, stops offering to sign in, and the idle ones restart to load the account's
+  // models again.
   public async signIn(session?: ChatSession): Promise<boolean> {
     const cwd = session?.meta.cwd ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
     const claudePath = session?.claudePath ?? findClaude(vscode.workspace.getConfiguration("argus.chat").get<string>("claudePath", ""));
@@ -257,10 +258,19 @@ export class ChatManager implements vscode.Disposable {
       void vscode.window.showErrorMessage(`Argus: couldn't sign in to Claude: ${error instanceof Error ? error.message : String(error)}`);
       return false;
     }
-    this.sessions.forEach((entry) => entry.signedIn());
+    await this.reloadAfterSignIn();
     this.deps.signedIn();
-    void vscode.window.showInformationMessage("Argus: signed in to Claude. Send your message again in any chat that failed.");
+    void vscode.window.showInformationMessage("Argus: signed in to Claude. Send your message again in any chat where it failed.");
     return true;
+  }
+
+  private async reloadAfterSignIn(): Promise<void> {
+    try {
+      const ids = await this.client.request<string[]>({ op: "list" });
+      await Promise.all(ids.map((sessionId) => this.client.request({ op: "call", sessionId, method: "reloadAfterSignIn", args: [] }).catch((error) => this.log.appendLine(`reload after sign-in ${sessionId}: ${error}`))));
+    } catch (error) {
+      this.log.appendLine(`reload after sign-in: ${error}`);
+    }
   }
 
   // One prompt at a time, however many chats hit the expired sign-in.

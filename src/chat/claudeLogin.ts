@@ -22,3 +22,15 @@ export function parseSignInCode(text: string): { code: string; state: string } |
   const [code, state, ...rest] = trimmed.split("#");
   return code && state && rest.length === 0 && !/\s/.test(trimmed) ? { code, state } : undefined;
 }
+
+// No Claude sign-in and no API key while using Anthropic's API: every message would fail. Cloud providers, gateways
+// and API keys sign in some other way, and a subscription sign-in reports its account instead of tokenSource "none".
+export function signedOut(account: { tokenSource?: string; apiKeySource?: string; apiProvider?: string } | undefined): boolean {
+  return Boolean(account) && (account!.apiProvider ?? "firstParty") === "firstParty" && account!.tokenSource === "none" && (!account!.apiKeySource || account!.apiKeySource === "none");
+}
+
+// Claude Code's errors that only signing in again fixes, e.g. a control request after the refresh token was revoked:
+// "OAuth refresh token is no longer valid; run /login to re-authenticate".
+export function isSignInError(text: string): boolean {
+  return /OAuth refresh token is no longer valid|OAuth session expired|run \/login\b|Not logged in/i.test(text);
+}

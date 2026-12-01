@@ -13,6 +13,7 @@ import { chromeArgs, withLocalCommands } from "../../src/chat/localCommands";
 import type { PanelKind } from "../../src/chat/panels";
 import type { NewAgentRequest, SessionState } from "../../src/chat/daemonProtocol";
 import { countMcpIssues, toMcpServers, type McpStatus } from "../../src/chat/panels/mcp";
+import { isSignInError, signedOut } from "../../src/chat/claudeLogin";
 import { MAX_WIDGET_HEIGHT, SHOW_HTML_TOOL, WIDGET_SCRIPT_HOSTS, type ChatMeta, type ChatStatus, type EffortLevel, type HostMessage, type PermissionDecision, type PermissionMode, type PermissionRequest, type QueuedMessage } from "../../src/chat/protocol";
 
 export interface AgentSessionOptions {
@@ -703,6 +704,28 @@ export class AgentSession {
     }
   }
 
+  public needsSignIn(): void {
+    if (!this.meta.signInNeeded) {
+      this.update({ signInNeeded: true });
+    }
+  }
+
+  // Flags the chat when a control request failed for want of a sign-in, e.g. picking a model after the login expired.
+  public noteError(error: unknown): void {
+    if (isSignInError(error instanceof Error ? error.message : String(error))) {
+      this.needsSignIn();
+    }
+  }
+
+  // After a sign-in: the process read its model list and account while signed out, so an idle one restarts to read
+  // them again. A busy one, or one with background tasks, keeps going and just stops offering to sign in.
+  public reloadAfterSignIn(): void {
+    this.signedIn();
+    if (this.q && this.stoppable) {
+      this.relaunch();
+    }
+  }
+
   private trackEdits(content: unknown): void {
     for (const block of Array.isArray(content) ? (content as { type: string; name?: string; input?: Record<string, unknown> }[]) : []) {
       const file = block.type === "tool_use" && EDIT_TOOLS.has(block.name ?? "") ? (block.input?.file_path ?? block.input?.notebook_path) : undefined;
@@ -761,6 +784,7 @@ export class AgentSession {
       }
     } catch (error) {
       this.options.log(`models ${this.sessionId}: ${error instanceof Error ? error.message : String(error)}`);
+      this.noteError(error);
     }
   }
 
@@ -782,10 +806,15 @@ export class AgentSession {
   private async loadCacheTtl(q: Query): Promise<void> {
     try {
       const account = await q.accountInfo();
+      // Signed out altogether, so say so now rather than when the first message fails.
+      if (signedOut(account)) {
+        this.needsSignIn();
+      }
       const subscription = Boolean(account.subscriptionType) && (account.apiProvider ?? "firstParty") === "firstParty";
       this.update({ cacheTtlMs: configuredCacheTtl(this.options.cwd) ?? (subscription ? ONE_HOUR : FIVE_MINUTES) });
     } catch (error) {
       this.options.log(`account ${this.sessionId}: ${error instanceof Error ? error.message : String(error)}`);
+      this.noteError(error);
     }
   }
 

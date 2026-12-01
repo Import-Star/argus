@@ -250,15 +250,26 @@ async function handle(client: Client, frame: ClientFrame): Promise<unknown> {
         throw new Error(`Unknown method ${frame.method}`);
       }
       const session = sessionOf(frame.sessionId);
-      return await (session[frame.method] as (...args: unknown[]) => unknown).apply(session, frame.args);
+      try {
+        return await (session[frame.method] as (...args: unknown[]) => unknown).apply(session, frame.args);
+      } catch (error) {
+        session.noteError(error);
+        throw error;
+      }
     }
     case "query": {
-      const active = sessionOf(frame.sessionId).activeQuery as unknown as Record<string, unknown> | undefined;
+      const session = sessionOf(frame.sessionId);
+      const active = session.activeQuery as unknown as Record<string, unknown> | undefined;
       const method = active?.[frame.method];
       if (typeof method !== "function") {
         throw new Error(QUERY_UNSUPPORTED);
       }
-      return await method.apply(active, frame.args);
+      try {
+        return await method.apply(active, frame.args);
+      } catch (error) {
+        session.noteError(error);
+        throw error;
+      }
     }
     case "shell": {
       if (frame.method !== "run" && frame.method !== "act") {

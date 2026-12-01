@@ -78,7 +78,7 @@ export const SESSION_METHODS = [
   "rename",
   "syncName",
   "setMcpServers",
-  "signedIn"
+  "reloadAfterSignIn"
 ] as const;
 export type SessionMethod = (typeof SESSION_METHODS)[number];
 

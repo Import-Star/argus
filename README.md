@@ -190,12 +190,14 @@ processes and everything they started, such as background commands. Its log is `
 
   `/chrome` and `/add-dir` restart the chat's Claude process: they wait for the turn to end, and ask first while
   background tasks are running.
-- **Signing in.** When Claude Code's sign-in expires (`Failed to authenticate`), Argus shows a warning with
-  **Sign In** and a red **Sign in to Claude** chip in the chat header. Either one, `/login` or **Argus: Sign In to
+- **Signing in.** When Claude Code isn't signed in (seen as a chat starts), or its sign-in has expired (a reply or a
+  model pick fails with `Failed to authenticate` or `run /login`), Argus shows a warning with **Sign In** and a red
+  **Sign in to Claude** chip in the chat header. Either one, `/login` or **Argus: Sign In to
   Claude** opens the claude.ai sign-in page in your browser, with a picker that closes by itself once you're signed
   in. If the browser can't get back to VS Code (a remote window, say), **Paste a code instead** opens the page that
-  shows a code to paste. Only a Claude subscription (Pro, Max, Team or Enterprise) signs in this way; for Console
-  billing or a cloud provider, run `claude /login` in a terminal. Send your message again afterwards.
+  shows a code to paste. Afterwards idle chats restart their Claude process so the model picker lists your account's
+  models; send any message that failed again. Only a Claude subscription (Pro, Max, Team or Enterprise) signs in this
+  way; for Console billing or a cloud provider, run `claude /login` in a terminal.
 - ` ```mermaid ` blocks in replies are drawn as diagrams in your theme's colours, with **Show source** to see the
   code. A block that doesn't parse stays as code, with the error above it. Mermaid loads the first time a reply has
   a diagram.

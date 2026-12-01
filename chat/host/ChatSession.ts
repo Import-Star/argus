@@ -250,13 +250,6 @@ export class ChatSession implements vscode.Disposable {
     this.fireCall("setMcpServers", servers);
   }
 
-  // Claude Code is signed in again, so the chat stops offering to sign in.
-  public signedIn(): void {
-    if (this.meta.signInNeeded) {
-      this.fireCall("signedIn");
-    }
-  }
-
   public showPanel(panel: Panel, refresh = false): void {
     this.emitter.fire({ type: "panel", sessionId: this.sessionId, panel, refresh });
   }
