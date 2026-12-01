@@ -86,19 +86,21 @@ export class WhatsNewPanel implements vscode.Disposable {
     // Every release since the update's starting version, newest first: their highlights as cards, then each one's
     // changes under its version.
     const shown = missed.length ? missed : current ? [current] : [];
+    const cards = (list: ReleaseItem[]) =>
+      `<section class="whatsnew-highlights">${list.map((item) => `<div class="welcome-step${item.image ? " has-image" : ""}"><div>${inlineMarkdown(item.text)}</div>${picture(item)}</div>`).join("")}</section>`;
     const allHighlights = shown.flatMap((release) => release.highlights);
-    const highlights = allHighlights.length
-      ? `<section class="whatsnew-highlights">${allHighlights.map((item) => `<div class="welcome-step${item.image ? " has-image" : ""}"><div>${inlineMarkdown(item.text)}</div>${picture(item)}</div>`).join("")}</section>`
-      : "";
+    const highlights = allHighlights.length ? cards(allHighlights) : "";
     const changeTitle = (release: Release) => (missed.length ? `Changes in <span class="mono">${escapeHtml(release.version)}</span>` : release.highlights.length ? "Other changes" : "Changes");
     const changes = shown
       .filter((release) => release.changes.length)
       .map((release) => `<section class="welcome-step"><h2>${changeTitle(release)}</h2>${items(release.changes)}</section>`)
       .join("");
     const title = missed.length && this.since ? `What's new since <span class="mono">${escapeHtml(this.since)}</span>` : `What's new in <span class="mono">${escapeHtml(current?.version ?? version)}</span>`;
+    // The last few releases with highlights stay below as cards, so a fix-only update still shows them.
     const earlier = before
+      .filter((release) => release.highlights.length)
       .slice(0, EARLIER)
-      .map((release) => `<h3>${escapeHtml(release.version)}</h3>${items([...release.highlights, ...release.changes])}`)
+      .map((release) => `<h2 class="whatsnew-version">Highlights in <span class="mono">${escapeHtml(release.version)}</span></h2>${cards(release.highlights)}`)
       .join("");
 
     return `<!DOCTYPE html>
@@ -116,7 +118,7 @@ export class WhatsNewPanel implements vscode.Disposable {
       <h1>${title}</h1>
     </header>
     ${highlights || changes ? `${highlights}${changes}` : `<p class="welcome-meta">No release notes for this version.</p>`}
-    ${earlier ? `<details class="whatsnew-earlier"><summary>Earlier releases</summary>${earlier}</details>` : ""}
+    ${earlier}
     <div class="welcome-actions">
       <button data-url="${DOCS}">Docs</button>
       <button data-url="${CHANGELOG}">Full Changelog</button>
