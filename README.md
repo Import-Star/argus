@@ -219,6 +219,8 @@ processes and everything they started, such as background commands. Its log is `
 - Ask Claude in an Argus chat to start another agent: "create another argus agent in this chat and ..." adds it to
   this chat's grid, "create another argus agent and ..." opens it in its own tab. Claude gives the new agent its
   first message, and can start it in another folder, such as a git worktree it made, when you want it kept apart.
+  Ask for a model or effort level ("... with sonnet on low effort") and the new agent starts with them; otherwise it
+  uses your defaults.
 - **Argus: Open Chats Side by Side** shows several chats in a grid, each with its transcript and a message box.
   A tile shows its latest messages and loads earlier ones as you scroll up. Tiles that need you are outlined. A details panel on the right (changed files, worktrees, PRs, subagents, usage) follows the tile you click or the
   tab you pick; the panel button in the bar hides it. Each tile's header can focus it (fill the tab with that agent and
