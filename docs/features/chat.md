@@ -102,12 +102,11 @@ again": any web page could then start a chat with its own prompt.
 Argus chat uses Claude Code's own sign-in. Argus shows a warning with **Sign In**, plus a red **Sign in to Claude**
 chip in the chat's header, when:
 
-- a chat's Claude process starts with no sign-in at all (no claude.ai login and no API key, on Anthropic's API);
-- a reply fails with `Failed to authenticate`, e.g. after the sign-in expired or was revoked;
+- a chat's Claude process starts without a working sign-in, before you send anything. That's no claude.ai login and no
+  API key on Anthropic's API, or a login that has expired or been revoked: Claude Code tries to refresh it as it
+  starts and, when that's refused, reports that it isn't signed in;
+- a reply fails with `Failed to authenticate`, e.g. when the sign-in stops working mid-chat;
 - a request such as picking a model fails with Claude Code's `run /login` error.
-
-Claude Code doesn't report an expired sign-in when a chat starts, so until one of those happens the only hint is a
-model picker that lists bare names (Opus, Sonnet) instead of your account's models.
 
 **Sign In**, the chip, `/login` and **Argus: Sign In to Claude** all start the same sign-in:
 

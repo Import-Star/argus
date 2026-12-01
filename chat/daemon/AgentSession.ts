@@ -806,7 +806,8 @@ export class AgentSession {
   private async loadCacheTtl(q: Query): Promise<void> {
     try {
       const account = await q.accountInfo();
-      // Signed out altogether, so say so now rather than when the first message fails.
+      // Signed out, or the sign-in expired and the CLI couldn't refresh it as it started: say so now rather than when
+      // the first message fails.
       if (signedOut(account)) {
         this.needsSignIn();
       }

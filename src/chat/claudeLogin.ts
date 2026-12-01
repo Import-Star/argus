@@ -23,8 +23,10 @@ export function parseSignInCode(text: string): { code: string; state: string } |
   return code && state && rest.length === 0 && !/\s/.test(trimmed) ? { code, state } : undefined;
 }
 
-// No Claude sign-in and no API key while using Anthropic's API: every message would fail. Cloud providers, gateways
-// and API keys sign in some other way, and a subscription sign-in reports its account instead of tokenSource "none".
+// No working Claude sign-in and no API key while using Anthropic's API: every message would fail. That covers an
+// expired or revoked sign-in too: the CLI tries to refresh it as it starts and, when that's refused, clears it and
+// reports tokenSource "none". Cloud providers, gateways and API keys sign in some other way, and a working
+// subscription sign-in reports its account instead.
 export function signedOut(account: { tokenSource?: string; apiKeySource?: string; apiProvider?: string } | undefined): boolean {
   return Boolean(account) && (account!.apiProvider ?? "firstParty") === "firstParty" && account!.tokenSource === "none" && (!account!.apiKeySource || account!.apiKeySource === "none");
 }
