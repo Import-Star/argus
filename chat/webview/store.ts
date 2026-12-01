@@ -35,7 +35,7 @@ export interface SessionState {
   messages: SDKMessage[];
   permissions: PermissionRequest[];
   fileSuggestions?: { query: string; files: string[] };
-  changes?: { scope: ChangeScope; prUrl?: string; worktree?: string; base?: string; files: FileChange[]; error?: string };
+  changes?: { scope: ChangeScope; prUrl?: string; worktree?: string; base?: string; files: FileChange[]; error?: string; stale?: string };
   diffs: Record<string, FileDiff>;
   taskOutputs: Record<string, string>;
   agentMessages: Record<string, SDKMessage[]>;
@@ -126,10 +126,17 @@ export function dispatch(message: HostMessage): void {
       updateSession(message.sessionId, (session) => ({ ...session, fileSuggestions: { query: message.query, files: message.files } }));
       return;
     case "changes":
-      updateSession(message.sessionId, (session) => ({
-        ...session,
-        changes: { scope: message.scope, prUrl: message.prUrl, worktree: message.worktree, base: message.base, files: message.files, error: message.error }
-      }));
+      updateSession(message.sessionId, (session) => {
+        const previous = session.changes;
+        // A failed reload keeps the diff it already has, so a network blip doesn't empty the review.
+        const keep = message.error && previous && !previous.error && previous.scope === message.scope && previous.prUrl === message.prUrl && previous.worktree === message.worktree;
+        return {
+          ...session,
+          changes: keep
+            ? { ...previous, stale: message.error }
+            : { scope: message.scope, prUrl: message.prUrl, worktree: message.worktree, base: message.base, files: message.files, error: message.error }
+        };
+      });
       return;
     case "fileDiff":
       updateSession(message.sessionId, (session) => ({ ...session, diffs: { ...session.diffs, [message.diff.path]: message.diff } }));
