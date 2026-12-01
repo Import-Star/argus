@@ -1,1 +1,0 @@
-- Claude can pick the model and effort level when it starts another Argus agent, e.g. "create another argus agent with sonnet on low effort and ...".

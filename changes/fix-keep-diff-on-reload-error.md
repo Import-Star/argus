@@ -1,2 +1,0 @@
-- Keep the diff on screen when reloading it fails (for example a GitHub timeout), with a bar saying it couldn't refresh.
-- Share PR lookups between VS Code windows: a window skips PRs another window looked up in the last minute, so GitHub is polled once per minute instead of once per window.

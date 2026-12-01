@@ -1,1 +1,0 @@
-- Fix a worktree not showing on its session card when the command set its folder in a variable or `cd` ended by `;`, e.g. `WT=/tmp/wt; git worktree add $WT/x`.
