@@ -69,6 +69,22 @@ describe("session-tracker hook", () => {
     fire({ hook_event_name: "Stop", transcript_path: transcript });
     assert.equal(saved().title, "Mine");
   });
+  it("credits the parent session with a PR a sub-agent or workflow agent opens", () => {
+    fire({ hook_event_name: "UserPromptSubmit", prompt: "hi" });
+    const pr = (n: number, agent_type: string) => ({
+      hook_event_name: "PostToolUse",
+      agent_id: `a${n}`,
+      agent_type,
+      tool_name: "Bash",
+      tool_input: { command: "gh pr create --fill" },
+      tool_response: { stdout: `https://github.com/acme/app/pull/${n}\n` }
+    });
+    fire(pr(1, "general-purpose"));
+    fire(pr(2, "workflow-subagent"));
+    const record = saved();
+    assert.deepEqual(record.prs, ["https://github.com/acme/app/pull/1", "https://github.com/acme/app/pull/2"]);
+    assert.equal(record.state, "working");
+  });
   it("links a worktree created by git worktree add", () => {
     const { repo, git } = makeRepo();
     const wt = path.join(home, "wt");

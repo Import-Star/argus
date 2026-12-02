@@ -285,6 +285,12 @@ function collectPrs(record: SessionRecord, ...sources: unknown[]): void {
   }
 }
 
+function collectCreatedPrs(record: SessionRecord, input: HookInput): void {
+  if (input.tool_name === "Bash" && /\bgh\s+pr\s+create\b/.test(String(input.tool_input?.command ?? ""))) {
+    collectPrs(record, input.tool_response?.stdout ?? "");
+  }
+}
+
 function setState(record: SessionRecord, state: SessionState, now: number): void {
   if (record.state !== state) {
     record.stateSince = now;
@@ -355,9 +361,7 @@ function apply(record: SessionRecord, input: HookInput, now: number): void {
       record.pending = undefined;
       setState(record, "working", now);
       const command = String(input.tool_input?.command ?? "");
-      if (input.tool_name === "Bash" && /\bgh\s+pr\s+create\b/.test(command)) {
-        collectPrs(record, input.tool_response?.stdout ?? "");
-      }
+      collectCreatedPrs(record, input);
       linkWorktree(record, input.cwd);
       linkPendingWorktrees(record, now);
       const added = worktreeAddPath(command, input.cwd ?? record.cwd);
@@ -399,19 +403,26 @@ function apply(record: SessionRecord, input: HookInput, now: number): void {
   }
 }
 
-// A sub-agent running a tool means the permission prompt the main agent was blocked on (typically the Agent tool
-// itself) has been answered. Nothing else reports that, so the card would sit in "needs you" while sub-agents work.
-function clearPermissionFromSubAgent(input: HookInput): void {
+// A sub-agent or workflow agent's tool call arrives with the parent's session_id. It credits the parent with the PRs
+// it opens, and it means the permission prompt the parent was blocked on (typically the Agent tool) was answered.
+function subAgentTool(input: HookInput): void {
   if (input.hook_event_name !== "PreToolUse" && input.hook_event_name !== "PostToolUse") {
     return;
   }
   const record = load(input.session_id);
-  if (!record || record.state !== "permission") {
+  if (!record) {
+    return;
+  }
+  const prCount = record.prs.length;
+  collectCreatedPrs(record, input);
+  if (record.state !== "permission" && record.prs.length === prCount) {
     return;
   }
   const now = Date.now();
-  record.pending = undefined;
-  setState(record, "working", now);
+  if (record.state === "permission") {
+    record.pending = undefined;
+    setState(record, "working", now);
+  }
   record.updatedAt = now;
   save(record);
 }
@@ -446,7 +457,7 @@ function hookMain(): void {
     return;
   }
   if (input.agent_id) {
-    clearPermissionFromSubAgent(input);
+    subAgentTool(input);
     return;
   }
 

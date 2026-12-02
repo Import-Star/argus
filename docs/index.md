@@ -20,8 +20,8 @@ glance, know which ones are waiting on you, and work with them in Argus's own ch
 - **[Agents](features/agents.md)** (experimental): several agents on one task, side by side.
 - **[Notifications](features/sessions-board.md#notifications)**: when a session needs permission, asks a question
   or finishes, with a button straight to it.
-- **PRs and worktrees**: each card shows the PRs and git worktrees the session made, and archives itself once its
-  PRs are merged.
+- **PRs and worktrees**: each card shows the PRs and git worktrees the session made, including PRs its sub-agents
+  and workflow agents open, and archives itself once its PRs are merged.
 - **[Plan usage](features/usage-and-keep-awake.md)**: your Claude plan usage in the status bar.
 - **[Plugins](plugins/index.md)**: add your own Control Center tabs, card chips, archive steps and chat extensions.
 
