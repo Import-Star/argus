@@ -265,7 +265,19 @@ Plugins are folders in `~/.claude/argus/plugins` that Argus loads on startup; no
 
 ### Installing one
 
-Put the plugin's folder in the plugins folder and build it. For a plugin in a git repo:
+Open the **Plugins** tab in the Control Center (**Argus: Browse Plugins**). It lists the plugins in the
+marketplace file (`argus.plugins.marketplaceUrl`, by default `plugins/marketplace.json` in the Argus repo) next to
+the ones you have. **Install** downloads the plugin's built archive, checks it against the sha256 in the marketplace
+file, unpacks it into `~/.claude/argus/plugins/<id>` and reloads plugins. **Update** shows when the marketplace has a
+newer version, and the tab's badge counts them. **Uninstall** deletes the folder. Argus only updates or removes
+folders it installed; a plugin you cloned or symlinked in is listed but left alone.
+
+Clicking **Install** counts as trusting the plugin, so Argus doesn't ask again. A plugin runs with the same access to
+your machine that Argus has, so install only plugins you trust.
+
+### Installing one by hand
+
+For a plugin that isn't in the marketplace, put its folder in the plugins folder and build it. For a plugin in a git repo:
 
 macOS and Linux:
 
@@ -388,7 +400,7 @@ Argus is local-only. It has no telemetry.
 
 Network use: `gh` calls to GitHub for PR state and PR diffs, using your existing `gh` login, and the Claude plan
 usage call above, and a request to `downloads.claude.ai` for the newest Claude Code version at startup and every 4
-hours. Argus chat talks to its background process over a local socket, which makes no network calls. A chat widget may load scripts from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com or cdn.tailwindcss.com. A plugin may make its own network calls; see its README.
+hours. Argus chat talks to its background process over a local socket, which makes no network calls. A chat widget may load scripts from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com or cdn.tailwindcss.com. The **Plugins** tab fetches the marketplace file (`argus.plugins.marketplaceUrl`, raw.githubusercontent.com by default) when you open it or click **Check for updates**, and downloads a plugin's archive from the URL in that file (GitHub releases for ours) when you install or update it. A plugin may make its own network calls; see its README.
 
 ## Troubleshooting
 

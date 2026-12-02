@@ -1,0 +1,33 @@
+{
+  "plugins": {
+    "type": "plugins",
+    "loading": false,
+    "marketplace": [
+      { "id": "memory", "name": "Memory", "description": "Memory tab for Argus: browse, edit and delete Claude Code's auto memory, and check its MEMORY.md index.", "version": "0.2.0", "url": "https://example.com/memory-0.2.0.tar.gz", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "homepage": "https://example.com/memory" },
+      { "id": "weather", "name": "Weather", "description": "A forecast chip on each session card.", "version": "1.0.0", "url": "https://example.com/weather-1.0.0.tar.gz", "sha256": "0000000000000000000000000000000000000000000000000000000000000000" }
+    ],
+    "installed": [
+      { "id": "memory", "name": "Memory", "version": "0.1.0", "root": "/Users/jane/.claude/argus/plugins/memory", "loaded": true, "managed": true, "updateTo": "0.2.0" },
+      { "id": "kanban", "name": "Work Board", "version": "0.1.0", "root": "/Users/jane/code/kanban", "loaded": true, "managed": false }
+    ]
+  },
+  "memory": {
+    "type": "memory",
+    "project": "-work-orders",
+    "projectsDir": "/Users/jane/.claude/projects",
+    "hasIndex": true,
+    "projects": [
+      { "id": "-work-orders", "label": "/work/orders", "dir": "/Users/jane/.claude/projects/-work-orders/memory", "count": 3 },
+      { "id": "-work-web", "label": "/work/web", "dir": "/Users/jane/.claude/projects/-work-web/memory", "count": 1 }
+    ],
+    "files": [
+      { "file": "feedback-tests.md", "name": "feedback-tests", "description": "Run only the tests you changed; CI runs the rest", "type": "feedback", "modified": "@now-3600000" },
+      { "file": "orders-retry.md", "name": "orders-retry", "description": "Retry fix is on branch fix/orders-retry, waiting on review", "type": "project", "modified": "@now-86400000" },
+      { "file": "user-role.md", "name": "user-role", "description": "Backend engineer on the orders team", "type": "user", "modified": "@now-604800000" }
+    ],
+    "problems": [
+      { "kind": "missing-file", "file": "old-plan.md", "text": "MEMORY.md links to old-plan.md, which doesn't exist." },
+      { "kind": "not-indexed", "file": "user-role.md", "text": "user-role.md isn't linked from MEMORY.md, so Claude won't know it's there." }
+    ]
+  }
+}

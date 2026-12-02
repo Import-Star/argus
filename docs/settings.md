@@ -73,6 +73,7 @@ Every Argus setting, as it appears in VS Code's Settings and on the Control Cent
 | Setting | Default | Description |
 | --- | --- | --- |
 | `argus.plugins.paths` | `[]` | Extra plugin folders to load, on top of every folder in `~/.claude/argus/plugins`. Each entry is one plugin folder containing an `argus-plugin.json`. Use it to run a plugin straight from a git checkout. `~` is expanded. |
+| `argus.plugins.marketplaceUrl` | `"https://raw.githubusercontent.com/Import-Star/argus/main/plugins/marketplace.json"` | The marketplace file the **Plugins** tab lists plugins from. It's fetched only when you open that tab or click **Check for updates**. Point it at your own copy to offer other plugins. |
 | `argus.plugins.config` | `{}` | Settings for locally installed Argus plugins, keyed by plugin id: `"argus.plugins.config": { "my-plugin": { "someSetting": "value" } }`. A plugin's README should list its keys. User and workspace scopes are merged key by key. |
 
 ## What's New

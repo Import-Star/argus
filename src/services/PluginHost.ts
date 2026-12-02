@@ -3,6 +3,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
+import { isManaged } from "./marketplace";
 import { createPluginConfig } from "./PluginConfig";
 import { ArgusApi, ArgusPluginContext, ArgusPluginModule, PluginConfig } from "../types";
 
@@ -20,6 +21,15 @@ export interface PluginManifest {
   apiVersion?: number;
   config?: Record<string, unknown>;
   commands?: { command: string; title: string }[];
+}
+
+export interface InstalledPlugin {
+  id: string;
+  name: string;
+  version?: string;
+  root: string;
+  loaded: boolean;
+  managed: boolean; // installed from the marketplace, so the Plugins tab may update or remove it
 }
 
 interface LoadedPlugin {
@@ -102,6 +112,8 @@ function readManifest(root: string): PluginManifest {
 export class PluginHost implements vscode.Disposable {
   private readonly output = vscode.window.createOutputChannel("Argus Plugins");
   private readonly loaded = new Map<string, LoadedPlugin>();
+  private readonly reloaded = new vscode.EventEmitter<void>();
+  public readonly onDidReload = this.reloaded.event;
 
   public constructor(
     private readonly context: vscode.ExtensionContext,
@@ -123,6 +135,7 @@ export class PluginHost implements vscode.Disposable {
   public async reload(): Promise<void> {
     await this.unload();
     await this.load();
+    this.reloaded.fire();
     void vscode.window.showInformationMessage(
       this.loaded.size > 0 ? `Argus: reloaded ${this.loaded.size} plugin(s).` : `Argus: no plugins found in ${PLUGINS_DIR}.`
     );
@@ -144,8 +157,35 @@ export class PluginHost implements vscode.Disposable {
     return all;
   }
 
+  public installed(): InstalledPlugin[] {
+    const all: InstalledPlugin[] = [];
+    for (const root of this.discover(true)) {
+      try {
+        const manifest = readManifest(root);
+        all.push({
+          id: manifest.id,
+          name: manifest.name ?? manifest.id,
+          version: manifest.version,
+          root,
+          loaded: this.loaded.get(manifest.id)?.root === root,
+          managed: isManaged(root)
+        });
+      } catch {
+        // A broken manifest is already reported in the output channel when plugins load.
+      }
+    }
+    return all;
+  }
+
+  // Clicking Install in the Plugins tab is the consent the trust prompt would ask for.
+  public async trust(folder: string): Promise<void> {
+    const trust = this.context.globalState.get<Record<string, boolean>>(TRUST_KEY, {});
+    await this.context.globalState.update(TRUST_KEY, { ...trust, [fs.realpathSync(folder)]: true });
+  }
+
   public dispose(): void {
     void this.unload();
+    this.reloaded.dispose();
     this.output.dispose();
   }
 
@@ -164,7 +204,8 @@ export class PluginHost implements vscode.Disposable {
     }
   }
 
-  private discover(): string[] {
+  // `quiet` for repeat callers like the Plugins tab: load() already reports bad paths once.
+  private discover(quiet = false): string[] {
     const roots: string[] = [];
     for (const entry of fs.readdirSync(PLUGINS_DIR, { withFileTypes: true })) {
       if (entry.isDirectory() || entry.isSymbolicLink()) {
@@ -178,7 +219,7 @@ export class PluginHost implements vscode.Disposable {
       }
       const root = path.resolve(entry.trim().replace(/^~(?=$|[/\\])/, os.homedir()));
       if (!fs.existsSync(path.join(root, MANIFEST))) {
-        this.log(`argus.plugins.paths entry "${entry}" has no ${MANIFEST}.`);
+        if (!quiet) this.log(`argus.plugins.paths entry "${entry}" has no ${MANIFEST}.`);
         continue;
       }
       roots.push(root);
