@@ -422,8 +422,7 @@ function clearPermissionFromSubAgent(input: HookInput): void {
 // extension merges into the parent's PRs, as saving the record here could overwrite a parallel parent hook's save.
 function linkSubAgentPrs(input: HookInput): void {
   const urls = createdPrs(input).match(PR_URL);
-  if (urls) {
-    fs.mkdirSync(DIR, { recursive: true });
+  if (urls && fs.existsSync(path.join(DIR, `${input.session_id}.json`))) {
     fs.appendFileSync(path.join(DIR, `${input.session_id}.prs`), urls.map((url) => `${url}\n`).join(""));
   }
 }
