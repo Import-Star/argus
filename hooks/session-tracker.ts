@@ -88,23 +88,43 @@ function load(sessionId: string): SessionRecord | undefined {
   }
 }
 
+function pause(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+// A session's hooks run in parallel (sub-agents, workflow agents), so saves take turns and keep PRs another hook
+// saved since this one loaded. After a second the lock is taken as left behind by a crashed hook.
 function save(record: SessionRecord): void {
   fs.mkdirSync(DIR, { recursive: true });
   const target = path.join(DIR, `${record.sessionId}.json`);
-  const tmp = `${target}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(record, null, 2));
-  // On Windows the rename fails while another process (the extension, a parallel hook) has the target open.
-  for (let attempt = 0; ; attempt++) {
+  const lock = `${target}.lock`;
+  for (let attempt = 0; attempt < 200; attempt++) {
     try {
-      fs.renameSync(tmp, target);
-      return;
-    } catch (error) {
-      if (attempt >= 20) {
-        fs.rmSync(tmp, { force: true });
-        throw error;
-      }
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+      fs.mkdirSync(lock);
+      break;
+    } catch {
+      pause(5);
     }
+  }
+  try {
+    record.prs = [...new Set([...(load(record.sessionId)?.prs ?? []), ...record.prs])];
+    const tmp = `${target}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(record, null, 2));
+    // On Windows the rename fails while another process (the extension, a parallel hook) has the target open.
+    for (let attempt = 0; ; attempt++) {
+      try {
+        fs.renameSync(tmp, target);
+        return;
+      } catch (error) {
+        if (attempt >= 20) {
+          fs.rmSync(tmp, { force: true });
+          throw error;
+        }
+        pause(25);
+      }
+    }
+  } finally {
+    fs.rmSync(lock, { recursive: true, force: true });
   }
 }
 

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -84,6 +84,23 @@ describe("session-tracker hook", () => {
     const record = saved();
     assert.deepEqual(record.prs, ["https://github.com/acme/app/pull/1", "https://github.com/acme/app/pull/2"]);
     assert.equal(record.state, "working");
+  });
+  it("keeps every PR when sub-agents and the parent save at the same time", async () => {
+    fire({ hook_event_name: "UserPromptSubmit", prompt: "hi" });
+    const fireAsync = (event: Record<string, unknown>) =>
+      new Promise((resolve) => {
+        const child = spawn(process.execPath, [HOOK], { env: { ...process.env, HOME: home, USERPROFILE: home } });
+        child.on("exit", resolve);
+        child.stdin.end(JSON.stringify({ session_id: "s1", cwd: home, hook_event_name: "PostToolUse", tool_name: "Bash", ...event }));
+      });
+    const urls = Array.from({ length: 10 }, (_, n) => `https://github.com/acme/app/pull/${n}`);
+    await Promise.all(
+      urls.flatMap((url, n) => [
+        fireAsync({ agent_id: `a${n}`, tool_input: { command: "gh pr create" }, tool_response: { stdout: url } }),
+        fireAsync({ tool_input: { command: "ls" } })
+      ])
+    );
+    assert.deepEqual([...(saved().prs as string[])].sort(), [...urls].sort());
   });
   it("links a worktree created by git worktree add", () => {
     const { repo, git } = makeRepo();
