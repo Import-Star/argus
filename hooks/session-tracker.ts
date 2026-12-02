@@ -88,43 +88,34 @@ function load(sessionId: string): SessionRecord | undefined {
   }
 }
 
-function pause(ms: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+// Sub-agents append the PRs they open here as well, so a parallel hook saving an older copy of the record can't
+// drop them for good: the next save adds them back.
+function prsFile(sessionId: string): string {
+  return path.join(DIR, `${sessionId}.prs`);
 }
 
-// A session's hooks run in parallel (sub-agents, workflow agents), so saves take turns and keep PRs another hook
-// saved since this one loaded. After a second the lock is taken as left behind by a crashed hook.
 function save(record: SessionRecord): void {
   fs.mkdirSync(DIR, { recursive: true });
   const target = path.join(DIR, `${record.sessionId}.json`);
-  const lock = `${target}.lock`;
-  for (let attempt = 0; attempt < 200; attempt++) {
-    try {
-      fs.mkdirSync(lock);
-      break;
-    } catch {
-      pause(5);
-    }
-  }
   try {
-    record.prs = [...new Set([...(load(record.sessionId)?.prs ?? []), ...record.prs])];
-    const tmp = `${target}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(record, null, 2));
-    // On Windows the rename fails while another process (the extension, a parallel hook) has the target open.
-    for (let attempt = 0; ; attempt++) {
-      try {
-        fs.renameSync(tmp, target);
-        return;
-      } catch (error) {
-        if (attempt >= 20) {
-          fs.rmSync(tmp, { force: true });
-          throw error;
-        }
-        pause(25);
+    collectPrs(record, fs.readFileSync(prsFile(record.sessionId), "utf8"));
+  } catch {
+    // no sub-agent has opened a PR
+  }
+  const tmp = `${target}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(record, null, 2));
+  // On Windows the rename fails while another process (the extension, a parallel hook) has the target open.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      fs.renameSync(tmp, target);
+      return;
+    } catch (error) {
+      if (attempt >= 20) {
+        fs.rmSync(tmp, { force: true });
+        throw error;
       }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
     }
-  } finally {
-    fs.rmSync(lock, { recursive: true, force: true });
   }
 }
 
@@ -294,21 +285,16 @@ function questionSummary(input: Record<string, unknown> | undefined): string {
   return "Question";
 }
 
-function collectPrs(record: SessionRecord, ...sources: unknown[]): void {
-  for (const source of sources) {
-    const text = typeof source === "string" ? source : JSON.stringify(source ?? "");
-    for (const url of text.match(PR_URL) ?? []) {
-      if (!record.prs.includes(url)) {
-        record.prs.push(url);
-      }
+function collectPrs(record: SessionRecord, text: string): void {
+  for (const url of text.match(PR_URL) ?? []) {
+    if (!record.prs.includes(url)) {
+      record.prs.push(url);
     }
   }
 }
 
-function collectCreatedPrs(record: SessionRecord, input: HookInput): void {
-  if (input.tool_name === "Bash" && /\bgh\s+pr\s+create\b/.test(String(input.tool_input?.command ?? ""))) {
-    collectPrs(record, input.tool_response?.stdout ?? "");
-  }
+function createdPrs(input: HookInput): string {
+  return input.tool_name === "Bash" && /\bgh\s+pr\s+create\b/.test(String(input.tool_input?.command ?? "")) ? (input.tool_response?.stdout ?? "") : "";
 }
 
 function setState(record: SessionRecord, state: SessionState, now: number): void {
@@ -381,7 +367,7 @@ function apply(record: SessionRecord, input: HookInput, now: number): void {
       record.pending = undefined;
       setState(record, "working", now);
       const command = String(input.tool_input?.command ?? "");
-      collectCreatedPrs(record, input);
+      collectPrs(record, createdPrs(input));
       linkWorktree(record, input.cwd);
       linkPendingWorktrees(record, now);
       const added = worktreeAddPath(command, input.cwd ?? record.cwd);
@@ -430,13 +416,12 @@ function subAgentTool(input: HookInput): void {
     return;
   }
   const record = load(input.session_id);
-  if (!record) {
+  const prs = createdPrs(input).match(PR_URL) ?? [];
+  if (!record || (record.state !== "permission" && prs.length === 0)) {
     return;
   }
-  const prCount = record.prs.length;
-  collectCreatedPrs(record, input);
-  if (record.state !== "permission" && record.prs.length === prCount) {
-    return;
+  if (prs.length > 0) {
+    fs.appendFileSync(prsFile(record.sessionId), prs.map((url) => `${url}\n`).join(""));
   }
   const now = Date.now();
   if (record.state === "permission") {

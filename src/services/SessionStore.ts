@@ -407,6 +407,7 @@ export class SessionStore implements vscode.Disposable {
         const record = JSON.parse(fs.readFileSync(full, "utf8")) as SessionRecord;
         if (record.updatedAt < cutoff) {
           fs.rmSync(full, { force: true });
+          fs.rmSync(path.join(SESSIONS_DIR, `${sessionId}.prs`), { force: true });
           removed.add(sessionId);
         }
       } catch {

@@ -85,7 +85,7 @@ describe("session-tracker hook", () => {
     assert.deepEqual(record.prs, ["https://github.com/acme/app/pull/1", "https://github.com/acme/app/pull/2"]);
     assert.equal(record.state, "working");
   });
-  it("keeps every PR when sub-agents and the parent save at the same time", async () => {
+  it("keeps PRs a parallel hook saved over by the next save", async () => {
     fire({ hook_event_name: "UserPromptSubmit", prompt: "hi" });
     const fireAsync = (event: Record<string, unknown>) =>
       new Promise((resolve) => {
@@ -100,6 +100,7 @@ describe("session-tracker hook", () => {
         fireAsync({ tool_input: { command: "ls" } })
       ])
     );
+    fire({ hook_event_name: "Stop" });
     assert.deepEqual([...(saved().prs as string[])].sort(), [...urls].sort());
   });
   it("links a worktree created by git worktree add", () => {
