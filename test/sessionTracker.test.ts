@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -69,7 +69,7 @@ describe("session-tracker hook", () => {
     fire({ hook_event_name: "Stop", transcript_path: transcript });
     assert.equal(saved().title, "Mine");
   });
-  it("credits the parent session with a PR a sub-agent or workflow agent opens", () => {
+  it("lists the PRs a sub-agent or workflow agent opens for the parent session", () => {
     fire({ hook_event_name: "UserPromptSubmit", prompt: "hi" });
     const pr = (n: number, agent_type: string) => ({
       hook_event_name: "PostToolUse",
@@ -81,27 +81,9 @@ describe("session-tracker hook", () => {
     });
     fire(pr(1, "general-purpose"));
     fire(pr(2, "workflow-subagent"));
-    const record = saved();
-    assert.deepEqual(record.prs, ["https://github.com/acme/app/pull/1", "https://github.com/acme/app/pull/2"]);
-    assert.equal(record.state, "working");
-  });
-  it("keeps PRs a parallel hook saved over by the next save", async () => {
-    fire({ hook_event_name: "UserPromptSubmit", prompt: "hi" });
-    const fireAsync = (event: Record<string, unknown>) =>
-      new Promise((resolve) => {
-        const child = spawn(process.execPath, [HOOK], { env: { ...process.env, HOME: home, USERPROFILE: home } });
-        child.on("exit", resolve);
-        child.stdin.end(JSON.stringify({ session_id: "s1", cwd: home, hook_event_name: "PostToolUse", tool_name: "Bash", ...event }));
-      });
-    const urls = Array.from({ length: 10 }, (_, n) => `https://github.com/acme/app/pull/${n}`);
-    await Promise.all(
-      urls.flatMap((url, n) => [
-        fireAsync({ agent_id: `a${n}`, tool_input: { command: "gh pr create" }, tool_response: { stdout: url } }),
-        fireAsync({ tool_input: { command: "ls" } })
-      ])
-    );
-    fire({ hook_event_name: "Stop" });
-    assert.deepEqual([...(saved().prs as string[])].sort(), [...urls].sort());
+    const prs = fs.readFileSync(path.join(home, ".claude", "argus", "sessions", "s1.prs"), "utf8");
+    assert.equal(prs, "https://github.com/acme/app/pull/1\nhttps://github.com/acme/app/pull/2\n");
+    assert.equal(saved().state, "working");
   });
   it("links a worktree created by git worktree add", () => {
     const { repo, git } = makeRepo();

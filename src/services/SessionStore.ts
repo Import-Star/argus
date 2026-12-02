@@ -377,6 +377,7 @@ export class SessionStore implements vscode.Disposable {
           record.links = { ...(record.links ?? {}), kanban: record.cardId };
         }
         delete record.cardId;
+        record.prs = [...new Set([...record.prs, ...subAgentPrs(record.sessionId)])];
         return record;
       });
   }
@@ -475,6 +476,15 @@ export class SessionStore implements vscode.Disposable {
 
 function transcriptRefs(cards: SessionCard[]): TranscriptRef[] {
   return cards.flatMap((card) => (card.record.transcriptPath ? [{ sessionId: card.record.sessionId, transcriptPath: card.record.transcriptPath }] : []));
+}
+
+// The PRs a session's sub-agents and workflow agents opened, which the hook appends to `<id>.prs`.
+function subAgentPrs(sessionId: string): string[] {
+  try {
+    return fs.readFileSync(path.join(SESSIONS_DIR, `${sessionId}.prs`), "utf8").split(/\r?\n/).filter(Boolean);
+  } catch {
+    return [];
+  }
 }
 
 function readJsonDir<T>(dir: string): T[] {

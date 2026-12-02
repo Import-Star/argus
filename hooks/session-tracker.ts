@@ -88,20 +88,9 @@ function load(sessionId: string): SessionRecord | undefined {
   }
 }
 
-// Sub-agents append the PRs they open here as well, so a parallel hook saving an older copy of the record can't
-// drop them for good: the next save adds them back.
-function prsFile(sessionId: string): string {
-  return path.join(DIR, `${sessionId}.prs`);
-}
-
 function save(record: SessionRecord): void {
   fs.mkdirSync(DIR, { recursive: true });
   const target = path.join(DIR, `${record.sessionId}.json`);
-  try {
-    collectPrs(record, fs.readFileSync(prsFile(record.sessionId), "utf8"));
-  } catch {
-    // no sub-agent has opened a PR
-  }
   const tmp = `${target}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(record, null, 2));
   // On Windows the rename fails while another process (the extension, a parallel hook) has the target open.
@@ -285,10 +274,13 @@ function questionSummary(input: Record<string, unknown> | undefined): string {
   return "Question";
 }
 
-function collectPrs(record: SessionRecord, text: string): void {
-  for (const url of text.match(PR_URL) ?? []) {
-    if (!record.prs.includes(url)) {
-      record.prs.push(url);
+function collectPrs(record: SessionRecord, ...sources: unknown[]): void {
+  for (const source of sources) {
+    const text = typeof source === "string" ? source : JSON.stringify(source ?? "");
+    for (const url of text.match(PR_URL) ?? []) {
+      if (!record.prs.includes(url)) {
+        record.prs.push(url);
+      }
     }
   }
 }
@@ -409,27 +401,31 @@ function apply(record: SessionRecord, input: HookInput, now: number): void {
   }
 }
 
-// A sub-agent or workflow agent's tool call arrives with the parent's session_id. It credits the parent with the PRs
-// it opens, and it means the permission prompt the parent was blocked on (typically the Agent tool) was answered.
-function subAgentTool(input: HookInput): void {
+// A sub-agent running a tool means the permission prompt the main agent was blocked on (typically the Agent tool
+// itself) has been answered. Nothing else reports that, so the card would sit in "needs you" while sub-agents work.
+function clearPermissionFromSubAgent(input: HookInput): void {
   if (input.hook_event_name !== "PreToolUse" && input.hook_event_name !== "PostToolUse") {
     return;
   }
   const record = load(input.session_id);
-  const prs = createdPrs(input).match(PR_URL) ?? [];
-  if (!record || (record.state !== "permission" && prs.length === 0)) {
+  if (!record || record.state !== "permission") {
     return;
   }
-  if (prs.length > 0) {
-    fs.appendFileSync(prsFile(record.sessionId), prs.map((url) => `${url}\n`).join(""));
-  }
   const now = Date.now();
-  if (record.state === "permission") {
-    record.pending = undefined;
-    setState(record, "working", now);
-  }
+  record.pending = undefined;
+  setState(record, "working", now);
   record.updatedAt = now;
   save(record);
+}
+
+// Sub-agent and workflow agent hooks carry the parent's session_id. They append the PRs they open to a file the
+// extension merges into the parent's PRs, as saving the record here could overwrite a parallel parent hook's save.
+function linkSubAgentPrs(input: HookInput): void {
+  const urls = createdPrs(input).match(PR_URL);
+  if (urls) {
+    fs.mkdirSync(DIR, { recursive: true });
+    fs.appendFileSync(path.join(DIR, `${input.session_id}.prs`), urls.map((url) => `${url}\n`).join(""));
+  }
 }
 
 function trackSubAgent(input: HookInput): void {
@@ -462,7 +458,8 @@ function hookMain(): void {
     return;
   }
   if (input.agent_id) {
-    subAgentTool(input);
+    linkSubAgentPrs(input);
+    clearPermissionFromSubAgent(input);
     return;
   }
 
