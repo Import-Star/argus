@@ -457,8 +457,8 @@ function hookMain(): void {
     return;
   }
   if (input.agent_id) {
-    linkSubAgentPrs(input);
     clearPermissionFromSubAgent(input);
+    linkSubAgentPrs(input);
     return;
   }
 

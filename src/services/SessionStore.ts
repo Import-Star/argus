@@ -478,10 +478,11 @@ function transcriptRefs(cards: SessionCard[]): TranscriptRef[] {
   return cards.flatMap((card) => (card.record.transcriptPath ? [{ sessionId: card.record.sessionId, transcriptPath: card.record.transcriptPath }] : []));
 }
 
-// The PRs a session's sub-agents and workflow agents opened, which the hook appends to `<id>.prs`.
+// The PRs a session's sub-agents and workflow agents opened, which the hook appends to `<id>.prs`. The part after
+// the last newline is a line still being written.
 function subAgentPrs(sessionId: string): string[] {
   try {
-    return fs.readFileSync(path.join(SESSIONS_DIR, `${sessionId}.prs`), "utf8").split(/\r?\n/).filter(Boolean);
+    return fs.readFileSync(path.join(SESSIONS_DIR, `${sessionId}.prs`), "utf8").split("\n").slice(0, -1);
   } catch {
     return [];
   }

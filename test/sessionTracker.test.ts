@@ -83,7 +83,7 @@ describe("session-tracker hook", () => {
     fire(pr(2, "workflow-subagent"));
     const prs = fs.readFileSync(path.join(home, ".claude", "argus", "sessions", "s1.prs"), "utf8");
     assert.equal(prs, "https://github.com/acme/app/pull/1\nhttps://github.com/acme/app/pull/2\n");
-    assert.equal(saved().state, "working");
+    assert.deepEqual(saved().prs, []);
   });
   it("links a worktree created by git worktree add", () => {
     const { repo, git } = makeRepo();
