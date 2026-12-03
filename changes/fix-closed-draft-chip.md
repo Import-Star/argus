@@ -1,1 +1,0 @@
-- Show a closed draft pull request as closed instead of draft on its session card.
