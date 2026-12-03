@@ -2,7 +2,7 @@
   "name": "argus-control-center",
   "displayName": "Argus Control Center",
   "description": "Mission control for Claude Code: a live board of your sessions, notifications when one needs you, PR and worktree tracking, diff review, Claude plan usage in the status bar, and plugins.",
-  "version": "0.22.0",
+  "version": "0.23.0",
   "publisher": "importstar",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -141,6 +141,10 @@
       {
         "command": "argus.usage.refresh",
         "title": "Argus: Refresh Claude Plan Usage"
+      },
+      {
+        "command": "argus.plugins.browse",
+        "title": "Argus: Browse Plugins"
       },
       {
         "command": "argus.plugins.reload",
@@ -283,6 +287,11 @@
           },
           "default": [],
           "markdownDescription": "Extra plugin folders to load, on top of every folder in `~/.claude/argus/plugins`. Each entry is one plugin folder containing an `argus-plugin.json`. Use it to run a plugin straight from a git checkout. `~` is expanded."
+        },
+        "argus.plugins.marketplaceUrl": {
+          "type": "string",
+          "default": "https://raw.githubusercontent.com/Import-Star/argus/main/plugins/marketplace.json",
+          "markdownDescription": "The marketplace file the **Plugins** tab lists plugins from. It's fetched only when you open that tab or click **Check for updates**. Point it at your own copy to offer other plugins."
         },
         "argus.plugins.config": {
           "type": "object",
@@ -459,7 +468,7 @@
     "changelog": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/release-changelog.ts"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "@types/vscode": "~1.90.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
@@ -467,9 +476,9 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.3.330",
+    "@anthropic-ai/claude-agent-sdk": "0.3.332",
     "highlight.js": "^11.12.0",
-    "marked": "^18.2.1",
+    "marked": "^18.3.0",
     "mermaid": "12.3.0",
     "preact": "^11.2.0",
     "zod": "^4.6.7"

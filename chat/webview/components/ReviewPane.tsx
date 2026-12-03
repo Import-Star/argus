@@ -581,6 +581,7 @@ export function ReviewPane({ sessionId }: { sessionId: string }) {
         </div>
 
         {changes?.error && <div class="review-error">{changes.error}</div>}
+        {loaded?.stale && <div class="review-error">Couldn't refresh, showing the last loaded diff: {loaded.stale}</div>}
 
         <div class="review-body">
           <div class="review-main">

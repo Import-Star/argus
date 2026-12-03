@@ -8,6 +8,7 @@ import { AttentionNotifier } from "./providers/AttentionNotifier";
 import { AttentionStatusBar } from "./providers/AttentionStatusBar";
 import { ControlCenter } from "./providers/ControlCenter";
 import { SessionTreeProvider } from "./providers/SessionTreeProvider";
+import { createPluginsTab } from "./providers/PluginsTab";
 import { createSessionsTab } from "./providers/SessionsTab";
 import { createSettingsTab } from "./providers/SettingsTab";
 import { ComposeMonitor } from "./services/ComposeMonitor";
@@ -188,7 +189,7 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   register("argus.search", () => (chat.host?.showSearch() ? undefined : controlCenter.showSearch()));
   register("argus.keepAwake.choose", chooseKeepAwakeMode);
   register("argus.sessions.newChat", () => newChat());
-  register("argus.sessions.refresh", () => vscode.window.withProgress({ location: { viewId: "argusSessions" } }, () => sessions.refreshPrs()));
+  register("argus.sessions.refresh", () => vscode.window.withProgress({ location: { viewId: "argusSessions" } }, () => sessions.refreshPrs(true)));
   register("argus.sessions.open", async (arg) => {
     const card = cardOf(arg);
     if (card) {
@@ -283,6 +284,10 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   const plugins = new PluginHost(context, api);
   context.subscriptions.push(plugins);
   void plugins.load();
+  const pluginsTab = createPluginsTab(context.extensionUri, plugins);
+  const pluginsTabHandle = api.registerTab(pluginsTab.tab);
+  pluginsTab.attach(pluginsTabHandle);
+  context.subscriptions.push(pluginsTabHandle, ...pluginsTab.disposables);
 
   const welcome = new WelcomePanel(context, () => plugins.names());
   context.subscriptions.push(welcome);
@@ -293,6 +298,7 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   whatsNew.showOnUpdate();
   welcome.showOnFirstRun();
 
+  register("argus.plugins.browse", () => api.openControlCenter("plugins"));
   register("argus.plugins.reload", () => plugins.reload());
   register("argus.plugins.resetTrust", () => plugins.resetTrust());
   register("argus.plugins.openFolder", () => vscode.env.openExternal(vscode.Uri.file(PLUGINS_DIR)));

@@ -23,6 +23,7 @@ nav_order: 6
 | **Argus: Remove Session Tracking** | `argus.sessions.removeHooks` |
 | **Argus: Show Claude Plan Usage** | `argus.usage.show` |
 | **Argus: Refresh Claude Plan Usage** | `argus.usage.refresh` |
+| **Argus: Browse Plugins** | `argus.plugins.browse` |
 | **Argus: Reload Plugins** | `argus.plugins.reload` |
 | **Argus: Run Plugin Command** | `argus.plugins.runCommand` |
 | **Argus: Open Plugins Folder** | `argus.plugins.openFolder` |

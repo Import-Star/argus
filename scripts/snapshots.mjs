@@ -12,6 +12,8 @@ const whatsNewDir = path.join(root, "media", "whats-new");
 const NOW = Date.UTC(2026, 9, 21, 10, 0, 0);
 const TABS = [
   { id: "sessions", title: "Sessions" },
+  { id: "memory", title: "Memory" },
+  { id: "plugins", title: "Plugins" },
   { id: "settings", title: "Settings" }
 ];
 
@@ -437,6 +439,8 @@ const SCREENS = [
   { name: "command-output", ...CHAT_PAGE, fixture: "panels", messages: () => fixture("panels").cmdout, expect: { table: "pre.tr-cmdout", markdown: ".tr-text table" } },
   { name: "widget", html: "mermaid.html", steps: widgetSteps, cspBlocks: true, whatsNew: { file: "0.21.0-widget.png", clip: (page) => [page.locator(".tr-user").last(), page.locator(".html-widget")] }, expect: { card: ".html-widget", frame: ".html-widget iframe" } },
   { name: "mermaid", html: "mermaid.html", steps: mermaidSteps, expect: { diagrams: ".mermaid-diagram:not([hidden]) svg", toggle: ".mermaid-toggle:not([hidden])", error: ".mermaid-error:not([hidden])", fallback: ".mermaid-block[data-state=error] .code-block" } },
+  { name: "plugins", ...CENTER_PAGE, tab: "plugins", messages: () => [{ type: "tab", tab: "plugins", message: fixture("plugins").plugins }], expect: { cards: ".plugin", install: "[data-install]", uninstall: "[data-uninstall]" } },
+  { name: "memory", ...CENTER_PAGE, tab: "memory", messages: () => [{ type: "tab", tab: "memory", message: fixture("plugins").memory }], expect: { rows: ".memory", problems: ".sync-error", unlink: "[data-unlink]" } },
   { name: "settings", ...CENTER_PAGE, tab: "settings", messages: () => [settingsMessage()], expect: { groups: ".setting-group", settings: ".setting" } },
   { name: "search", ...CHAT_PAGE, fixture: "chat", steps: argusSearchSteps, whatsNew: { file: "0.20.0-search.png", clip: (page) => [page.locator(".argus-search-box")] }, expect: { box: ".argus-search-box", groups: ".argus-search-group", rows: ".argus-search-row", selected: ".argus-search-row.selected", marks: ".argus-search mark" } },
   { name: "search-center", ...CENTER_PAGE, tab: "sessions", messages: () => fixture("board").messages, steps: argusSearchSteps, expect: { box: ".argus-search-box", rows: ".argus-search-row" } },

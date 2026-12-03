@@ -69,6 +69,22 @@ describe("session-tracker hook", () => {
     fire({ hook_event_name: "Stop", transcript_path: transcript });
     assert.equal(saved().title, "Mine");
   });
+  it("lists the PRs a sub-agent or workflow agent opens for the parent session", () => {
+    fire({ hook_event_name: "UserPromptSubmit", prompt: "hi" });
+    const pr = (n: number, agent_type: string) => ({
+      hook_event_name: "PostToolUse",
+      agent_id: `a${n}`,
+      agent_type,
+      tool_name: "Bash",
+      tool_input: { command: "gh pr create --fill" },
+      tool_response: { stdout: `https://github.com/acme/app/pull/${n}\n` }
+    });
+    fire(pr(1, "general-purpose"));
+    fire(pr(2, "workflow-subagent"));
+    const prs = fs.readFileSync(path.join(home, ".claude", "argus", "sessions", "s1.prs"), "utf8");
+    assert.equal(prs, "https://github.com/acme/app/pull/1\nhttps://github.com/acme/app/pull/2\n");
+    assert.deepEqual(saved().prs, []);
+  });
   it("links a worktree created by git worktree add", () => {
     const { repo, git } = makeRepo();
     const wt = path.join(home, "wt");
@@ -97,6 +113,14 @@ describe("session-tracker hook", () => {
     const wt = path.join(home, "wt");
     git("worktree", "add", "-q", wt);
     const command = `WT=${wt} && cd ${repo} && git worktree add -q -b fix/x "$WT" origin/main && cd "\${WT}"`;
+    fire({ hook_event_name: "PostToolUse", cwd: home, tool_name: "Bash", tool_input: { command } });
+    assert.deepEqual(saved().worktrees, [fs.realpathSync(wt)]);
+  });
+  it("stops a variable and a cd at the semicolon that ends them", () => {
+    const { repo, git } = makeRepo();
+    const wt = path.join(home, "wt");
+    git("worktree", "add", "-q", wt);
+    const command = `cd ${repo}; WT=${home}; git worktree add -q -b fix/x $WT/wt origin/main`;
     fire({ hook_event_name: "PostToolUse", cwd: home, tool_name: "Bash", tool_input: { command } });
     assert.deepEqual(saved().worktrees, [fs.realpathSync(wt)]);
   });

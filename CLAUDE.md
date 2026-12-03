@@ -2,7 +2,8 @@
 
 Core: the Claude Code Sessions board (sidebar, status bar, Control Center Sessions tab), Argus chat (a chat panel
 running Claude Code through the Agent SDK), diff review, the Claude plan usage status bar item, and a plugin API.
-Plugins are not in this repo: each is a folder in `~/.claude/argus/plugins` that the core loads on startup.
+Plugins are folders in `~/.claude/argus/plugins` that the core loads on startup. Official ones live in `plugins/<id>/`
+and are listed in `plugins/marketplace.json`; each builds on its own and isn't part of the core package.
 [DEVELOPING.md](DEVELOPING.md) has the architecture map, [README.md](README.md) the user-facing behaviour.
 
 ## Commands
@@ -22,7 +23,9 @@ Plugins are not in this repo: each is a folder in `~/.claude/argus/plugins` that
 - `chat/host/` (Node) and `chat/webview/` (Preact) — Argus chat, bundled by `scripts/build-chat.mjs`.
 - `media/` — Control Center webview scripts and CSS (plain JS). `hooks/session-tracker.ts` — the Claude Code hook.
 - `api/index.d.ts` and `api/webview.d.ts` — the plugin API, extension side and webview side.
-- `src/services/PluginHost.ts` — finds, loads and reloads plugin folders.
+- `src/services/PluginHost.ts` — finds, loads and reloads plugin folders. `src/services/marketplace.ts` installs,
+  updates and removes them for the Plugins tab (`src/providers/PluginsTab.ts`).
+- `plugins/<id>/` — official plugins, released by `.github/workflows/publish-plugin.yml`.
 
 ## Tests
 

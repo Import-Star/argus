@@ -32,6 +32,8 @@ export interface NewAgentRequest {
   prompt: string;
   inThisChat: boolean;
   cwd: string;
+  model?: string;
+  effort?: EffortLevel;
 }
 
 // Everything a window reads from a session synchronously; sent whenever it changes.

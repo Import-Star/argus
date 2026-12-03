@@ -2,6 +2,26 @@
 
 First public release.
 
+## 0.23.0
+
+### Highlights
+
+- **Restart a chat with `/restart`.** It starts a fresh Claude process on the same session, so MCP config changes
+  and a newly installed Claude Code version take effect without losing the conversation.
+- **Choose the model and effort for a new agent.** Ask Claude for "another argus agent with sonnet on low effort"
+  and the agent it starts uses them.
+- **Earlier highlights stay in What's New.** The highlights and screenshots of the two releases before the new one
+  stay below its notes, so a fix-only update doesn't hide them.
+
+### Changes
+
+- `/restart` in a chat restarts its Claude process on the same session, to pick up MCP config changes or a newly installed Claude Code version.
+- Claude can pick the model and effort level when it starts another Argus agent, e.g. "create another argus agent with sonnet on low effort and ...".
+- **What's New** keeps the highlights of the two releases before, with their screenshots, below the new version's notes instead of folding them into a text list.
+- Keep the diff on screen when reloading it fails (for example a GitHub timeout), with a bar saying it couldn't refresh.
+- Share PR lookups between VS Code windows: a window skips PRs another window looked up in the last minute, so GitHub is polled once per minute instead of once per window.
+- Fix a worktree not showing on its session card when the command set its folder in a variable or `cd` ended by `;`, e.g. `WT=/tmp/wt; git worktree add $WT/x`.
+
 ## 0.22.0
 
 ### Highlights

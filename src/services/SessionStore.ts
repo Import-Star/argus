@@ -196,13 +196,30 @@ export class SessionStore implements vscode.Disposable {
     });
   }
 
-  public async refreshPrs(): Promise<void> {
+  // `force` skips the shared cache, for the refresh button.
+  public async refreshPrs(force = false): Promise<void> {
     const urls = new Set<string>();
     const { archived } = this.readBoardState();
     for (const record of this.readRecords().filter((record) => !isArchivedManually(record, archived[record.sessionId]))) {
       // A merged PR can't change, but a closed one can be reopened.
       for (const url of record.prs.filter((url) => this.prByUrl.get(url)?.state !== "MERGED")) {
         urls.add(url);
+      }
+    }
+    if (!force) {
+      // Another window may have looked these up since this window's last tick, so take its results.
+      const fresh = Date.now() - this.prRefreshMs() + 5000;
+      let oldest = Infinity;
+      for (const [url, summary] of readPrCache()) {
+        const syncedAt = Date.parse(summary.syncedAt);
+        if (urls.has(url) && syncedAt > fresh) {
+          this.prByUrl.set(url, summary);
+          urls.delete(url);
+          oldest = Math.min(oldest, syncedAt);
+        }
+      }
+      if (urls.size === 0 && oldest < Infinity) {
+        this.prsRefreshedAt = oldest;
       }
     }
     if (urls.size > 0) {
@@ -360,6 +377,7 @@ export class SessionStore implements vscode.Disposable {
           record.links = { ...(record.links ?? {}), kanban: record.cardId };
         }
         delete record.cardId;
+        record.prs = [...new Set([...record.prs, ...subAgentPrs(record.sessionId)])];
         return record;
       });
   }
@@ -390,6 +408,7 @@ export class SessionStore implements vscode.Disposable {
         const record = JSON.parse(fs.readFileSync(full, "utf8")) as SessionRecord;
         if (record.updatedAt < cutoff) {
           fs.rmSync(full, { force: true });
+          fs.rmSync(path.join(SESSIONS_DIR, `${sessionId}.prs`), { force: true });
           removed.add(sessionId);
         }
       } catch {
@@ -457,6 +476,16 @@ export class SessionStore implements vscode.Disposable {
 
 function transcriptRefs(cards: SessionCard[]): TranscriptRef[] {
   return cards.flatMap((card) => (card.record.transcriptPath ? [{ sessionId: card.record.sessionId, transcriptPath: card.record.transcriptPath }] : []));
+}
+
+// The PRs a session's sub-agents and workflow agents opened, which the hook appends to `<id>.prs`. The part after
+// the last newline is a line still being written.
+function subAgentPrs(sessionId: string): string[] {
+  try {
+    return fs.readFileSync(path.join(SESSIONS_DIR, `${sessionId}.prs`), "utf8").split("\n").slice(0, -1);
+  } catch {
+    return [];
+  }
 }
 
 function readJsonDir<T>(dir: string): T[] {

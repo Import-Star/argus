@@ -265,17 +265,19 @@ export class AgentSession {
   private argusTools() {
     const newAgent = tool(
       "new_agent",
-      "Start another Argus chat agent with a first message. Use only when the user asks for another Argus agent. inThisChat true (they say \"in this chat\") adds it to this chat's side-by-side grid; false opens it in its own tab. Pass cwd only to start it somewhere else, e.g. a git worktree you created for it when the user wants it isolated.",
+      "Start another Argus chat agent with a first message. Use only when the user asks for another Argus agent. inThisChat true (they say \"in this chat\") adds it to this chat's side-by-side grid; false opens it in its own tab. Pass cwd only to start it somewhere else, e.g. a git worktree you created for it when the user wants it isolated. Pass model or effort only when the user asks for them; otherwise the new agent uses the user's defaults.",
       {
         prompt: z.string().min(1).describe("The new agent's first message: the whole task, since it can't see this chat."),
         inThisChat: z.boolean(),
-        cwd: z.string().optional().describe("Folder to start in; defaults to this chat's folder.")
+        cwd: z.string().optional().describe("Folder to start in; defaults to this chat's folder."),
+        model: z.string().min(1).optional().describe("Model alias or ID, e.g. opus, sonnet or haiku, or a full model ID."),
+        effort: z.enum(["low", "medium", "high", "xhigh", "max"]).optional()
       },
-      async ({ prompt, inThisChat, cwd }) => {
+      async ({ prompt, inThisChat, cwd, model, effort }) => {
         const folder = path.resolve(this.options.cwd, cwd ?? ".");
         const text = !fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory()
           ? `No folder at ${folder}.`
-          : this.options.newAgent({ prompt, inThisChat, cwd: folder })
+          : this.options.newAgent({ prompt, inThisChat, cwd: folder, model, effort })
             ? `Argus is starting the agent in ${folder}${inThisChat ? ", in this chat's grid" : ", in its own tab"}.`
             : "No Argus window has this chat open, so it can't start an agent.";
         return { content: [{ type: "text", text }] };
@@ -503,7 +505,10 @@ export class AgentSession {
   }
 
   // Restarts the CLI on the same session with the current options. Remote Control comes back on if it was on.
-  public relaunch(): void {
+  public relaunch(claudePath?: string): void {
+    if (claudePath) {
+      this.options.claudePath = claudePath;
+    }
     const remote = Boolean(this.meta.remoteControlUrl);
     this.stopProcess();
     this.historyLoaded = undefined;

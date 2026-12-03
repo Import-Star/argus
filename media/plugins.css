@@ -1,0 +1,9 @@
+[data-tab-root="plugins"] .plugins-body { max-width: 760px; padding: 6px 18px 24px; }
+[data-tab-root="plugins"] h2 { margin: 18px 0 8px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); }
+[data-tab-root="plugins"] .plugin { padding: 8px 10px 10px 11px; margin-bottom: 6px; background: var(--row); border: 1px solid var(--border); border-left: 3px solid var(--dim); border-radius: 6px; }
+[data-tab-root="plugins"] .plugin.installed { border-left-color: var(--coral); }
+[data-tab-root="plugins"] .plugin-head { display: flex; align-items: baseline; gap: 8px; }
+[data-tab-root="plugins"] .plugin-head .title { font-weight: 600; }
+[data-tab-root="plugins"] .plugin-actions { margin-left: auto; display: flex; gap: 6px; }
+[data-tab-root="plugins"] .plugin-desc, [data-tab-root="plugins"] .plugin-note { margin-top: 4px; line-height: 1.45; }
+[data-tab-root="plugins"] .plugin-note { font-size: 12px; }

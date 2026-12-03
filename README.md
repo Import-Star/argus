@@ -7,8 +7,8 @@ glance, know which ones are waiting on you, and work with them in Argus's own ch
   **Archived**, updating live as Claude works.
 - **Chat**: sessions open in Argus's own chat, with permission prompts, plan approvals, rewind, fork and review.
 - **Notifications**: when a session needs permission, asks a question or finishes, with a button straight to it.
-- **PRs and worktrees**: each card shows the PRs and git worktrees the session made, and archives itself once its
-  PRs are merged.
+- **PRs and worktrees**: each card shows the PRs and git worktrees the session made, including PRs its sub-agents
+  and workflow agents open, and archives itself once its PRs are merged.
 - **Diff review**: review a worktree's or PR's changes in Argus chat, comment on lines, and send the comments to
   the session.
 - **Plan usage**: your Claude plan usage in the status bar.
@@ -47,7 +47,7 @@ glance, know which ones are waiting on you, and work with them in Argus's own ch
 2. On first install Argus opens its Welcome page, which shows whether session tracking is set up and how to add
    plugins. Click **Set Up Session Tracking** there, or run **Argus: Set Up Session Tracking** from the command
    palette (or click the link in the empty Sessions view). This installs the Claude Code hooks Argus needs; no sessions appear without it.
-   After later updates Argus opens **What's New** once, with the notes of every release since the version you had.
+   After later updates Argus opens **What's New** once, with the notes of every release since the version you had, then the highlights of the two releases before.
 3. Start or resume a Claude Code session. It appears in the Argus sidebar after its first prompt. Sessions that
    were already open show up once they next fire a hook. To add earlier chats now, run **Argus: Import Existing
    Claude Chats**: it reads Claude Code's transcripts from the last `argus.sessions.retentionDays` days and adds
@@ -168,6 +168,8 @@ processes and everything they started, such as background commands. Its log is `
   - `/chrome` lets Claude control your browser through Claude in Chrome, and `/chrome browser` picks which browser.
     The header shows **Chrome** while it's on. Each chat remembers its own choice. New chats follow Claude Code's
     `/chrome` **Enabled by default**.
+  - `/restart` restarts the chat\'s Claude process on the same session, picking up MCP config changes and a
+    newly installed Claude Code version.
   - `/add-dir` gives Claude another folder.
   - `/permissions` opens a panel to see, add and remove allow, ask and deny rules and folders across your settings files; `/hooks` lists the hooks set in them; `/memory` opens the `CLAUDE.md` file you pick, creating it if missing.
   - `/agents` opens a subagent file or makes a new one.
@@ -188,7 +190,7 @@ processes and everything they started, such as background commands. Its log is `
   - `/login` signs Claude Code in with your Claude subscription without leaving VS Code (see **Signing in** below).
     `/logout` and `/plugin` open `claude` in a terminal.
 
-  `/chrome` and `/add-dir` restart the chat's Claude process: they wait for the turn to end, and ask first while
+  `/restart`, `/chrome` and `/add-dir` restart the chat's Claude process: they wait for the turn to end, and ask first while
   background tasks are running.
 - **Signing in.** When Claude Code isn't signed in or its sign-in has expired, Argus spots it as a chat starts (or
   when a reply or model pick fails with `Failed to authenticate` or `run /login`) and shows a warning with **Sign In** and a red
@@ -226,6 +228,8 @@ processes and everything they started, such as background commands. Its log is `
 - Ask Claude in an Argus chat to start another agent: "create another argus agent in this chat and ..." adds it to
   this chat's grid, "create another argus agent and ..." opens it in its own tab. Claude gives the new agent its
   first message, and can start it in another folder, such as a git worktree it made, when you want it kept apart.
+  Ask for a model or effort level ("... with sonnet on low effort") and the new agent starts with them; otherwise it
+  uses your defaults.
 - **Argus: Open Chats Side by Side** shows several chats in a grid, each with its transcript and a message box.
   A tile shows its latest messages and loads earlier ones as you scroll up. Tiles that need you are outlined. A details panel on the right (changed files, worktrees, PRs, subagents, usage) follows the tile you click or the
   tab you pick; the panel button in the bar hides it. Each tile's header can focus it (fill the tab with that agent and
@@ -270,7 +274,19 @@ Plugins are folders in `~/.claude/argus/plugins` that Argus loads on startup; no
 
 ### Installing one
 
-Put the plugin's folder in the plugins folder and build it. For a plugin in a git repo:
+Open the **Plugins** tab in the Control Center (**Argus: Browse Plugins**). It lists the plugins in the
+marketplace file (`argus.plugins.marketplaceUrl`, by default `plugins/marketplace.json` in the Argus repo) next to
+the ones you have. **Install** downloads the plugin's built archive, checks it against the sha256 in the marketplace
+file, unpacks it into `~/.claude/argus/plugins/<id>` and reloads plugins. **Update** shows when the marketplace has a
+newer version, and the tab's badge counts them. **Uninstall** deletes the folder. Argus only updates or removes
+folders it installed; a plugin you cloned or symlinked in is listed but left alone.
+
+Clicking **Install** counts as trusting the plugin, so Argus doesn't ask again. A plugin runs with the same access to
+your machine that Argus has, so install only plugins you trust.
+
+### Installing one by hand
+
+For a plugin that isn't in the marketplace, put its folder in the plugins folder and build it. For a plugin in a git repo:
 
 macOS and Linux:
 
@@ -384,6 +400,7 @@ Argus is local-only. It has no telemetry.
 | `~/.claude/argus/session-tracker.ts` | The hook script, copied out of the extension so updates never break the path in settings. Argus replaces it with its own version on startup once tracking is set up, unless a newer Argus wrote it (`~/.claude/argus/package.json` records the version). |
 | `~/.claude/argus/plugins/` | Plugin folders, loaded on startup. Argus also writes `argus.d.ts` and `argus-webview.d.ts` here for plugin authors. |
 | `~/.claude/argus/sessions/<id>.json` | One record per session, written by the hook on SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PermissionRequest, Notification, Stop, SubagentStart, SubagentStop and SessionEnd. It holds prompt snippets, the last assistant message and any pending tool command in plain text. Deleted `argus.sessions.retentionDays` days after the session closes. |
+| `~/.claude/argus/sessions/<id>.prs` | The URLs of PRs that a session's sub-agents and workflow agents opened, one per line. The board shows them on the session's card. Deleted with the record. |
 | `~/.claude/argus/chat.sock` | Local socket the chat background process listens on (macOS and Linux). Windows uses a named pipe instead. |
 | `~/.claude/argus/chat-daemon.json` | Random token that windows send to connect to the chat background process. Readable only by your user. |
 | `~/.claude/argus/chat-daemon.log` | Log of the chat background process. |
@@ -393,7 +410,7 @@ Argus is local-only. It has no telemetry.
 
 Network use: `gh` calls to GitHub for PR state and PR diffs, using your existing `gh` login, and the Claude plan
 usage call above, and a request to `downloads.claude.ai` for the newest Claude Code version at startup and every 4
-hours. Argus chat talks to its background process over a local socket, which makes no network calls. Signing in to Claude opens claude.ai in your browser; Claude Code, not Argus, exchanges the result for a sign-in. A chat widget may load scripts from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com or cdn.tailwindcss.com. A plugin may make its own network calls; see its README.
+hours. Argus chat talks to its background process over a local socket, which makes no network calls. Signing in to Claude opens claude.ai in your browser; Claude Code, not Argus, exchanges the result for a sign-in. A chat widget may load scripts from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com or cdn.tailwindcss.com. The **Plugins** tab fetches the marketplace file (`argus.plugins.marketplaceUrl`, raw.githubusercontent.com by default) when you open it or click **Check for updates**, and downloads a plugin's archive from the URL in that file (GitHub releases for ours) when you install or update it. A plugin may make its own network calls; see its README.
 
 ## Troubleshooting
 

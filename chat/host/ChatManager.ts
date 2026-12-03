@@ -384,12 +384,12 @@ export class ChatManager implements vscode.Disposable {
     await this.showGroupFrom(fromSessionId);
   }
 
-  private async newAgent(fromSessionId: string, { prompt, inThisChat, cwd }: NewAgentRequest): Promise<void> {
+  private async newAgent(fromSessionId: string, { prompt, inThisChat, cwd, model, effort }: NewAgentRequest): Promise<void> {
     if (!inThisChat) {
-      await this.open(undefined, prompt, undefined, { cwd });
+      await this.open(undefined, prompt, undefined, { cwd, model, effort });
       return;
     }
-    const session = this.spawn(cwd);
+    const session = this.spawn(cwd, { model, effort });
     this.deps.addToGroup(session.sessionId, fromSessionId);
     await this.showGroupFrom(fromSessionId);
     session.send(prompt);
