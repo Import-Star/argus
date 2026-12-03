@@ -285,6 +285,10 @@ function collectPrs(record: SessionRecord, ...sources: unknown[]): void {
   }
 }
 
+function createdPrs(input: HookInput): string {
+  return input.tool_name === "Bash" && /\bgh\s+pr\s+create\b/.test(String(input.tool_input?.command ?? "")) ? (input.tool_response?.stdout ?? "") : "";
+}
+
 function setState(record: SessionRecord, state: SessionState, now: number): void {
   if (record.state !== state) {
     record.stateSince = now;
@@ -355,9 +359,7 @@ function apply(record: SessionRecord, input: HookInput, now: number): void {
       record.pending = undefined;
       setState(record, "working", now);
       const command = String(input.tool_input?.command ?? "");
-      if (input.tool_name === "Bash" && /\bgh\s+pr\s+create\b/.test(command)) {
-        collectPrs(record, input.tool_response?.stdout ?? "");
-      }
+      collectPrs(record, createdPrs(input));
       linkWorktree(record, input.cwd);
       linkPendingWorktrees(record, now);
       const added = worktreeAddPath(command, input.cwd ?? record.cwd);
@@ -416,6 +418,15 @@ function clearPermissionFromSubAgent(input: HookInput): void {
   save(record);
 }
 
+// Sub-agent and workflow agent hooks carry the parent's session_id. They append the PRs they open to a file the
+// extension merges into the parent's PRs, as saving the record here could overwrite a parallel parent hook's save.
+function linkSubAgentPrs(input: HookInput): void {
+  const urls = createdPrs(input).match(PR_URL);
+  if (urls && fs.existsSync(path.join(DIR, `${input.session_id}.json`))) {
+    fs.appendFileSync(path.join(DIR, `${input.session_id}.prs`), urls.map((url) => `${url}\n`).join(""));
+  }
+}
+
 function trackSubAgent(input: HookInput): void {
   const record = load(input.session_id);
   if (!record || !input.agent_id) {
@@ -447,6 +458,7 @@ function hookMain(): void {
   }
   if (input.agent_id) {
     clearPermissionFromSubAgent(input);
+    linkSubAgentPrs(input);
     return;
   }
 

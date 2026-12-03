@@ -7,8 +7,8 @@ glance, know which ones are waiting on you, and work with them in Argus's own ch
   **Archived**, updating live as Claude works.
 - **Chat**: sessions open in Argus's own chat, with permission prompts, plan approvals, rewind, fork and review.
 - **Notifications**: when a session needs permission, asks a question or finishes, with a button straight to it.
-- **PRs and worktrees**: each card shows the PRs and git worktrees the session made, and archives itself once its
-  PRs are merged.
+- **PRs and worktrees**: each card shows the PRs and git worktrees the session made, including PRs its sub-agents
+  and workflow agents open, and archives itself once its PRs are merged.
 - **Diff review**: review a worktree's or PR's changes in Argus chat, comment on lines, and send the comments to
   the session.
 - **Plan usage**: your Claude plan usage in the status bar.
@@ -379,6 +379,7 @@ Argus is local-only. It has no telemetry.
 | `~/.claude/argus/session-tracker.ts` | The hook script, copied out of the extension so updates never break the path in settings. Argus replaces it with its own version on startup once tracking is set up, unless a newer Argus wrote it (`~/.claude/argus/package.json` records the version). |
 | `~/.claude/argus/plugins/` | Plugin folders, loaded on startup. Argus also writes `argus.d.ts` and `argus-webview.d.ts` here for plugin authors. |
 | `~/.claude/argus/sessions/<id>.json` | One record per session, written by the hook on SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PermissionRequest, Notification, Stop, SubagentStart, SubagentStop and SessionEnd. It holds prompt snippets, the last assistant message and any pending tool command in plain text. Deleted `argus.sessions.retentionDays` days after the session closes. |
+| `~/.claude/argus/sessions/<id>.prs` | The URLs of PRs that a session's sub-agents and workflow agents opened, one per line. The board shows them on the session's card. Deleted with the record. |
 | `~/.claude/argus/chat.sock` | Local socket the chat background process listens on (macOS and Linux). Windows uses a named pipe instead. |
 | `~/.claude/argus/chat-daemon.json` | Random token that windows send to connect to the chat background process. Readable only by your user. |
 | `~/.claude/argus/chat-daemon.log` | Log of the chat background process. |

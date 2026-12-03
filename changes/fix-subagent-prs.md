@@ -1,0 +1,1 @@
+- Show PRs that a session's sub-agents and workflow agents open with `gh pr create` on the session's card, without linking them by hand.
