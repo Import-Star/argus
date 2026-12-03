@@ -315,7 +315,7 @@
 
     prChip(pr) {
       const { esc } = this.ctx;
-      const state = pr.isDraft ? "draft" : String(pr.state || "").toLowerCase();
+      const state = pr.isDraft && pr.state === "OPEN" ? "draft" : String(pr.state || "").toLowerCase();
       const failed = (pr.checks || []).some((c) => c.conclusion && !["SUCCESS", "SKIPPED", "NEUTRAL"].includes(c.conclusion));
       const checks = (pr.checks || []).length ? (failed ? " · ✗ checks" : " · ✓ checks") : "";
       const review = pr.reviewDecision === "APPROVED" ? " · approved" : pr.reviewDecision === "CHANGES_REQUESTED" ? " · changes" : "";

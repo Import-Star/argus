@@ -181,7 +181,7 @@ function tooltipFor(card: SessionCard): vscode.MarkdownString {
     md.appendText(`${contextTokens ? `Context ${formatTokens(contextTokens)} · ` : ""}${formatTokens(usedTokens)} used${compactions ? ` · compacted ×${compactions}` : ""}\n\n`);
   }
   for (const pr of card.prs) {
-    md.appendMarkdown(`- [${pr.key}](${pr.url}) ${pr.state}${pr.isDraft ? " draft" : ""}\n`);
+    md.appendMarkdown(`- [${pr.key}](${pr.url}) ${pr.state}${pr.isDraft && pr.state === "OPEN" ? " draft" : ""}\n`);
   }
   return md;
 }
