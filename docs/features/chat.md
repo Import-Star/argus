@@ -97,6 +97,32 @@ Opening `vscode://importstar.argus-control-center/new-agent?prompt=<text>&cwd=<f
 first message, in `cwd` or the window's first folder. VS Code asks before it opens each link. Don't tick "Don't ask
 again": any web page could then start a chat with its own prompt.
 
+## Signing in
+
+Argus chat uses Claude Code's own sign-in. Argus shows a warning with **Sign In**, plus a red **Sign in to Claude**
+chip in the chat's header, when:
+
+- a chat's Claude process starts without a working sign-in, before you send anything. That's no claude.ai login and no
+  API key on Anthropic's API, or a login that has expired or been revoked: Claude Code tries to refresh it as it
+  starts and, when that's refused, reports that it isn't signed in;
+- a reply fails with `Failed to authenticate`, e.g. when the sign-in stops working mid-chat;
+- a request such as picking a model fails with Claude Code's `run /login` error.
+
+**Sign In**, the chip, `/login` and **Argus: Sign In to Claude** all start the same sign-in:
+
+1. Argus asks Claude Code to start a claude.ai sign-in, through the chat's own Claude process when it has one (so the
+   chat carries on without a restart), otherwise through a short-lived one.
+2. The sign-in page opens in your browser. A picker in VS Code waits, and closes by itself once the browser has come
+   back to Claude Code on localhost. It can open the page again, or cancel.
+3. If the browser can't reach VS Code's machine (a remote window, say), **Paste a code instead** opens the version of
+   the page that shows a code, and asks you to paste it.
+
+Claude Code saves the new sign-in where every Claude process reads it. The chip then clears in every chat, in every
+window. Idle chats restart their Claude process, since it read the model list and account while signed out; a chat
+that's working or has background tasks keeps its process. The plan usage in the status bar refreshes. Send the
+message that failed again. Only a Claude subscription (Pro, Max, Team or
+Enterprise) signs in this way; for Anthropic Console billing or a cloud provider, run `claude /login` in a terminal.
+
 ## Finding Claude Code
 
 `argus.chat.claudePath` sets the `claude` executable. Empty: `claude` on your PATH, then `~/.local/bin`, where

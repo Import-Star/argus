@@ -93,6 +93,7 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
     chatExtensions,
     planUsage: () => (usage ? usage.service.planUsage() : null),
     onDidChangePlanUsage: usageChanged.event,
+    signedIn: () => void usage?.service.refresh(),
     search
   });
   registerDiffReview(context, chat);
@@ -184,6 +185,7 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
 
   register("argus.openControlCenter", (tabId?: unknown) => api.openControlCenter(typeof tabId === "string" ? tabId : undefined));
   register("argus.openSettings", () => api.openControlCenter("settings"));
+  register("argus.chat.signIn", () => chat.host?.signIn());
   register("argus.search", () => (chat.host?.showSearch() ? undefined : controlCenter.showSearch()));
   register("argus.keepAwake.choose", chooseKeepAwakeMode);
   register("argus.sessions.newChat", () => newChat());

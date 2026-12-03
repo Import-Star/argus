@@ -178,6 +178,11 @@ export function Header({ sessionId }: { sessionId: string }) {
           Remote Control
         </button>
       )}
+      {meta?.signInNeeded && (
+        <button type="button" class="hdr-pr hdr-signin" title="Claude Code's sign-in has expired. Sign in again with your Claude subscription." onClick={() => post({ type: "send", sessionId, text: "/login" })}>
+          Sign in to Claude
+        </button>
+      )}
       {meta?.mcpIssues ? (
         <button type="button" class="hdr-pr hdr-mcp" title="Some MCP servers failed or need authentication. Open /mcp." onClick={() => post({ type: "send", sessionId, text: "/mcp" })}>
           MCP: {meta.mcpIssues} {meta.mcpIssues === 1 ? "issue" : "issues"}

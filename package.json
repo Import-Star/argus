@@ -167,6 +167,10 @@
         "title": "Argus: New Chat"
       },
       {
+        "command": "argus.chat.signIn",
+        "title": "Argus: Sign In to Claude"
+      },
+      {
         "command": "argus.chat.openGrid",
         "title": "Argus: Open Chats Side by Side"
       },

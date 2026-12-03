@@ -51,6 +51,8 @@ export interface ChatMeta {
   remoteControlUrl?: string;
   // MCP servers that failed or need sign-in, for the header chip.
   mcpIssues?: number;
+  // Claude Code's sign-in failed in this chat (expired or revoked), until a real reply comes back or the user signs in.
+  signInNeeded?: boolean;
   error?: string;
 }
 

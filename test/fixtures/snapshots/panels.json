@@ -810,6 +810,7 @@
         "title": "Wire up docs search",
         "color": "purple",
         "mcpIssues": 2,
+        "signInNeeded": true,
         "remoteControlUrl": "https://example.com/chat/abc",
         "chrome": true
       }

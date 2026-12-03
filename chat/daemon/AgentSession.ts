@@ -13,6 +13,7 @@ import { chromeArgs, withLocalCommands } from "../../src/chat/localCommands";
 import type { PanelKind } from "../../src/chat/panels";
 import type { NewAgentRequest, SessionState } from "../../src/chat/daemonProtocol";
 import { countMcpIssues, toMcpServers, type McpStatus } from "../../src/chat/panels/mcp";
+import { isSignInError, signedOut } from "../../src/chat/claudeLogin";
 import { MAX_WIDGET_HEIGHT, SHOW_HTML_TOOL, WIDGET_SCRIPT_HOSTS, type ChatMeta, type ChatStatus, type EffortLevel, type HostMessage, type PermissionDecision, type PermissionMode, type PermissionRequest, type QueuedMessage } from "../../src/chat/protocol";
 
 export interface AgentSessionOptions {
@@ -663,6 +664,7 @@ export class AgentSession {
 
   private track(message: SDKMessage): void {
     if (message.type === "assistant") {
+      this.trackSignIn(message.error, message.message.model);
       this.trackEdits(message.message.content);
       this.markResponse(message.parent_tool_use_id);
     } else if (message.type === "system" && message.subtype === "init") {
@@ -688,6 +690,44 @@ export class AgentSession {
       if (this.pendingName && this.meta.status === "idle") {
         this.syncName(this.pendingName);
       }
+    }
+  }
+
+  // The CLI reports a failed sign-in as a synthetic assistant message. Any real reply means it works again, e.g. after
+  // the user signed in somewhere else.
+  private trackSignIn(error: string | undefined, model: string): void {
+    if (error === "authentication_failed") {
+      this.update({ signInNeeded: true });
+    } else if (this.meta.signInNeeded && !error && model !== "<synthetic>") {
+      this.signedIn();
+    }
+  }
+
+  public signedIn(): void {
+    if (this.meta.signInNeeded) {
+      this.update({ signInNeeded: undefined });
+    }
+  }
+
+  public needsSignIn(): void {
+    if (!this.meta.signInNeeded) {
+      this.update({ signInNeeded: true });
+    }
+  }
+
+  // Flags the chat when a control request failed for want of a sign-in, e.g. picking a model after the login expired.
+  public noteError(error: unknown): void {
+    if (isSignInError(error instanceof Error ? error.message : String(error))) {
+      this.needsSignIn();
+    }
+  }
+
+  // After a sign-in: the process read its model list and account while signed out, so an idle one restarts to read
+  // them again. A busy one, or one with background tasks, keeps going and just stops offering to sign in.
+  public reloadAfterSignIn(): void {
+    this.signedIn();
+    if (this.q && this.stoppable) {
+      this.relaunch();
     }
   }
 
@@ -749,6 +789,7 @@ export class AgentSession {
       }
     } catch (error) {
       this.options.log(`models ${this.sessionId}: ${error instanceof Error ? error.message : String(error)}`);
+      this.noteError(error);
     }
   }
 
@@ -770,10 +811,16 @@ export class AgentSession {
   private async loadCacheTtl(q: Query): Promise<void> {
     try {
       const account = await q.accountInfo();
+      // Signed out, or the sign-in expired and the CLI couldn't refresh it as it started: say so now rather than when
+      // the first message fails.
+      if (signedOut(account)) {
+        this.needsSignIn();
+      }
       const subscription = Boolean(account.subscriptionType) && (account.apiProvider ?? "firstParty") === "firstParty";
       this.update({ cacheTtlMs: configuredCacheTtl(this.options.cwd) ?? (subscription ? ONE_HOUR : FIVE_MINUTES) });
     } catch (error) {
       this.options.log(`account ${this.sessionId}: ${error instanceof Error ? error.message : String(error)}`);
+      this.noteError(error);
     }
   }
 
