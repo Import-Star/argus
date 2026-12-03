@@ -2,6 +2,33 @@
 
 First public release.
 
+## 0.24.0
+
+### Highlights
+
+- **Install plugins from the Plugins tab.** Browse a marketplace in the Control Center and install, update or
+  uninstall a plugin with one click. Argus checks each download against its sha256.
+
+  ![The Plugins tab with the Memory plugin ready to update](media/whats-new/0.24.0-plugins.png)
+
+- **Edit Claude's memory with the Memory plugin.** Browse, edit and delete Claude Code's auto memory for each
+  project, and see problems in its `MEMORY.md` index.
+- **Sign in to Claude without a terminal.** When Claude Code's sign-in expires, click **Sign in to Claude** in the
+  chat header and Argus opens the claude.ai sign-in page, then picks up the new sign-in by itself.
+
+  ![The Sign in to Claude chip in the chat header](media/whats-new/0.24.0-sign-in.png)
+
+- **PRs that sub-agents open show on the session card.** A PR a sub-agent or workflow agent opens with
+  `gh pr create` appears on its parent session's card without linking it by hand.
+
+### Changes
+
+- Sign in to Claude from Argus when Claude Code isn't signed in or its sign-in expires: a **Sign In** prompt, a **Sign in to Claude** chip in the chat header, `/login` and **Argus: Sign In to Claude** open the claude.ai sign-in page and pick the new sign-in up without a terminal. Idle chats then restart so the model picker lists your account's models.
+- Add a **Plugins** tab to the Control Center (**Argus: Browse Plugins**) that installs, updates and uninstalls plugins from a marketplace file (`argus.plugins.marketplaceUrl`), checking each download against its sha256.
+- Add the official **Memory** plugin: browse, edit and delete Claude Code's auto memory for each project, and see problems in its `MEMORY.md` index.
+- Show a closed draft pull request as closed instead of draft on its session card.
+- Show PRs that a session's sub-agents and workflow agents open with `gh pr create` on the session's card, without linking them by hand.
+
 ## 0.23.0
 
 ### Highlights
