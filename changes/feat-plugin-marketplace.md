@@ -1,0 +1,2 @@
+- Add a **Plugins** tab to the Control Center (**Argus: Browse Plugins**) that installs, updates and uninstalls plugins from a marketplace file (`argus.plugins.marketplaceUrl`), checking each download against its sha256.
+- Add the official **Memory** plugin: browse, edit and delete Claude Code's auto memory for each project, and see problems in its `MEMORY.md` index.

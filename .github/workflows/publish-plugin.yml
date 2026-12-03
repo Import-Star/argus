@@ -1,0 +1,99 @@
+# Releases one plugin from plugins/<id>: builds and tests it, packs argus-plugin.json, package.json, out/, media/ and README.md
+# into <id>-<version>.tar.gz and attaches it to a GitHub release tagged <id>-v<version>. The job summary prints the
+# plugins/marketplace.json entry to add in a pull request; the Plugins tab offers the new version once that merges.
+name: Publish Plugin
+
+on:
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: Plugin folder under plugins/, e.g. memory
+        type: string
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: publish-plugin-${{ inputs.plugin }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish ${{ inputs.plugin }}
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: marketplace
+    permissions:
+      contents: write # create the <id>-vX.Y.Z tag and release
+    env:
+      PLUGIN: ${{ inputs.plugin }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Check this is a new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          if ! [[ "$PLUGIN" =~ ^[a-z0-9][a-z0-9-]*$ ]] || [ ! -f "plugins/$PLUGIN/argus-plugin.json" ]; then
+            echo "plugins/$PLUGIN/argus-plugin.json doesn't exist." >&2
+            exit 1
+          fi
+          id="$(node -p "require('./plugins/$PLUGIN/argus-plugin.json').id")"
+          version="$(node -p "require('./plugins/$PLUGIN/argus-plugin.json').version")"
+          if [ "$id" != "$PLUGIN" ]; then
+            echo "argus-plugin.json id \"$id\" must match the folder name." >&2
+            exit 1
+          fi
+          if gh release view "$PLUGIN-v$version" --repo "$REPO" >/dev/null 2>&1; then
+            echo "$PLUGIN-v$version is already released. Bump version in argus-plugin.json first." >&2
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "ARCHIVE=$PLUGIN-$version.tar.gz" >> "$GITHUB_ENV"
+
+      - name: Build and test
+        working-directory: plugins/${{ inputs.plugin }}
+        run: |
+          npm ci
+          npm run build
+          npm test --if-present
+
+      - name: Pack
+        working-directory: plugins/${{ inputs.plugin }}
+        run: |
+          # package.json sets the module type: without it Node goes by a package.json above the plugins folder.
+          files=(argus-plugin.json package.json out)
+          for optional in media README.md LICENSE; do [ -e "$optional" ] && files+=("$optional"); done
+          tar -czf "$GITHUB_WORKSPACE/$ARCHIVE" --exclude='*.map' "${files[@]}"
+          echo "SHA256=$(sha256sum "$GITHUB_WORKSPACE/$ARCHIVE" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+
+      # --latest=false keeps the core extension's release as the repo's Latest.
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          gh release create "$PLUGIN-v$VERSION" "$ARCHIVE" --repo "$REPO" --target "$SHA" --latest=false \
+            --title "$PLUGIN plugin $VERSION" --notes "Install from the Plugins tab in Argus. sha256: \`$SHA256\`"
+          url="https://github.com/$REPO/releases/download/$PLUGIN-v$VERSION/$ARCHIVE"
+          {
+            echo "Add or update this entry in \`plugins/marketplace.json\`:"
+            echo '```json'
+            node -e '
+              const m = require(`./plugins/${process.env.PLUGIN}/package.json`);
+              const p = require(`./plugins/${process.env.PLUGIN}/argus-plugin.json`);
+              console.log(JSON.stringify({ id: p.id, name: p.name ?? p.id, description: m.description ?? "", version: p.version,
+                url: process.argv[1], sha256: process.env.SHA256,
+                homepage: `https://github.com/${process.env.REPO}/tree/main/plugins/${p.id}` }, null, 2));
+            ' "$url"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

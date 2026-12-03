@@ -1,0 +1,11 @@
+[data-tab-root="memory"] .memory-body { max-width: 900px; padding: 6px 18px 24px; display: flex; flex-direction: column; gap: 6px; }
+[data-tab-root="memory"] select { padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--vscode-input-background, var(--row)); color: var(--text); font: inherit; }
+[data-tab-root="memory"] #memory-project { max-width: 360px; }
+[data-tab-root="memory"] .memory { padding: 8px 10px 8px 11px; background: var(--row); border: 1px solid var(--border); border-left: 3px solid var(--dim); border-radius: 6px; cursor: pointer; }
+[data-tab-root="memory"] .memory:hover { border-left-color: var(--coral); }
+[data-tab-root="memory"] .memory-head { display: flex; align-items: baseline; gap: 8px; }
+[data-tab-root="memory"] .memory-head .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-tab-root="memory"] .memory-actions { margin: -4px 0 -4px auto; display: flex; gap: 4px; visibility: hidden; }
+[data-tab-root="memory"] .memory:hover .memory-actions { visibility: visible; }
+[data-tab-root="memory"] .memory-desc { margin-top: 3px; line-height: 1.45; }
+[data-tab-root="memory"] .sync-error { margin: 0; }

@@ -12,8 +12,14 @@ api/index.d.ts                                    the plugin API (extension side
 api/webview.d.ts                                   the plugin API (webview side)
 ```
 
-Plugins are not in this repo. Each one is a folder in `~/.claude/argus/plugins`, loaded by the core at startup.
-See [Writing a plugin](#writing-a-plugin), and the README for the three we maintain.
+Each plugin is a folder in `~/.claude/argus/plugins`, loaded by the core at startup. Official plugins live in
+`plugins/<id>/` here and are listed in `plugins/marketplace.json`, which the **Plugins** tab reads. Other plugins
+live in their own repos. See [Writing a plugin](#writing-a-plugin).
+
+To release an official plugin, bump `version` in its `argus-plugin.json`, merge, then run **Publish Plugin**
+(`.github/workflows/publish-plugin.yml`) from `main` with the plugin's folder name. It builds and tests the plugin,
+attaches `<id>-<version>.tar.gz` to a `<id>-vX.Y.Z` GitHub release and prints the `marketplace.json` entry in the
+job summary. Add that entry in a pull request; the Plugins tab offers the new version once it merges.
 
 ## Build it
 
@@ -82,6 +88,7 @@ src/providers/
   WelcomePanel.ts                 Welcome page: session tracking status and setup, how plugins work
   SessionsTab.ts                  the core's own tab (Sessions, larger), built on registerTab
   SettingsTab.ts                  the Settings tab: package.json settings in, user-level edits out
+  PluginsTab.ts                   the Plugins tab: marketplace and installed plugins, install/update/uninstall
   UsageStatusBar.ts               Claude plan usage status bar item
 src/services/
   SessionStore.ts                 merges hook records + Claude Code's session registry into cards and columns
@@ -98,6 +105,7 @@ src/services/
   UsageService.ts                 Claude plan usage, reads from Anthropic's OAuth endpoint
   settingsSchema.ts               turns package.json contributes.configuration plus current values into Settings tab groups
   PluginHost.ts                   finds, loads and reloads plugin folders; owns their lifetime
+  marketplace.ts                  reads the marketplace file; installs, updates and removes plugin folders
   PluginConfig.ts                 a plugin's slice of argus.plugins.config
 hooks/session-tracker.ts         runs inside Claude Code hooks, writes session JSON
 media/host.js, styles.css        Control Center webview shell: tab switching, shared CSS classes, timers

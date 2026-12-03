@@ -1,0 +1,11 @@
+{
+  "id": "memory",
+  "name": "Memory",
+  "version": "0.1.0",
+  "apiVersion": 1,
+  "main": "out/extension.js",
+  "config": {
+    "projectsDir": ""
+  },
+  "commands": [{ "command": "argus.memory.open", "title": "Argus: Open Memory" }]
+}

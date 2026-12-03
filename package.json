@@ -143,6 +143,10 @@
         "title": "Argus: Refresh Claude Plan Usage"
       },
       {
+        "command": "argus.plugins.browse",
+        "title": "Argus: Browse Plugins"
+      },
+      {
         "command": "argus.plugins.reload",
         "title": "Argus: Reload Plugins"
       },
@@ -279,6 +283,11 @@
           },
           "default": [],
           "markdownDescription": "Extra plugin folders to load, on top of every folder in `~/.claude/argus/plugins`. Each entry is one plugin folder containing an `argus-plugin.json`. Use it to run a plugin straight from a git checkout. `~` is expanded."
+        },
+        "argus.plugins.marketplaceUrl": {
+          "type": "string",
+          "default": "https://raw.githubusercontent.com/Import-Star/argus/main/plugins/marketplace.json",
+          "markdownDescription": "The marketplace file the **Plugins** tab lists plugins from. It's fetched only when you open that tab or click **Check for updates**. Point it at your own copy to offer other plugins."
         },
         "argus.plugins.config": {
           "type": "object",

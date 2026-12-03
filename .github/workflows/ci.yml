@@ -38,3 +38,12 @@ jobs:
       - run: npm run compile
 
       - run: npm test
+
+      # Each plugin under plugins/ builds and tests on its own, as the publish workflow does.
+      - name: Build and test plugins
+        shell: bash
+        run: |
+          for dir in plugins/*/; do
+            [ -f "$dir/package.json" ] || continue
+            (cd "$dir" && npm ci && npm run build && npm test --if-present)
+          done
