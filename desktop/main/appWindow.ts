@@ -14,6 +14,8 @@ import type { Contributes } from "../shared/menus.ts";
 import type { Keybinding } from "../shared/keybinding.ts";
 import type { ThemeKind } from "../shared/theme.ts";
 import { folderKey, rewriteArgusUri } from "../shared/argusUri.ts";
+import { openDialogOptions, saveDialogOptions } from "../shared/dialogs.ts";
+import { writeFileAtomic } from "./atomicWrite.ts";
 import { HostHub } from "./hostHub.ts";
 import { StateFile } from "./jsonFile.ts";
 import { LayoutStore } from "./layoutStore.ts";
@@ -27,12 +29,13 @@ import { attentionCount } from "./tray.ts";
 import type { PanelEntry } from "./webviewProtocol.ts";
 
 export const SHELL_CHANNEL = "argus:shell";
-const FORWARDED_FROM_SHELL = new Set(["shell.ready", "webview.loaded", "webview.message", "webview.viewState", "webview.state", "webview.closed", "statusbar.click", "tree.event", "quickinput.event", "progress.cancel", "command.run"]);
+const FORWARDED_FROM_SHELL = new Set(["shell.ready", "webview.loaded", "webview.message", "webview.viewState", "webview.state", "webview.closed", "statusbar.click", "tree.event", "quickinput.event", "progress.cancel", "command.run", "editor.change", "editor.selection", "editor.visible", "editor.viewState", "editor.saveRequest", "editor.closeRequest"]);
 const FORWARDED_TO_SHELL = new Set([
   "webview.create", "webview.html", "webview.options", "webview.title", "webview.icon", "webview.postMessage", "webview.reveal", "webview.dispose",
   "log.append", "log.replace", "log.show", "statusbar.set", "statusbar.dispose",
   "tree.register", "tree.props", "tree.refresh", "tree.reveal", "tree.reply", "tree.dispose",
   "quickinput.show", "quickinput.update", "quickinput.hide", "progress.start", "progress.report", "progress.end",
+  "editor.open", "editor.reset", "editor.edit", "editor.saved", "editor.select", "editor.focus", "editor.close",
   "context.set", "commands.changed", "exthost.activated", "exthost.failed"
 ]);
 
@@ -408,39 +411,26 @@ export class AppWindow {
       const result = await showOpen(["openDirectory", "createDirectory"], { title: "Choose a folder" });
       return result.canceled ? undefined : result.filePaths[0];
     });
-    bridge.handle("dialog.open", async (params: { canSelectFiles?: boolean; canSelectFolders?: boolean; canSelectMany?: boolean; openLabel?: string; title?: string; defaultUri?: string; filters?: Record<string, string[]> }) => {
-      const properties: NonNullable<Electron.OpenDialogOptions["properties"]> = [];
-      if (params.canSelectFiles ?? true) {
-        properties.push("openFile");
-      }
-      if (params.canSelectFolders) {
-        properties.push("openDirectory");
-      }
-      if (params.canSelectMany) {
-        properties.push("multiSelections");
-      }
-      const result = await showOpen(properties, {
-        title: params.title,
-        buttonLabel: params.openLabel,
-        defaultPath: params.defaultUri,
-        filters: params.filters ? Object.entries(params.filters).map(([name, extensions]) => ({ name, extensions })) : undefined
-      });
+    bridge.handle("dialog.open", async (params: Parameters<typeof openDialogOptions>[0]) => {
+      const mapped = openDialogOptions(params, process.platform);
+      const result = await showOpen(mapped.properties, { title: mapped.title, buttonLabel: mapped.buttonLabel, defaultPath: mapped.defaultPath, filters: mapped.filters });
       return result.canceled ? undefined : result.filePaths;
     });
-    bridge.handle("dialog.save", async (params: { title?: string; saveLabel?: string; defaultUri?: string; filters?: Record<string, string[]> }) => {
-      const saveOptions: Electron.SaveDialogOptions = {
-        title: params.title,
-        buttonLabel: params.saveLabel,
-        defaultPath: params.defaultUri,
-        filters: params.filters ? Object.entries(params.filters).map(([name, extensions]) => ({ name, extensions })) : undefined
-      };
+    bridge.handle("dialog.save", async (params: Parameters<typeof saveDialogOptions>[0]) => {
+      const saveOptions: Electron.SaveDialogOptions = saveDialogOptions(params);
       const target = parent();
       const result = target ? await dialog.showSaveDialog(target, saveOptions) : await dialog.showSaveDialog(saveOptions);
       return result.canceled ? undefined : result.filePath;
     });
+    // Unsaved changes in a tab that is being closed.
+    bridge.handle("dialog.confirmSave", async ({ name }: { name: string }) => {
+      const options: Electron.MessageBoxOptions = { type: "warning", message: `Do you want to save the changes you made to ${name}?`, detail: "Your changes will be lost if you don't save them.", buttons: ["Save", "Don't Save", "Cancel"], defaultId: 0, cancelId: 2, noLink: true };
+      const target = parent();
+      const result = target ? await dialog.showMessageBox(target, options) : await dialog.showMessageBox(options);
+      return (["save", "discard", "cancel"] as const)[result.response];
+    });
+    bridge.handle("file.write", ({ path: file, text }: { path: string; text: string }) => writeFileAtomic(String(file), String(text)));
 
-    // A message that arrives while the window is not in front also goes to the OS notification centre; clicking it
-    // brings the window forward.
     const liveNotifications = new Set<Electron.Notification>();
     const notifyIfBackground = (params: { severity: "info" | "warning" | "error"; message: string; detail?: string }) => {
       const target = parent();
@@ -487,7 +477,7 @@ export class AppWindow {
             fs.mkdirSync(path.dirname(file), { recursive: true });
             fs.writeFileSync(file, "{}\n");
           }
-          await shell.openPath(file);
+          bridge.notify("command.run", { command: "argus.desktop.openInEditor", args: [file] });
           return undefined;
         }
         case "workbench.action.openEditorAtIndex":

@@ -86,7 +86,9 @@ export const BUILTIN_KEYBINDINGS: ReadonlyArray<{ command: string; key: string }
   { command: "argus.shell.commandPalette", key: "ctrlcmd+shift+p" },
   { command: "argus.shell.commandPalette", key: "f1" },
   { command: "argus.shell.closeTab", key: "ctrlcmd+w" },
-  { command: "argus.shell.toggleSidebar", key: "ctrlcmd+b" }
+  { command: "argus.shell.toggleSidebar", key: "ctrlcmd+b" },
+  { command: "argus.shell.save", key: "ctrlcmd+s" },
+  { command: "argus.desktop.openFile", key: "ctrlcmd+o" }
 ];
 
 export function resolveKeybindings(contributions: readonly KeybindingContribution[] | undefined, platform: NodeJS.Platform | string): Keybinding[] {

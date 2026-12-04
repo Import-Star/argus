@@ -21,6 +21,11 @@
         "category": "Argus Desktop"
       },
       {
+        "command": "argus.desktop.openFile",
+        "title": "Open File...",
+        "category": "Argus Desktop"
+      },
+      {
         "command": "argus.desktop.openRecent",
         "title": "Open Recent...",
         "category": "Argus Desktop"

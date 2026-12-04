@@ -14,7 +14,8 @@ import { dismiss as dismissQuick, handleQuickEvent, QuickInput, runKeybindingCom
 import { StatusBar } from "./statusbar.tsx";
 import { handleTreeEvent, setSidebarVisible, Sidebar } from "./views.tsx";
 import type { ThemeKind } from "../shared/theme.ts";
-import { applyTheme, changed, contextLookup, getVersion, LOGS_TAB, state, subscribe } from "./store.ts";
+import { EditorPane, handleEditorEvent, requestClose, requestSave } from "./editor.tsx";
+import { activatePanel, applyTheme, changed, contextLookup, getVersion, LOGS_TAB, removePanel, state, subscribe } from "./store.ts";
 import type { PanelState, Toast } from "./store.ts";
 
 
@@ -23,12 +24,7 @@ const lastViewState = new Map<string, string>();
 let toastId = 1;
 
 
-function activate(id: string): void {
-  if (state.active !== id) {
-    state.active = id;
-    changed();
-  }
-}
+const activate = activatePanel;
 
 function addToast(toast: Omit<Toast, "id">): void {
   const entry: Toast = { ...toast, id: toastId++ };
@@ -51,20 +47,24 @@ function dismissToast(id: number, handle: number | undefined): void {
 }
 
 function closePanel(id: string, tellHost: boolean): void {
-  const index = state.panels.findIndex((panel) => panel.id === id);
-  if (index < 0) {
+  const panel = state.panels.find((entry) => entry.id === id);
+  if (panel?.kind === "editor") {
+    // The extension host decides (it asks about unsaved changes) and answers with editor.close.
+    if (tellHost) {
+      requestClose(id);
+    } else {
+      removePanel(id);
+    }
     return;
   }
-  state.panels = state.panels.filter((panel) => panel.id !== id);
+  if (!removePanel(id)) {
+    return;
+  }
   frames.delete(id);
   lastViewState.delete(id);
-  if (state.active === id) {
-    state.active = state.panels[Math.min(index, state.panels.length - 1)]?.id ?? LOGS_TAB;
-  }
   if (tellHost) {
     sendEvent("webview.closed", { id });
   }
-  changed();
 }
 
 // Ctrl/Cmd+W: the Logs tab stays; a panel closes as if its close button was clicked (the extension sees onDidDispose).
@@ -74,6 +74,12 @@ function closeActiveTab(): void {
   }
 }
 shellActions.set("argus.shell.closeTab", closeActiveTab);
+shellActions.set("argus.shell.save", () => {
+  const panel = state.panels.find((entry) => entry.id === state.active);
+  if (panel?.kind === "editor") {
+    requestSave(panel.id);
+  }
+});
 shellActions.set("argus.shell.toggleSidebar", () => setSidebarVisible(!state.sidebarVisible));
 
 // Shortcuts pressed while the page itself has the focus. When a webview frame has it, the main process catches
@@ -106,7 +112,7 @@ function reportViewStates(): void {
     const key = `${visible}`;
     if (lastViewState.get(panel.id) !== key) {
       lastViewState.set(panel.id, key);
-      sendEvent("webview.viewState", { id: panel.id, active: visible, visible });
+      sendEvent(panel.kind === "editor" ? "editor.viewState" : "webview.viewState", { id: panel.id, active: visible, visible });
     }
   }
 }
@@ -242,7 +248,7 @@ function onHostEvent(name: string, params: any): void {
       changed();
       break;
     default:
-      if (!handleTreeEvent(name, params)) {
+      if (!handleEditorEvent(name, params) && !handleTreeEvent(name, params)) {
         handleQuickEvent(name, params);
       }
       break;
@@ -424,7 +430,7 @@ function App() {
             }}
           >
             <span class="label">{panel.title}</span>
-            <button class="close" title="Close" onClick={(event) => { event.stopPropagation(); closePanel(panel.id, true); }}>x</button>
+            <button class={`close${panel.dirty ? " dirty" : ""}`} title="Close" onClick={(event) => { event.stopPropagation(); closePanel(panel.id, true); }}>{panel.dirty ? "●" : "x"}</button>
           </div>
         ))}
         <div class="spacer" />
@@ -434,12 +440,12 @@ function App() {
       </div>
       <div class="content">
         {state.panels.length === 0 ? <div class="empty">Opening Argus...</div> : null}
-        {state.panels.filter((panel) => panel.placeholder && state.active === panel.id).map((panel) => (
+        {state.panels.filter((panel) => panel.placeholder && panel.kind !== "editor" && state.active === panel.id).map((panel) => (
           <div class="empty" key={`restoring-${panel.id}`}>Opening {panel.title}...</div>
         ))}
-        {state.panels.map((panel) => (
-          <Frame key={panel.id} panel={panel} visible={state.active === panel.id} />
-        ))}
+        {state.panels.map((panel) =>
+          panel.kind === "editor" ? <EditorPane key={panel.id} panel={panel} visible={state.active === panel.id} /> : <Frame key={panel.id} panel={panel} visible={state.active === panel.id} />
+        )}
         <Logs visible={logsActive} />
       </div>
       </div>

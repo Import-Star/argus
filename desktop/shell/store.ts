@@ -16,6 +16,10 @@ export interface PanelState {
   src: string | undefined;
   // A tab saved by the last run that is not restored yet (it is restored when first shown).
   placeholder?: boolean;
+  // A text editor tab (CodeMirror, desktop/shell/editor.tsx) rather than a webview.
+  kind?: "webview" | "editor";
+  // Unsaved changes (editor tabs).
+  dirty?: boolean;
 }
 
 export interface Toast {
@@ -187,4 +191,26 @@ export function applyTheme(kind: ThemeKind): void {
     target?.classList.remove("vscode-dark", "vscode-light");
     target?.classList.add(kind === "light" ? "vscode-light" : "vscode-dark");
   }
+}
+
+// Makes a tab the one in front.
+export function activatePanel(id: string): void {
+  if (state.active !== id) {
+    state.active = id;
+    changed();
+  }
+}
+
+// Takes a tab out; the one that took its place (or the Logs tab) comes to the front.
+export function removePanel(id: string): boolean {
+  const index = state.panels.findIndex((panel) => panel.id === id);
+  if (index < 0) {
+    return false;
+  }
+  state.panels = state.panels.filter((panel) => panel.id !== id);
+  if (state.active === id) {
+    state.active = state.panels[Math.min(index, state.panels.length - 1)]?.id ?? LOGS_TAB;
+  }
+  changed();
+  return true;
 }

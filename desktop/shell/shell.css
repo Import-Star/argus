@@ -116,3 +116,9 @@ body {
 .toast.progress .bar > div { height: 100%; background: var(--vscode-focusBorder); }
 .toast.progress .bar.indeterminate > div { width: 30% !important; animation: quick-slide 1.2s ease-in-out infinite; }
 @keyframes quick-slide { from { margin-left: -30%; } to { margin-left: 100%; } }
+
+/* Text editor tabs (CodeMirror) */
+.editor-pane { position: absolute; inset: 0; background: var(--vscode-editor-background); }
+.editor-pane.hidden { visibility: hidden; pointer-events: none; }
+.editor-pane .cm-editor { height: 100%; }
+.tab .close.dirty { font-size: 10px; }
