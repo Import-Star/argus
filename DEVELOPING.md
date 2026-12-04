@@ -122,6 +122,38 @@ It is not released yet, so there is no `changes/` entry.
   event fires. The main process owns the shared state and settings, and answers `state.update`, `settings.update`,
   `secrets.*`, `ui.showMessage`, `dialog.*`, `shell.openExternal` and `command.execute` requests.
 - `node scripts/build-desktop.mjs` bundles the desktop code to `out/desktop/` (part of `npm run compile`).
+- `desktop/main/` is the Electron main process (`index.ts`, bundled to `out/desktop/main.js`). It opens one window,
+  starts the extension host with `utilityProcess`, and owns the shared state: `globalState` and `workspaceState` (JSON
+  in the user data folder, atomic writes), user settings (`settings.json` there; workspace-scope `argus.*` keys are read
+  from and written to `<folder>/.vscode/settings.json`, and a file with comments is never rewritten), secrets
+  (`safeStorage`), native dialogs (`modal: true` messages, open/save/folder), the clipboard and `shell.openExternal`.
+  The pieces that don't need Electron (`webviewProtocol.ts`, `settingsStore.ts`, `secretStore.ts`, `jsonFile.ts`,
+  `logFiles.ts`) are tested in `test/desktopMain.test.ts`. `--folder <path>` opens the window on that folder; with no
+  folder the board shows every session. Output channels are also written to `<userData>/logs/*.log`.
+- `desktop/shell/` is the window page (Preact, `main.tsx`, bundled to `out/desktop/shell/`) served from the
+  `argus-shell://` protocol: a tab strip, one `<iframe>` per webview panel, toasts with buttons and a Logs tab.
+  `preload.ts` is its only link to main. Each panel is a cross-origin iframe on `argus-webview://<panel-id>/`; the
+  protocol handler (`main/webviewProtocol.ts`) inserts a start-up script as the first child of `<head>`, before the
+  page's CSP `<meta>` (so it needs no nonce), which defines `acquireVsCodeApi` over `parent.postMessage`, and serves files
+  only under the panel's `localResourceRoots` (403 otherwise, links that leave a root included). Iframes stay in place
+  and are hidden with `visibility:hidden`; panels without `retainContextWhenHidden` are rebuilt when shown.
+- Theme: `desktop/shared/theme.ts` holds the `--vscode-*` variables the pages read, with Dark Modern and Light Modern
+  values, set on the shell and in every iframe and following the OS theme. A test fails when a page uses a variable
+  that is missing there.
+- `desktop/exthost/daemonLaunch.ts` copies `out/chat/daemon.js` to `~/.claude/argus/daemon/<sha>.js` and runs it with
+  system Node 24 or newer (the core's `findNode`), falling back to the app's own binary as Node.
+
+**Running it.** `npm run compile` once (the extension itself), then `npm run desktop` (rebuilds `out/desktop/` and opens
+the window; `npm run desktop -- --folder <path>` for a folder). To try it without touching your real Argus data or the
+daemon your VS Code windows use, give it a throwaway home and its own daemon socket and user data folder:
+
+- `HOME` and `USERPROFILE`: a temp folder, so `~/.claude` is not read or written (sessions, hooks, host marker, daemon copy).
+- `ARGUS_CHAT_SOCKET`: a private pipe (`\\.\pipe\argus-try` on Windows) or socket path, so it never meets the real chat daemon.
+- `ARGUS_DESKTOP_USER_DATA`: a temp folder for Electron's user data (state, settings, logs).
+- `ARGUS_DESKTOP_DEVTOOLS=1` opens DevTools for the window.
+
+Stop the daemon the app starts on a private socket when you are done; it outlives the window by design.
+
 
 **Adding a shim member.** `npm run compile` runs `scripts/check-desktop-api.mjs`, which lists every `@types/vscode`
 symbol used in `src/`, `chat/host/` and `plugins/*/src` (including members of returned objects such as
