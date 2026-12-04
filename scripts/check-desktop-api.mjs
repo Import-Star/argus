@@ -115,13 +115,12 @@ export function usedSymbols(files) {
         const declaration = symbol?.declarations?.find((d) => d.getSourceFile().fileName.replace(/\\/g, "/").endsWith("@types/vscode/index.d.ts"));
         if (declaration) {
           const isMember = ts.isPropertyAccessExpression(node.parent) && node.parent.name === node;
-          const isDeclared = ts.isBindingElement(node.parent) || ts.isPropertyAssignment(node.parent) || isMember || ts.isPropertyAccessExpression(node.parent) || ts.isQualifiedName(node.parent);
           // A type used only as an annotation needs no runtime support. Members are always runtime.
           const name = qualifiedName(declaration);
           const parentKind = declaration.parent.kind;
           const topLevel = parentKind === ts.SyntaxKind.ModuleBlock && declaration.parent.parent.name?.text === "vscode";
           if (name && (!inTypePosition(node) || (!topLevel && isMember))) {
-            if (name !== "vscode" && !(topLevel && !isDeclared && !ts.isIdentifier(node.parent) && false)) {
+            if (name !== "vscode") {
               add(name, rel);
             }
           }
