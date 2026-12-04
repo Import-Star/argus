@@ -294,6 +294,45 @@ It is not released yet, so there is no `changes/` entry.
 - **Dialogs** (`shared/dialogs.ts`): `showOpenDialog`/`showSaveDialog` options map to Electron's: filters (`"*.md"`/`".md"`/`"md"`,
   empty list = all files), `defaultUri`, `title`, `openLabel`/`saveLabel`, `canSelectMany`. Windows and Linux can't show a dialog that
   picks files and folders: asking for both shows the folder picker there.
+- **Terminals** (`shim/terminals.ts`, `main/terminals.ts`, `shell/terminal.tsx`, `shared/terminal.ts`). `window.createTerminal`
+  (a name, `(name, shellPath, shellArgs)` or `TerminalOptions`: `name`, `cwd` string or Uri, `env` with `null` removing a
+  variable, `strictEnv`, `shellPath`, `shellArgs`, `hideFromUser`; `iconPath`, `color`, `isTransient` and `location` are accepted
+  and ignored, every terminal is a tab), `Terminal` (`name`, `processId`, `creationOptions`, `exitStatus`, `state`, `sendText`,
+  `show`, `hide` (no-op), `dispose`; one object per terminal for its whole life), `window.terminals`, `activeTerminal`,
+  `onDidOpenTerminal`, `onDidCloseTerminal` (`exitStatus` is set first: reason Process 2, User 3 for closing the tab,
+  Extension 4 for `dispose()`), `onDidChangeActiveTerminal`, `onDidChangeTerminalState` (first keystroke from the person).
+  An `ExtensionTerminalOptions` (Pseudoterminal) throws "not available": the core and the three plugins don't use one.
+  - **Processes live in the main process** (never in the extension host or the page). One `TerminalManager` per window: it
+    resolves the launch (`shared/terminal.ts`: `shellPath` from the extension, else the setting `argus.desktop.terminal.shell`
+    + `argus.desktop.terminal.args` (desktop only, in `package.desktop.json`), else `$SHELL` on macOS (with `-l`) and Linux,
+    on Windows `pwsh` if it is on PATH, else `powershell.exe`; environment = the app's (which already has the login-shell
+    PATH) + the extension's, minus `ELECTRON_RUN_AS_NODE`, plus `TERM=xterm-256color`, `COLORTERM`, `TERM_PROGRAM=Argus`;
+    folder = `cwd`, else the window's folder, else home, and a missing folder falls back), starts the pty, batches output
+    (6 ms) to the page, keeps the last 200 000 characters so a reloaded page can redraw, and reports exits.
+  - **Wire.** Host to page: `terminal.open` (`id`, `title`, `active`; with `replay` and main adds `buffer` for a reloaded page),
+    `focus`, `close`. Host to main: request `terminal.create` (`{id, spec}`, answers `{pid}`; it waits for the page like every UI
+    call so the tab exists first), `terminal.write` (sendText), request `terminal.kill`. Main to page: `terminal.data`,
+    `terminal.exit`. Main to host: `terminal.exit` (`code`), `terminal.interacted`. Page to main: `terminal.input`,
+    `terminal.resize`, `terminal.focused`. Page to host: `terminal.viewState`, `terminal.closeRequest`. Keystrokes and output
+    never pass through the extension host.
+  - **Ending.** Closing the tab, `dispose()`, closing the window and quitting kill the process **tree** (`killProcessTree`:
+    `taskkill /T /F` on Windows, descendants then root with SIGKILL elsewhere, then `pty.kill()`). A process that exits with
+    code 0 closes its tab; any other code keeps the tab with "[Process exited with code N]" until it is closed (the
+    extension host already saw `onDidCloseTerminal`). Terminal tabs are in `tabGroups` (`TabInputTerminal`) and not in the
+    saved layout: nothing is restored after a relaunch.
+  - **Keys.** While a terminal has the focus the shell gets the keys: Ctrl+W, Ctrl+S, Ctrl+O and the like are not app shortcuts
+    there (`terminalKeepsKey`: the app keeps shifted chords, F-keys and, on macOS, Cmd chords). Ctrl+Shift+C/V (Cmd+C/V on
+    macOS; Ctrl+C with a selection on Windows) copy and paste. Links open with `shell.openExternal` (http, https, mailto only).
+    New Terminal: palette `Argus Desktop: New Terminal`, Ctrl+Shift+`.
+  - **node-pty.** `@lydell/node-pty` (MIT), a fork of microsoft/node-pty that ships prebuilt N-API binaries for win32, darwin and
+    linux (x64 and arm64) as per-platform optional packages, so a fresh `npm ci` needs no Visual Studio Build Tools, Python or
+    `electron-rebuild` and the binary loads in any Electron. It is an `external` of the main bundle (`scripts/build-desktop.mjs`)
+    and loaded with `require` the first time a terminal opens, so `npm test` never loads it. PR5's packaging has to unpack it from
+    the asar (`asarUnpack` for `node_modules/@lydell/node-pty*`). On Windows `pty.pid` is 0 until ConPTY has started the shell;
+    `processId` waits for it (3 s at most). It is a beta tag on npm (`1.2.0-beta.18`, the only published line); pinned by the lock file.
+  - Licences for the PR5 About box: xterm.js (`@xterm/xterm`, `@xterm/addon-fit`, `@xterm/addon-web-links`) MIT; `@lydell/node-pty` MIT
+    (includes microsoft/node-pty, MIT, and the ConPTY/winpty pieces it ships, see its LICENSE).
+  - `test/desktop/terminal.mjs` runs only `echo`, `exit` and a waiting `node` in the sandbox's temp HOME, and checks the pids are gone.
 - **Isolation of runs.** Everything that reaches outside the app's own folders is tied to `HOME`/`USERPROFILE`/`APPDATA`
   (settings import, the extension's `~/.claude`) or to the user data folder, so tests set those to a temp folder.
 
@@ -334,12 +373,15 @@ the other and saves its bounds) and `test/desktop/import.mjs` (`test:desktop:imp
 VS Code's settings file under the temp APPDATA) and `test/desktop/editor.mjs` (`test:desktop:editor`: Open File from the palette
 with the native dialogs replaced in main, typing, Ctrl+S, the dirty-close prompt (Cancel / Don't Save / Save), reopening focusing
 the tab, a change on disk reloading a clean tab, `openSettingsJson` in the editor, and the tabs after a restart; it reads the
-events an extension is told from the `ARGUS_DESKTOP_EVENT_PROBE` log lines). The five scripts take about 60 s together. The harness gives tests a second
+events an extension is told from the `ARGUS_DESKTOP_EVENT_PROBE` log lines) and `test/desktop/terminal.mjs` (`test:desktop:terminal`:
+New Terminal from the palette, `echo` output read from the page, the events an extension is told, closing the tab and quitting
+kill the shell and a `node` under it, a failed exit keeps its tab, Ctrl+W stays with the shell). The six scripts take about 100 s together. The harness gives tests a second
 folder (`work2`); Playwright's `launch` cannot start a second app process on the same user data folder (the lock), so the
 second launch is spawned directly. Unit tests: `test/desktopWindows.test.ts` (URI rewrite and routing, PATH parser, fan-out,
 recent folders and bounds, settings import, log cap, command line); `test/desktopEditor.test.ts` (TextDocument positions, offsets,
 CRLF and change events; findFiles on both paths; dialog mapping; atomic write; editor tabs in the layout; the editor shim against a
-fake page).
+fake page); `test/desktopTerminal.test.ts` (shell, args, env and folder choice, scrollback, key handling, `TerminalManager` against a
+fake pty, the terminal shim against a fake host; none of it loads node-pty).
 
 
 **Adding a shim member.** `npm run compile` runs `scripts/check-desktop-api.mjs`, which lists every `@types/vscode`
