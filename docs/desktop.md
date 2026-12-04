@@ -46,8 +46,9 @@ Chats are not cut off by an update. Before restarting, Argus asks the chat backg
 - No chat is busy: it restarts and installs.
 - A chat is busy: choose **Install when chats are idle** (Argus checks every 10 seconds and installs when all are idle),
   **Install now**, or cancel.
-- The background process is an older version that can't say, or it runs on the app's own program because Node 24 was
-  missing: **Install now** stops it and its chats, so Argus asks first.
+- The background process is an older version that can't say: **Install now** or cancel.
+- The background process runs on the app's own program because Node 24 was missing, even when no chat is busy:
+  **Install now** stops it and restarts its chats, so Argus asks first.
 
 Normally the background process runs on your system Node from `~/.claude/argus/daemon`, not from the app, so VS Code
 windows keep their chats while the app updates.

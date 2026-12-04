@@ -66,6 +66,7 @@ export class UpdateController {
   private timers: NodeJS.Timeout[] = [];
   private idleTimer: NodeJS.Timeout | undefined;
   private checking = false;
+  private manualCheck = false;
   private selfUpdate = true;
   private stopped = false;
   private announced: string | undefined;
@@ -88,7 +89,7 @@ export class UpdateController {
     // is skipped when chats are busy: autoInstallOnAppQuit is off, the install goes through restart()).
     updater.autoDownload = this.selfUpdate;
     updater.autoInstallOnAppQuit = false;
-    updater.on("update-available", ((info: { version: string }) => this.onAvailable(info.version)) as never);
+    updater.on("update-available", ((info: { version: string }) => this.onAvailable(info.version, this.manualCheck)) as never);
     updater.on("update-downloaded", ((info: { version: string }) => this.onDownloaded(info.version)) as never);
     updater.on("update-not-available", (() => this.set(this.state.kind === "checking" ? { kind: "idle" } : this.state)) as never);
     updater.on("error", ((error: Error) => this.onError(error)) as never);
@@ -113,6 +114,7 @@ export class UpdateController {
       return this.state;
     }
     this.checking = true;
+    this.manualCheck = manual;
     const before = this.state;
     this.set({ kind: "checking" });
     try {
@@ -121,6 +123,7 @@ export class UpdateController {
       this.onError(error as Error);
     } finally {
       this.checking = false;
+      this.manualCheck = false;
     }
     if (this.state.kind === "checking") {
       this.set(before.kind === "manual" ? before : { kind: "idle" });
@@ -128,7 +131,7 @@ export class UpdateController {
     return this.state;
   }
 
-  private onAvailable(version: string): void {
+  private onAvailable(version: string, manual = false): void {
     if (!isNewerVersion(version, this.deps.currentVersion)) {
       return;
     }
@@ -143,6 +146,10 @@ export class UpdateController {
       return;
     }
     this.announced = version;
+    // A manual check shows its own dialog with the same choices: no second prompt.
+    if (manual) {
+      return;
+    }
     void this.deps.ui.toast(`A new version of ${this.product} is available: ${version}`, [{ handle: OPEN_PAGE, title: "Open the release page" }, { handle: LATER, title: "Later" }]).then((choice) => {
       if (choice === OPEN_PAGE) {
         this.deps.ui.openExternal(url);
@@ -209,7 +216,7 @@ export class UpdateController {
       }
       const plan = installPlan(await this.deps.daemonStatus());
       // "unknown" (an old daemon) cannot become idle by waiting: ask once more rather than loop for ever.
-      if (plan.kind === "install" || plan.reason === "unknown") {
+      if (plan.kind === "install" || plan.reason !== "busy") {
         this.install();
         return;
       }

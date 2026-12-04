@@ -55,6 +55,7 @@ describe("update policy", () => {
   it("decides whether to ask before installing", () => {
     assert.deepEqual(installPlan({ running: false }), { kind: "install" });
     assert.deepEqual(installPlan({ running: true, busy: [], onApp: false }), { kind: "install" });
+    assert.deepEqual(installPlan({ running: true, busy: [], onApp: true }), { kind: "ask", reason: "daemon", busy: [], warnDaemon: true });
     assert.deepEqual(installPlan({ running: true, busy: ["a", "b"], onApp: false }), { kind: "ask", reason: "busy", busy: ["a", "b"], warnDaemon: false });
     assert.deepEqual(installPlan({ running: true, busy: undefined, onApp: true }), { kind: "ask", reason: "unknown", busy: [], warnDaemon: true });
     const text = askText({ kind: "ask", reason: "busy", busy: ["a"], warnDaemon: true });
@@ -144,6 +145,7 @@ class FakeUpdater implements UpdaterLike {
   autoDownload = true;
   autoInstallOnAppQuit = true;
   checks = 0;
+  onCheck: (() => void) | undefined;
   installed = 0;
   private listeners = new Map<string, (arg: never) => void>();
   on(event: string, listener: (arg: never) => void): this {
@@ -155,6 +157,7 @@ class FakeUpdater implements UpdaterLike {
   }
   async checkForUpdates(): Promise<void> {
     this.checks++;
+    this.onCheck?.();
   }
   quitAndInstall(): void {
     this.installed++;
@@ -244,6 +247,27 @@ describe("update controller", () => {
     h.updater.emit("update-available", { version: "1.2.0" });
     await tick();
     assert.equal(h.toasts.length, 2);
+    h.controller.stop();
+  });
+
+  it("a manual check on an unsigned Mac does not also toast", async () => {
+    const h = harness({ platform: "darwin", signed: false });
+    await h.controller.start();
+    h.updater.onCheck = () => h.updater.emit("update-available", { version: "1.1.0" });
+    const state = await h.controller.check(true);
+    await tick();
+    assert.equal(state.kind, "manual");
+    assert.equal(h.toasts.length, 0);
+    h.controller.stop();
+  });
+
+  it("asks before installing when the daemon runs on the app and no chat is busy", async () => {
+    const h = harness({ status: { running: true, busy: [], onApp: true } });
+    await h.controller.start();
+    h.updater.emit("update-downloaded", { version: "1.1.0" });
+    await h.controller.restart();
+    assert.equal(h.asked.length, 1);
+    assert.equal(h.updater.installed, 0);
     h.controller.stop();
   });
 

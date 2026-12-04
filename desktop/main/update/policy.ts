@@ -56,7 +56,7 @@ export type InstallPlan =
   | { kind: "install" }
   // Ask first. reason: chats are working / we could not tell. warnDaemon: the daemon runs on this app's own binary, so
   // installing stops it (and the chats it holds).
-  | { kind: "ask"; reason: "busy" | "unknown"; busy: string[]; warnDaemon: boolean };
+  | { kind: "ask"; reason: "busy" | "unknown" | "daemon"; busy: string[]; warnDaemon: boolean };
 
 export function installPlan(status: DaemonStatus): InstallPlan {
   if (!status.running) {
@@ -68,12 +68,16 @@ export function installPlan(status: DaemonStatus): InstallPlan {
   if (status.busy.length > 0) {
     return { kind: "ask", reason: "busy", busy: status.busy, warnDaemon: status.onApp };
   }
+  // Idle chats, but the daemon runs on this app's own binary: installing stops it, so say so first.
+  if (status.onApp) {
+    return { kind: "ask", reason: "daemon", busy: [], warnDaemon: true };
+  }
   return { kind: "install" };
 }
 
 export function askText(plan: Extract<InstallPlan, { kind: "ask" }>): { message: string; detail: string } {
-  const message = plan.reason === "busy" ? `${plan.busy.length === 1 ? "A chat is" : `${plan.busy.length} chats are`} still working.` : "Argus could not check whether chats are working.";
-  const lines = [plan.reason === "busy" ? "Installing now ends the work they are doing." : "Installing now may end a chat that is working."];
+  const message = plan.reason === "busy" ? `${plan.busy.length === 1 ? "A chat is" : `${plan.busy.length} chats are`} still working.` : plan.reason === "daemon" ? "Chats are open in VS Code or Argus." : "Argus could not check whether chats are working.";
+  const lines = plan.reason === "daemon" ? [] : [plan.reason === "busy" ? "Installing now ends the work they are doing." : "Installing now may end a chat that is working."];
   if (plan.warnDaemon) {
     lines.push("The chat background process is running from this app, so it will stop and restart with the new version.");
   }
