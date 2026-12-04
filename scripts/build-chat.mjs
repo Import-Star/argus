@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
 import { context, build } from "esbuild";
+
+const { version } = JSON.parse(readFileSync("package.json", "utf8"));
 
 const watch = process.argv.includes("--watch");
 
@@ -13,7 +16,7 @@ const host = {
   sourcemap: true,
   logLevel: "warning",
   // The SDK is ESM and reads import.meta.url; the extension host loads CommonJS.
-  define: { "import.meta.url": "__argusImportMetaUrl" },
+  define: { "import.meta.url": "__argusImportMetaUrl", __ARGUS_VERSION__: JSON.stringify(version) },
   banner: { js: 'const __argusImportMetaUrl = require("url").pathToFileURL(__filename).href;' }
 };
 

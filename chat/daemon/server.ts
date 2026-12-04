@@ -3,10 +3,12 @@ import { createHash, randomBytes } from "crypto";
 import * as fs from "fs";
 import * as net from "net";
 import * as path from "path";
+import { isNewerBuild, type BuildStamp } from "../../src/chat/buildOrder";
 import { daemonPaths } from "../../src/chat/daemonPaths";
 import { DAEMON_PROTOCOL, QUERY_UNSUPPORTED, SESSION_METHODS, encodeFrame, frameReader, type ClientFrame, type DaemonFrame, type HelloResult, type OpenOptions } from "../../src/chat/daemonProtocol";
 import { killProcessTree } from "../../src/chat/processTree";
 import { hasTranscript } from "../host/restore";
+import { BUILD_VERSION } from "../buildVersion";
 import { AgentSession } from "./AgentSession";
 
 const EXIT_GRACE_MS = 10_000;
@@ -34,7 +36,9 @@ const build = createHash("sha1").update(fs.readFileSync(__filename)).digest("hex
 const builtAt = fs.statSync(__filename).mtimeMs;
 let exitTimer: NodeJS.Timeout | undefined;
 let nextScript: string | undefined;
-let nextBuiltAt: number | undefined;
+let nextExecutable: string | undefined;
+let next: BuildStamp | undefined;
+const own: BuildStamp = { version: BUILD_VERSION, builtAt };
 let server: net.Server | undefined;
 
 function log(line: string): void {
@@ -92,7 +96,7 @@ function shutdown(code: number): void {
       // Started here rather than by the windows, whose race to spawn could bring back an older build. Started after
       // the children are stopped, so it isn't one of them.
       if (nextScript) {
-        spawn(process.execPath, [nextScript], { detached: true, stdio: "ignore", windowsHide: true, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } }).unref();
+        spawn(nextExecutable ?? process.execPath, [nextScript], { detached: true, stdio: "ignore", windowsHide: true, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } }).unref();
       }
       log(`exit ${code}`);
       setTimeout(() => process.exit(code), 200);
@@ -199,17 +203,19 @@ async function handle(client: Client, frame: ClientFrame): Promise<unknown> {
         throw new Error("Bad token");
       }
       // A newer build takes over once every chat is idle, so no turn is cut off.
-      if (frame.build !== build && frame.builtAt > builtAt && frame.builtAt > (nextBuiltAt ?? 0)) {
+      const offered: BuildStamp = { version: frame.version, builtAt: frame.builtAt };
+      if (frame.build !== build && isNewerBuild(offered, own) && (!next || isNewerBuild(offered, next))) {
         nextScript = frame.script;
-        nextBuiltAt = frame.builtAt;
+        nextExecutable = frame.executable;
+        next = offered;
         setImmediate(checkRestart);
       }
-      if (frame.restart && frame.builtAt > builtAt) {
+      if (frame.restart && isNewerBuild(offered, own)) {
         log("restarting: a window asked to restart now");
         setImmediate(() => shutdown(0));
       }
       client.authed = frame.protocol === DAEMON_PROTOCOL;
-      return { protocol: DAEMON_PROTOCOL, build, builtAt, sessions: [...entries.keys()] } satisfies HelloResult;
+      return { protocol: DAEMON_PROTOCOL, build, builtAt, version: BUILD_VERSION, sessions: [...entries.keys()] } satisfies HelloResult;
     }
     case "open": {
       // A window reopening after a restart can't tell whether the chat ever sent a message.

@@ -7,7 +7,23 @@ import type { ChatPluginSection } from "../services/chatDetails";
 import type { PermissionDecision, PermissionRequest, PlanUsage } from "./protocol";
 import type { SearchRegistry } from "../services/search";
 
+// How a host starts the chat daemon when none is running. Default (no launch): this process's own executable
+// running out/chat/daemon.js with ELECTRON_RUN_AS_NODE=1.
+export interface DaemonLaunch {
+  // Executable to run, e.g. a system Node.
+  command: string;
+  // The daemon bundle to run; it is also what the hello frame offers older daemons to hand over to.
+  script: string;
+  // Extra environment variables for the daemon process.
+  env?: Record<string, string | undefined>;
+}
+
 export interface ChatDeps {
+  // Optional: how this host starts the daemon. VS Code passes nothing.
+  daemonLaunch?: DaemonLaunch;
+  // Optional: asks for a folder when a new chat starts with no workspace folder open (undefined cancels). VS Code
+  // passes nothing, so the chat starts in the home folder.
+  pickFolder?(): Promise<string | undefined>;
   getCards(): SessionCard[];
   onDidChangeCards: vscode.Event<unknown>;
   markRead(sessionId: string): void;

@@ -66,7 +66,7 @@ export class ChatManager implements vscode.Disposable {
 
   constructor(private readonly context: vscode.ExtensionContext, private readonly deps: ChatDeps) {
     this.log = vscode.window.createOutputChannel("Argus Chat");
-    this.client = new DaemonClient(context.extensionUri, (line) => this.log.appendLine(line));
+    this.client = new DaemonClient(context.extensionUri, (line) => this.log.appendLine(line), deps.daemonLaunch);
     this.savedTabs = context.workspaceState.get<SavedTab[]>(SAVED_TABS_KEY, []);
     this.subscriptions.push(
       vscode.window.tabGroups.onDidChangeTabs(() => this.saveTabs()),
@@ -677,6 +677,10 @@ export class ChatManager implements vscode.Disposable {
     // Dismissing the folder pick cancels; falling back to home would hide the chat from this window's board.
     if (ask && !folder) {
       return undefined;
+    }
+    if (!folder && this.deps.pickFolder) {
+      const picked = await this.deps.pickFolder();
+      return picked ? this.spawn(picked, options) : undefined;
     }
     return this.spawn(folder?.uri.fsPath ?? os.homedir(), options);
   }
