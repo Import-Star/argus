@@ -289,9 +289,9 @@ describe("log files", () => {
 describe("desktop-only commands", () => {
   const desktop = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "..", "desktop", "package.desktop.json"), "utf8"));
   it("adds Open Folder and Open Recent to the merged package", () => {
-    assert.deepEqual(desktopCommands(desktop).map((command) => command.command), ["argus.desktop.openFolder", "argus.desktop.openRecent"]);
+    assert.deepEqual(desktopCommands(desktop).map((command) => command.command), ["argus.desktop.openFolder", "argus.desktop.openFile", "argus.desktop.openRecent"]);
     const merged = mergeDesktopPackage({ contributes: { commands: [{ command: "argus.x" }] } } as { contributes: { configuration?: unknown; commands?: unknown } }, desktop, "linux");
-    assert.deepEqual((merged.contributes.commands as Array<{ command: string }>).map((command) => command.command), ["argus.x", "argus.desktop.openFolder", "argus.desktop.openRecent"]);
+    assert.deepEqual((merged.contributes.commands as Array<{ command: string }>).map((command) => command.command), ["argus.x", "argus.desktop.openFolder", "argus.desktop.openFile", "argus.desktop.openRecent"]);
   });
 });
 
