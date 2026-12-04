@@ -11,6 +11,19 @@
             "darwin": false
           },
           "description": "Closing the window hides it to the tray (menu bar on macOS) and keeps chats and the extension running; use Quit in the tray menu to stop. Off: closing the window quits the app. Default: on for Windows and Linux, off on macOS."
+        },
+        "argus.desktop.terminal.shell": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "The shell terminals run, as a path or a name on your PATH. Empty: `$SHELL` on macOS and Linux, PowerShell 7 (`pwsh`) on Windows if it is installed, otherwise Windows PowerShell. A terminal that an extension opens with its own shell is not affected."
+        },
+        "argus.desktop.terminal.args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Arguments for `#argus.desktop.terminal.shell#`. Empty: none (a login shell, `-l`, on macOS when the shell is `$SHELL`)."
         }
       }
     },
@@ -23,6 +36,11 @@
       {
         "command": "argus.desktop.openFile",
         "title": "Open File...",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.newTerminal",
+        "title": "New Terminal",
         "category": "Argus Desktop"
       },
       {

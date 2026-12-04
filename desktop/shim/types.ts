@@ -266,6 +266,8 @@ export class TabInputText {
   }
 }
 
+export class TabInputTerminal {}
+
 export class CancellationTokenSource {
   private readonly emitter = new EventEmitter<void>();
   private cancelled = false;
@@ -308,5 +310,6 @@ export const implementedClasses = {
   RelativePattern,
   TabInputWebview,
   TabInputText,
+  TabInputTerminal,
   CancellationTokenSource
 };

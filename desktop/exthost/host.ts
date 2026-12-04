@@ -144,6 +144,9 @@ function registerDesktopCommands(shim: Shim, bridge: Bridge): void {
   shim.commands.registerCommand("argus.desktop.openInEditor", async (file: unknown) => {
     await vscode.window.showTextDocument(vscode.Uri.file(String(file)));
   });
+  shim.commands.registerCommand("argus.desktop.newTerminal", () => {
+    vscode.window.createTerminal().show();
+  });
   shim.commands.registerCommand("argus.desktop.openRecent", async () => {
     const recent = await bridge.call<string[]>("recent.list");
     if (recent.length === 0) {
