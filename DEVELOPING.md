@@ -112,7 +112,7 @@ It is not released yet, so there is no `changes/` entry.
   `vscodeApi.json` is generated from `@types/vscode` by `node scripts/check-desktop-api.mjs --write-api`;
   a test fails when it is out of date.
 - `desktop/shim/implemented.json` lists the `@types/vscode` symbols the shim `implemented` and the ones that are
-  `stubbed` (present but a placeholder, never throwing, until a later phase).
+  `stubbed` (present but a placeholder, never throwing, until a later phase: now only the editor, terminal and `findFiles`).
 - `desktop/exthost/` runs in an Electron utility process, one per window. `host.ts` installs the `require("vscode")`
   hook, builds the `ExtensionContext`, requires `out/extension.js` and calls `activate()`. It only needs a
   `Transport` (`bridge.ts`), so `test/desktopExthost.test.ts` runs the real compiled extension in plain node against a
@@ -144,6 +144,39 @@ It is not released yet, so there is no `changes/` entry.
 - `desktop/exthost/daemonLaunch.ts` copies `out/chat/daemon.js` to `~/.claude/argus/daemon/<sha>.js` and runs it with
   system Node 24 or newer (the core's `findNode`), falling back to the app's own binary as Node.
 
+- **Shell UI (Phase 2).** Everything the extension draws goes over the bridge as events, all prefixed by what they are
+  about, and everything the user does comes back as an event; main only forwards them (the two name lists in
+  `main/index.ts`). The pure parts are in `desktop/shared/` (usable by the shim, the page and main, tested in
+  `test/desktopShell.test.ts`):
+  - `whenClause.ts`: the `when` evaluator. It handles `true`/`false`, a bare key, `!`, `==`, `!=`, `=~ /re/flags`, `in`,
+    `&&`, `||` and parentheses; a clause it cannot parse is false. Keys come from `setContext`, the page (`view`, `viewItem`,
+    `isMac`, ...) and `config.<setting>`. A test parses every `when` in `package.json`.
+  - `menus.ts`: `contributes.menus` (groups, `name@order`, `navigation`/`inline` as buttons) and the palette list
+    (`contributes.commands`, minus `commandPalette` entries whose `when` fails). `keybinding.ts`: `contributes.keybindings`
+    plus the built-in shortcuts (Ctrl/Cmd+Shift+P or F1 palette, Ctrl/Cmd+W close tab, Ctrl/Cmd+B sidebar), per platform.
+    `quickFilter.ts`, `codicon.ts` (`$(icon~spin)`), `statusBarOrder.ts`.
+  - Shortcuts: main catches them with `before-input-event` (so they work with a webview iframe focused) and sends
+    `shell.key`; the page also listens for keydown itself. Playwright's own keyboard skips `before-input-event`, so tests
+    press shortcuts with `shortcut()` in `test/desktop/harness.mjs` when a frame may have the focus.
+  - Status bar (`shim/statusBar.ts`, `shell/statusbar.tsx`): the shim keeps each item and sends the whole item on change
+    (`statusbar.set`); a click comes back as `statusbar.click` and runs the command in the host, arguments included.
+  - Sidebar tree (`shim/tree.ts`, `shell/views.tsx`, `shell/treeModel.ts`): the page asks for children by handle
+    (`tree.event` `children`/`item`, answered with `tree.reply`). Handles stand for the provider's element objects, so tree
+    commands get the originals; a full refresh keeps handles for the last two generations, a per-element
+    `onDidChangeTreeData` refreshes just that row. The page remembers what is open by a path of ids/labels, not by handle.
+    Only `ThemeIcon` icons are drawn (file/URI icons need the media folder served to the page; they show no icon).
+  - Quick pick, input box, folder pick (`shim/quickInput.ts`, `shell/quickinput.tsx`): one overlay, items sent as handles,
+    the caller gets its own objects back. `showInputBox` validation runs in the host, newest answer wins; an accept with a
+    failing validation is refused. The command palette is a quick pick the page owns. `createInputBox` is not implemented.
+  - `withProgress` (`shim/progress.ts`): a toast with a bar (and Cancel) for `Notification`; `Window`, source control and
+    view locations show a spinner in the status bar. Native notifications (`main/notifications.ts`): a non-modal message
+    shown while the window is not focused also goes to the OS; clicking it focuses the window. `ARGUS_DESKTOP_NO_NOTIFICATIONS=1`
+    switches that off (the tests set it).
+  - Icons are `@vscode/codicons` (CC-BY-4.0, Microsoft), copied to `out/desktop/shell/` by `build-desktop.mjs`. Credit them
+    in the About box and README (PR5).
+  - Not in this part yet: right-click menus inside webviews and Cut/Copy/Paste in the shell, the tray and
+    `desktop/package.desktop.json` (later steps of the same PR); the editor and terminals (PR4).
+
 **Running it.** `npm run compile` once (the extension itself), then `npm run desktop` (rebuilds `out/desktop/` and opens
 the window; `npm run desktop -- --folder <path>` for a folder). To try it without touching your real Argus data or the
 daemon your VS Code windows use, give it a throwaway home and its own daemon socket and user data folder:
@@ -158,9 +191,15 @@ Stop the daemon the app starts on a private socket when you are done; it outlive
 **Smoke test.** `npm run test:desktop` (not part of `npm test`; needs the Electron binary and a display, and `npm run compile`
 first) drives the real app with Playwright's `_electron`. It builds a temp home with three fixture sessions (written by
 the real session hook), a private `ARGUS_CHAT_SOCKET` and a temp user data folder, then checks that the board lists the
-sessions, the Settings and Plugins tabs switch, a chat tab opens and renders its composer, the daemon was started by
+sessions (board and sidebar tree), the Settings and Plugins tabs switch, the status bar shows "N need you", clicking it opens a quick pick whose
+choice opens a chat that renders its composer, the palette shortcut works with that frame focused and runs a command, an inline tree
+button asks with an input box and renames a session, Ctrl/Cmd+W closes the active tab but not Logs, the daemon was started by
 `desktopDaemonLaunch`, and there are no console or page errors. It gives up after 100s (`SMOKE_DEADLINE_MS`) so cleanup always runs, and sets `argus.chat.backgroundIdleMinutes` to 0 so a missed daemon exits by itself. It stops that daemon and removes the temp folders at the
 end. `SMOKE_KEEP=1` keeps the temp folder, `SMOKE_DEBUG=1` prints tabs, toasts and the Logs tab after opening the chat.
+`npm run test:desktop:commands` runs every command in `package.json` from the palette and fails on a "not available" or
+"command not found" toast (it leaves out sign-in, the Claude installer and the OS file manager). Both tests share
+`test/desktop/harness.mjs`, which gives the app a temp HOME/USERPROFILE/APPDATA, a private daemon socket and user data folder,
+and stops the daemon afterwards.
 
 
 **Adding a shim member.** `npm run compile` runs `scripts/check-desktop-api.mjs`, which lists every `@types/vscode`

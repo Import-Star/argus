@@ -1,57 +1,19 @@
-// `npm run test:desktop`: starts the real Electron app on throwaway state and checks the board and a chat tab.
+// `npm run test:desktop`: starts the real Electron app on throwaway state and checks the board, a chat tab, the
+// sidebar tree, the status bar, the command palette, the quick pick and input box, and closing a tab with Ctrl+W.
 // Not part of `npm test` (needs the Electron binary and a display). Run `npm run compile` first.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { createRequire } from "node:module";
-import { _electron as electron } from "playwright";
+import { createSandbox, mod, shortcut } from "./harness.mjs";
 
-const root = path.resolve(import.meta.dirname, "..", "..");
-const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "argus-desktop-smoke-")));
-const home = path.join(tmp, "home");
-const userData = path.join(tmp, "userData");
-const work = path.join(tmp, "work");
-const socket = process.platform === "win32" ? String.raw`\\.\pipe\argus-smoke-` + process.pid : path.join(tmp, "chat.sock");
-fs.mkdirSync(home, { recursive: true });
-fs.mkdirSync(work, { recursive: true });
-
-// Fixture sessions come from the real hook, so their shape is always the current one.
 const titles = ["Fix the login bug", "Write the release notes", "Tidy the build scripts"];
-titles.forEach((prompt, i) => {
-  const result = spawnSync(process.execPath, [path.join(root, "hooks", "session-tracker.ts")], {
-    input: JSON.stringify({ session_id: `00000000-0000-4000-8000-00000000000${i}`, cwd: work, hook_event_name: "UserPromptSubmit", prompt }),
-    env: { ...process.env, HOME: home, USERPROFILE: home },
-    encoding: "utf8"
-  });
-  assert.equal(result.status, 0, result.stderr);
-});
+// Overall deadline, so the cleanup always runs before a typical 2-5 minute tool timeout.
+const sandbox = createSandbox("smoke", { titles, stopLast: true, deadlineMs: Number(process.env.SMOKE_DEADLINE_MS) || 100000 });
 
-const env = { ...process.env, HOME: home, USERPROFILE: home, ARGUS_CHAT_SOCKET: socket, ARGUS_DESKTOP_USER_DATA: userData };
-delete env.ELECTRON_RUN_AS_NODE;
-
-const problems = [];
-let app;
-let failed = false;
-// A missed daemon stops itself 10s after the app goes away; the default keeps it for an hour.
-const idleSetting = '  "argus.chat.backgroundIdleMinutes": 0,';
-fs.mkdirSync(userData, { recursive: true });
-fs.writeFileSync(path.join(userData, "settings.json"), `{
-${idleSetting}
-}
-`);
-// Overall deadline, so the finally below always runs before a typical 2-5 minute tool timeout.
-const deadlineMs = Number(process.env.SMOKE_DEADLINE_MS) || 100000;
-let deadlineTimer;
-const deadline = new Promise((_, reject) => { deadlineTimer = setTimeout(() => reject(new Error(`smoke test exceeded ${deadlineMs}ms`)), deadlineMs); });
-const run = async () => {
-  app = await electron.launch({ executablePath: createRequire(import.meta.url)("electron"), args: ["out/desktop/main.js", "--folder", work], cwd: root, env, timeout: 40000 });
-  const win = await app.firstWindow();
-  win.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
-  win.on("console", (msg) => { if (msg.type() === "error") problems.push(`console error: ${msg.text()}`); });
-
+await sandbox.run(async ({ userData, work, idleSetting }) => {
+  const win = await sandbox.launch();
   const board = () => win.frameLocator("iframe[data-panel]").first();
+  const tabLabels = () => win.locator(".tabs .tab .label").allTextContents();
   // The Control Center opens by itself and shows the board.
   await win.waitForSelector("iframe[data-panel]", { timeout: 30000 });
   for (const title of titles) {
@@ -61,7 +23,7 @@ const run = async () => {
 
   // Opening a folder must not create <folder>/.vscode, and a settings.json with comments must not reset the app.
   const userSettings = path.join(userData, "settings.json");
-  fs.writeFileSync(userSettings, ['{', '  // my note', '  "argus.chat.askForFolder": true,', idleSetting, '}', ''].join("\n"));
+  fs.writeFileSync(userSettings, ["{", "  // my note", '  "argus.chat.askForFolder": true,', idleSetting, "}", ""].join("\n"));
   await win.waitForTimeout(1200);
   assert.ok(!fs.existsSync(path.join(work, ".vscode")), "--folder launch created .vscode in the project");
   assert.ok(fs.readFileSync(userSettings, "utf8").includes("// my note"), "settings.json was rewritten");
@@ -74,7 +36,7 @@ const run = async () => {
   console.log("settings and plugins tabs switch");
 
   // No Reload / Close Window menu items that would empty or close the window.
-  const accelerators = await app.evaluate(({ Menu }) => {
+  const accelerators = await sandbox.app.evaluate(({ Menu }) => {
     const out = [];
     const walk = (items) => items.forEach((item) => { if (item.role) out.push(item.role); if (item.submenu) walk(item.submenu.items); });
     walk(Menu.getApplicationMenu()?.items ?? []);
@@ -85,42 +47,74 @@ const run = async () => {
   }
   console.log("menu has no reload or close");
 
-  // Open a chat for the first session.
-  await board().locator("button:has-text('Sessions'), [data-tab='sessions']").first().click();
-  await board().locator("[data-action='open-card']").first().dispatchEvent("click");
-  await win.waitForTimeout(3000);
-  if (process.env.SMOKE_DEBUG) {
-    console.log("active:", await win.locator(".tab.active .label").allTextContents()); console.log("toasts:", await win.locator(".toast").allTextContents()); console.log("tabs:", await win.locator(".tab .label").allTextContents(), "frames:", await win.locator("iframe[data-panel]").count());
-    await win.locator(".tab", { hasText: "Logs" }).click();
-    console.log(await win.locator(".logs").innerText());
+  // The sidebar tree shows the sessions, with the one that has answered under "Needs You".
+  const pane = win.locator('.pane[data-view="argusSessions"]');
+  for (const title of titles) {
+    await pane.locator(".tree-row", { hasText: title }).first().waitFor({ timeout: 30000 });
   }
-  await win.waitForSelector("iframe[data-panel] >> nth=1", { timeout: 30000 });
-  const chat = win.frameLocator("iframe[data-panel]").nth(1);
+  console.log("sidebar tree shows the fixture sessions");
+
+  // The status bar shows Argus's own item, with its icon, and clicking it runs its command (a quick pick).
+  const attention = win.locator('.statusbar .status-item.clickable:has-text("need you")');
+  await attention.waitFor({ timeout: 20000 });
+  assert.ok(await attention.locator(".codicon-bell-dot").count(), "status bar item has no bell icon");
+  console.log("status bar item appears");
+
+  // The quick pick returns the picked item: clicking it opens that session's chat.
+  await sandbox.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].focus());
+  await attention.click();
+  const row = win.locator(".quick .quick-item", { hasText: titles[2] });
+  await row.waitFor({ timeout: 10000 });
+  await row.click();
+  await win.locator(".tabs .tab .label", { hasText: titles[2] }).first().waitFor({ timeout: 20000 });
+  assert.equal(await win.locator(".quick").count(), 0, "quick pick did not close");
+  console.log("quick pick returned the picked session and it opened");
+  // The chat tab it opened renders its composer.
+  const chat = win.frameLocator("iframe.frame:not(.hidden)");
   await chat.locator("textarea, [contenteditable='true']").first().waitFor({ timeout: 30000 });
   console.log("chat tab renders its composer");
-  await win.waitForTimeout(1500);
-};
-try {
-  await Promise.race([run(), deadline]);
-} catch (error) {
-  failed = true;
-  console.error(error);
-} finally {
-  clearTimeout(deadlineTimer);
-  await app?.close().catch(() => {});
-  // The daemon is built to outlive the window, so stop the one on our private socket.
-  const info = path.join(home, ".claude", "argus", "chat-daemon.json");
-  // The daemon may still be writing its info file if we failed right after opening the chat.
-  const daemonDir = path.join(home, ".claude", "argus", "daemon");
-  if (!fs.existsSync(info) && fs.existsSync(daemonDir) && fs.readdirSync(daemonDir).some((f) => f.endsWith(".js"))) {
-    for (let i = 0; i < 25 && !fs.existsSync(info); i++) await new Promise((r) => setTimeout(r, 200));
-  }
-  try {
-    const pid = JSON.parse(fs.readFileSync(info, "utf8")).pid;
-    if (pid) { process.kill(pid); console.log(`stopped daemon ${pid}`); }
-  } catch (error) { problems.push(`the chat daemon never wrote ${info} (${error.code ?? error.message}); the daemon was not started, or had not finished starting`); }
-  await new Promise((r) => setTimeout(r, 500));
-  if (process.env.SMOKE_KEEP) { console.log("kept", tmp); } else { fs.rmSync(tmp, { recursive: true, force: true }); }
-}
-if (problems.length) { console.error(problems.join("\n")); }
-process.exit(failed || problems.length ? 1 : 0);
+
+  // A shortcut pressed while a webview frame (the chat composer) has the focus still reaches the window.
+  await shortcut(sandbox.app, "P", [mod, "Shift"]);
+  await win.locator(".quick .quick-input").waitFor({ timeout: 5000 });
+  await win.keyboard.press("Escape");
+  await win.locator(".quick").waitFor({ state: "detached", timeout: 5000 });
+  console.log("palette shortcut works with a webview focused");
+
+  // The command palette runs a command through the extension host.
+  await win.locator(".tabs .tab", { hasText: "Logs" }).click();
+  await win.keyboard.press(`${mod}+Shift+P`);
+  const input = win.locator(".quick .quick-input");
+  await input.waitFor({ timeout: 5000 });
+  await input.fill("keep machine awake");
+  await win.locator(".quick .quick-item", { hasText: "Keep Machine Awake" }).first().waitFor();
+  await win.keyboard.press("Enter");
+  // That command opens a quick pick of its own (modes), which Escape closes.
+  await win.locator(".quick .quick-item", { hasText: "Keep this machine awake until" }).waitFor({ timeout: 10000 });
+  await win.keyboard.press("Escape");
+  await win.locator(".quick").waitFor({ state: "detached", timeout: 5000 });
+  console.log("palette ran a command that opened a quick pick");
+
+  // Inline buttons on a tree row run their command with the row's element; the command asks with an input box.
+  const target = pane.locator(".tree-row", { hasText: titles[0] }).first();
+  await target.hover();
+  await target.locator('[data-command="argus.sessions.rename"]').click();
+  const box = win.locator(".quick .quick-input");
+  await box.waitFor({ timeout: 10000 });
+  await box.fill("Renamed by the smoke test");
+  await win.keyboard.press("Enter");
+  await pane.locator(".tree-row", { hasText: "Renamed by the smoke test" }).first().waitFor({ timeout: 10000 });
+  console.log("inline button + input box renamed a session");
+
+  // Ctrl/Cmd+W closes the active tab but never the Logs tab.
+  const before = (await tabLabels()).length;
+  await win.locator(".tabs .tab", { hasText: titles[2] }).first().click();
+  await win.keyboard.press(`${mod}+W`);
+  await win.waitForFunction((count) => document.querySelectorAll(".tabs .tab").length === count - 1, before, { timeout: 5000 });
+  await win.locator(".tabs .tab", { hasText: "Logs" }).click();
+  await win.keyboard.press(`${mod}+W`);
+  await win.waitForTimeout(300);
+  assert.equal((await tabLabels()).length, before - 1, "Ctrl+W closed the Logs tab or another tab");
+  console.log("Ctrl+W closed the active tab only");
+  await win.waitForTimeout(500);
+});
