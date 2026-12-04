@@ -6,6 +6,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # security-fix.yml starts this on its branches: PRs it opens with GITHUB_TOKEN don't trigger pull_request.
+  workflow_dispatch:
 
 permissions:
   contents: read
