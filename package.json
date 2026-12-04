@@ -465,7 +465,8 @@
     "snapshots:whats-new": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/snapshots.mjs --whats-new",
     "docs:reference": "node scripts/docs-reference.mjs",
     "changelog": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/release-changelog.ts",
-    "desktop": "node scripts/run-desktop.mjs"
+    "desktop": "node scripts/run-desktop.mjs",
+    "test:desktop": "node test/desktop/smoke.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

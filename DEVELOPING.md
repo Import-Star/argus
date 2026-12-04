@@ -154,6 +154,13 @@ daemon your VS Code windows use, give it a throwaway home and its own daemon soc
 
 Stop the daemon the app starts on a private socket when you are done; it outlives the window by design.
 
+**Smoke test.** `npm run test:desktop` (not part of `npm test`; needs the Electron binary and a display, and `npm run compile`
+first) drives the real app with Playwright's `_electron`. It builds a temp home with three fixture sessions (written by
+the real session hook), a private `ARGUS_CHAT_SOCKET` and a temp user data folder, then checks that the board lists the
+sessions, the Settings and Plugins tabs switch, a chat tab opens and renders its composer, the daemon was started by
+`desktopDaemonLaunch`, and there are no console or page errors. It stops that daemon and removes the temp folders at the
+end. `SMOKE_KEEP=1` keeps the temp folder, `SMOKE_DEBUG=1` prints tabs, toasts and the Logs tab after opening the chat.
+
 
 **Adding a shim member.** `npm run compile` runs `scripts/check-desktop-api.mjs`, which lists every `@types/vscode`
 symbol used in `src/`, `chat/host/` and `plugins/*/src` (including members of returned objects such as
