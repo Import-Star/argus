@@ -1,7 +1,7 @@
 // The Argus Desktop window page: a tab strip, one iframe per webview panel, toasts and a Logs tab.
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
-import { chordMatches } from "../shared/keybinding.ts";
+import { chordMatches, terminalKeepsKey } from "../shared/keybinding.ts";
 import { themeVariables } from "../shared/theme.ts";
 import { menuEntries, splitMenu } from "../shared/menus.ts";
 import type { MenuEntry } from "../shared/menus.ts";
@@ -14,6 +14,7 @@ import { dismiss as dismissQuick, handleQuickEvent, QuickInput, runKeybindingCom
 import { StatusBar } from "./statusbar.tsx";
 import { handleTreeEvent, setSidebarVisible, Sidebar } from "./views.tsx";
 import type { ThemeKind } from "../shared/theme.ts";
+import { handleTerminalEvent, requestTerminalClose, TerminalPane, terminalHasFocus } from "./terminal.tsx";
 import { EditorPane, handleEditorEvent, requestClose, requestSave } from "./editor.tsx";
 import { activatePanel, applyTheme, changed, contextLookup, getVersion, LOGS_TAB, removePanel, state, subscribe } from "./store.ts";
 import type { PanelState, Toast } from "./store.ts";
@@ -57,6 +58,14 @@ function closePanel(id: string, tellHost: boolean): void {
     }
     return;
   }
+  if (panel?.kind === "terminal") {
+    if (tellHost) {
+      requestTerminalClose(id);
+    } else {
+      removePanel(id);
+    }
+    return;
+  }
   if (!removePanel(id)) {
     return;
   }
@@ -95,6 +104,9 @@ window.addEventListener("keydown", (event) => {
     return;
   }
   const hit = state.keybindings.find((binding) => chordMatches(binding.chord, event));
+  if (hit && terminalHasFocus() && terminalKeepsKey(hit.chord, state.platform)) {
+    return;
+  }
   if (hit && evaluateWhen(hit.when, contextLookup())) {
     event.preventDefault();
     runKeybindingCommand(hit.command, hit.args);
@@ -112,7 +124,7 @@ function reportViewStates(): void {
     const key = `${visible}`;
     if (lastViewState.get(panel.id) !== key) {
       lastViewState.set(panel.id, key);
-      sendEvent(panel.kind === "editor" ? "editor.viewState" : "webview.viewState", { id: panel.id, active: visible, visible });
+      sendEvent(panel.kind === "editor" ? "editor.viewState" : panel.kind === "terminal" ? "terminal.viewState" : "webview.viewState", { id: panel.id, active: visible, visible });
     }
   }
 }
@@ -248,7 +260,7 @@ function onHostEvent(name: string, params: any): void {
       changed();
       break;
     default:
-      if (!handleEditorEvent(name, params) && !handleTreeEvent(name, params)) {
+      if (!handleEditorEvent(name, params) && !handleTerminalEvent(name, params) && !handleTreeEvent(name, params)) {
         handleQuickEvent(name, params);
       }
       break;
@@ -440,11 +452,17 @@ function App() {
       </div>
       <div class="content">
         {state.panels.length === 0 ? <div class="empty">Opening Argus...</div> : null}
-        {state.panels.filter((panel) => panel.placeholder && panel.kind !== "editor" && state.active === panel.id).map((panel) => (
+        {state.panels.filter((panel) => panel.placeholder && panel.kind !== "editor" && panel.kind !== "terminal" && state.active === panel.id).map((panel) => (
           <div class="empty" key={`restoring-${panel.id}`}>Opening {panel.title}...</div>
         ))}
         {state.panels.map((panel) =>
-          panel.kind === "editor" ? <EditorPane key={panel.id} panel={panel} visible={state.active === panel.id} /> : <Frame key={panel.id} panel={panel} visible={state.active === panel.id} />
+          panel.kind === "editor" ? (
+            <EditorPane key={panel.id} panel={panel} visible={state.active === panel.id} />
+          ) : panel.kind === "terminal" ? (
+            <TerminalPane key={panel.id} panel={panel} visible={state.active === panel.id} />
+          ) : (
+            <Frame key={panel.id} panel={panel} visible={state.active === panel.id} />
+          )
         )}
         <Logs visible={logsActive} />
       </div>

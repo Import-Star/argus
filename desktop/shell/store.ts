@@ -17,9 +17,11 @@ export interface PanelState {
   // A tab saved by the last run that is not restored yet (it is restored when first shown).
   placeholder?: boolean;
   // A text editor tab (CodeMirror, desktop/shell/editor.tsx) rather than a webview.
-  kind?: "webview" | "editor";
+  kind?: "webview" | "editor" | "terminal";
   // Unsaved changes (editor tabs).
   dirty?: boolean;
+  // A terminal whose process has ended (its tab stays so the output can be read).
+  exited?: boolean;
 }
 
 export interface Toast {

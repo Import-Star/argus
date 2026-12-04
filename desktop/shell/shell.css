@@ -122,3 +122,7 @@ body {
 .editor-pane.hidden { visibility: hidden; pointer-events: none; }
 .editor-pane .cm-editor { height: 100%; }
 .tab .close.dirty { font-size: 10px; }
+
+/* Terminal tabs (xterm.js) */
+.terminal-pane { position: absolute; inset: 0; padding: 4px 0 0 8px; background: var(--vscode-editor-background); box-sizing: border-box; }
+.terminal-pane.hidden { visibility: hidden; pointer-events: none; }
