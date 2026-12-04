@@ -9,7 +9,7 @@ import { URI } from "vscode-uri";
 import { app, BrowserWindow, clipboard, dialog, Notification, screen, shell, utilityProcess } from "electron";
 import type { UtilityProcess } from "electron";
 import { Bridge } from "../exthost/bridge.ts";
-import { chordMatches } from "../shared/keybinding.ts";
+import { chordMatches, terminalKeepsKey } from "../shared/keybinding.ts";
 import type { Contributes } from "../shared/menus.ts";
 import type { Keybinding } from "../shared/keybinding.ts";
 import type { ThemeKind } from "../shared/theme.ts";
@@ -25,17 +25,19 @@ import { fitBounds, BoundsStore } from "./recentFolders.ts";
 import type { RecentFolders } from "./recentFolders.ts";
 import { SecretStore } from "./secretStore.ts";
 import { SettingsStore } from "./settingsStore.ts";
+import { TerminalManager } from "./terminals.ts";
 import { attentionCount } from "./tray.ts";
 import type { PanelEntry } from "./webviewProtocol.ts";
 
 export const SHELL_CHANNEL = "argus:shell";
-const FORWARDED_FROM_SHELL = new Set(["shell.ready", "webview.loaded", "webview.message", "webview.viewState", "webview.state", "webview.closed", "statusbar.click", "tree.event", "quickinput.event", "progress.cancel", "command.run", "editor.change", "editor.selection", "editor.visible", "editor.viewState", "editor.saveRequest", "editor.closeRequest"]);
+const FORWARDED_FROM_SHELL = new Set(["shell.ready", "webview.loaded", "webview.message", "webview.viewState", "webview.state", "webview.closed", "statusbar.click", "tree.event", "quickinput.event", "progress.cancel", "command.run", "editor.change", "editor.selection", "editor.visible", "editor.viewState", "editor.saveRequest", "editor.closeRequest", "terminal.viewState", "terminal.closeRequest"]);
 const FORWARDED_TO_SHELL = new Set([
   "webview.create", "webview.html", "webview.options", "webview.title", "webview.icon", "webview.postMessage", "webview.reveal", "webview.dispose",
   "log.append", "log.replace", "log.show", "statusbar.set", "statusbar.dispose",
   "tree.register", "tree.props", "tree.refresh", "tree.reveal", "tree.reply", "tree.dispose",
   "quickinput.show", "quickinput.update", "quickinput.hide", "progress.start", "progress.report", "progress.end",
   "editor.open", "editor.reset", "editor.edit", "editor.saved", "editor.select", "editor.focus", "editor.close",
+  "terminal.open", "terminal.focus", "terminal.close",
   "context.set", "commands.changed", "exthost.activated", "exthost.failed"
 ]);
 
@@ -101,6 +103,9 @@ export class AppWindow {
   private removeFromHub: (() => void) | undefined;
   private shutdownPromise: Promise<void> | undefined;
   private activated = false;
+  private terminals: TerminalManager | undefined;
+  // A terminal in the window page has the keyboard focus (the shell program gets most keys then).
+  private terminalFocused = false;
 
   constructor(services: AppServices, options: AppWindowOptions) {
     this.services = services;
@@ -241,7 +246,7 @@ export class AppWindow {
         return;
       }
       const hit = services.keybindings.find((binding) => chordMatches(binding.chord, input));
-      if (hit) {
+      if (hit && !(this.terminalFocused && terminalKeepsKey(hit.chord, services.platform))) {
         event.preventDefault();
         this.shellEvent("shell.key", { command: hit.command, args: hit.args, when: hit.when });
       }
@@ -273,6 +278,7 @@ export class AppWindow {
     });
     window.on("closed", () => {
       clearTimeout(this.boundsTimer);
+      void this.terminals?.killAll();
       for (const resolve of this.shellRequests.values()) {
         resolve(undefined);
       }
@@ -305,6 +311,19 @@ export class AppWindow {
       hostLog
     );
     this.bridge = bridge;
+    const terminals = new TerminalManager(
+      { toShell: (name, params) => this.shellEvent(name, params), toHost: (name, params) => bridge.notify(name, params) },
+      {
+        settings: () => {
+          const flat = this.flatSettings();
+          const shell = flat["argus.desktop.terminal.shell"];
+          const args = flat["argus.desktop.terminal.args"];
+          return { shell: typeof shell === "string" ? shell : undefined, args: Array.isArray(args) ? args.map(String) : undefined };
+        },
+        folder: () => this.folder
+      }
+    );
+    this.terminals = terminals;
     this.removeFromHub = services.hub.add({
       id: this.id,
       folder: this.folder,
@@ -345,6 +364,9 @@ export class AppWindow {
           }
         } else if (name === "webview.dispose") {
           this.panels.delete(params.id);
+        } else if (name === "terminal.open") {
+          // A page that reloaded redraws the terminal from what it showed before.
+          params = { ...params, buffer: terminals.scrollback(params.id) };
         } else if (name === "exthost.activated") {
           this.hostState = { kind: "activated" };
           this.activated = true;
@@ -385,6 +407,16 @@ export class AppWindow {
       services.secrets.delete(key);
       services.hub.secretsChanged(this.id, key);
     });
+    // Terminals: the processes live here.
+    bridge.handle("terminal.create", async ({ id, spec }: { id: string; spec: Parameters<TerminalManager["create"]>[1] }) => {
+      const { file } = terminals.create(String(id), spec ?? {});
+      const pid = await terminals.pid(String(id));
+      this.appLog(`terminal ${id}: started ${file}${pid ? ` (pid ${pid})` : ""}
+`);
+      return { pid };
+    });
+    bridge.handle("terminal.kill", ({ id }: { id: string }) => terminals.kill(String(id)));
+    bridge.on("terminal.write", ({ id, data }: { id: string; data: string }) => terminals.input(String(id), String(data), false));
     bridge.handle("recent.list", () => services.recent.list());
     bridge.handle("clipboard.write", ({ text }) => clipboard.writeText(String(text)));
     bridge.handle("clipboard.read", () => clipboard.readText());
@@ -606,6 +638,25 @@ export class AppWindow {
         }
       }
     }
+    if (message.name === "terminal.input") {
+      this.terminals?.input(String(message.params?.id), String(message.params?.data ?? ""));
+      return;
+    }
+    if (message.name === "terminal.focused") {
+      this.terminalFocused = Boolean(message.params?.focused);
+      return;
+    }
+    if (message.name === "shell.openUrl") {
+      const url = String(message.params?.url ?? "");
+      if (/^(https?|mailto):/i.test(url)) {
+        void shell.openExternal(url);
+      }
+      return;
+    }
+    if (message.name === "terminal.resize") {
+      this.terminals?.resize(String(message.params?.id), Number(message.params?.cols), Number(message.params?.rows));
+      return;
+    }
     if (message.name === "shell.edit") {
       const contents = this.window.webContents;
       const action = message.params?.action;
@@ -648,6 +699,8 @@ export class AppWindow {
       clearTimeout(this.settingsTimer);
       this.watchers.forEach((watcher) => watcher.close());
       this.watchers = [];
+      // The processes of every terminal, and what they started.
+      await this.terminals?.killAll();
       const child = this.host;
       const bridge = this.bridge;
       if (!child || !bridge) {

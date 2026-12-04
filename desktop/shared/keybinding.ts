@@ -88,7 +88,8 @@ export const BUILTIN_KEYBINDINGS: ReadonlyArray<{ command: string; key: string }
   { command: "argus.shell.closeTab", key: "ctrlcmd+w" },
   { command: "argus.shell.toggleSidebar", key: "ctrlcmd+b" },
   { command: "argus.shell.save", key: "ctrlcmd+s" },
-  { command: "argus.desktop.openFile", key: "ctrlcmd+o" }
+  { command: "argus.desktop.openFile", key: "ctrlcmd+o" },
+  { command: "argus.desktop.newTerminal", key: "ctrl+shift+`" }
 ];
 
 export function resolveKeybindings(contributions: readonly KeybindingContribution[] | undefined, platform: NodeJS.Platform | string): Keybinding[] {
@@ -107,4 +108,14 @@ export function resolveKeybindings(contributions: readonly KeybindingContributio
     }
   }
   return out;
+}
+
+// While a terminal has the focus the shell program gets the keys (Ctrl+W deletes a word, Ctrl+S and Ctrl+O mean
+// things to readline). The app keeps only the shortcuts a shell has no use for: those with Shift, the Cmd ones on
+// macOS, and the function keys.
+export function terminalKeepsKey(chord: Chord, platform: NodeJS.Platform | string): boolean {
+  if (chord.shift || /^f\d+$/.test(chord.key)) {
+    return false;
+  }
+  return !(platform === "darwin" && chord.meta);
 }

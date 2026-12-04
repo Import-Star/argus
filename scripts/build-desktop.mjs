@@ -22,7 +22,8 @@ const exthost = {
 const node = { mainFields: ["module", "main"], bundle: true, platform: "node", format: "cjs", target: "node22", external: ["electron"], sourcemap: true, logLevel: "warning" };
 
 // Electron main process, and the preload of the window page (it may only require "electron").
-const main = { ...node, entryPoints: ["desktop/main/index.ts"], outfile: "out/desktop/main.js" };
+// node-pty is native: it stays a file in node_modules (packaging unpacks it from the asar) and loads when a terminal opens.
+const main = { ...node, external: ["electron", "@lydell/node-pty"], entryPoints: ["desktop/main/index.ts"], outfile: "out/desktop/main.js" };
 const preload = { ...node, entryPoints: ["desktop/shell/preload.ts"], outfile: "out/desktop/preload.js" };
 
 // The window page.
@@ -42,6 +43,8 @@ const shell = {
 mkdirSync("out/desktop/shell", { recursive: true });
 copyFileSync("desktop/shell/index.html", "out/desktop/shell/index.html");
 copyFileSync("desktop/shell/shell.css", "out/desktop/shell/shell.css");
+// xterm.js (MIT): the terminal tabs' stylesheet.
+copyFileSync("node_modules/@xterm/xterm/css/xterm.css", "out/desktop/shell/xterm.css");
 // Codicons (CC-BY-4.0, Microsoft): the icon font for $(name) in labels and ThemeIcon.
 for (const file of ["codicon.css", "codicon.ttf"]) {
   copyFileSync(`node_modules/@vscode/codicons/dist/${file}`, `out/desktop/shell/${file}`);
