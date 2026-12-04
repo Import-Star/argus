@@ -76,6 +76,25 @@ layout and the rules. A good loop:
 
 Ask it to keep changes small and to update the README and add a `changes/` entry when behaviour changes.
 
+## Chat daemon: options for hosts other than VS Code
+
+The VS Code extension uses the defaults; these exist so another host (the desktop app) can reuse the same code.
+
+- **`ARGUS_CHAT_SOCKET`** replaces the daemon's socket or pipe path. It is for tests and isolated runs: pair it with
+  a temporary `HOME` / `USERPROFILE`, because the info and log files stay under `~/.claude/argus`. `test/daemonHandover.test.ts`
+  starts the built daemon this way and never touches the real one.
+- **`ChatDeps.daemonLaunch`** (`{ command, script, env? }`) chooses how the daemon is started. The default is
+  `process.execPath` running `out/chat/daemon.js` with `ELECTRON_RUN_AS_NODE=1`. When set, the hello frame also
+  carries `executable`, and an older daemon hands over by starting `script` with it (default: its own `process.execPath`).
+- **Build order** is by `version` (injected from `package.json` by `scripts/build-chat.mjs`) and only then by file
+  mtime (`src/chat/buildOrder.ts`), so an older version installed later never replaces a newer daemon. `version` is
+  in the hello frame and result; `DAEMON_PROTOCOL` stays 2 because the new fields are optional.
+- **`ChatDeps.pickFolder`** asks for a folder when a new chat starts with no workspace folder open; `undefined`
+  cancels. Without it the chat starts in the home folder.
+- **Host markers**: each Argus host writes `~/.claude/argus/hosts/<id>.json` (`registerHost` in `HookInstaller.ts`).
+  `src/uninstall.ts` computes the same id (from the extensions folder), unregisters, and removes the Claude Code hooks
+  only when `otherLiveHosts` finds no other host whose install folder still exists.
+
 ## Architecture
 
 ```

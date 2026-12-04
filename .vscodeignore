@@ -16,5 +16,6 @@ docs/**
 plugins/**
 chat/**
 scripts/**
+desktop/**
 changes/**
 out/snapshots/**

@@ -43,3 +43,5 @@ Anthropic's official installer in a terminal (`irm https://claude.ai/install.ps1
 
 Uninstalling the extension removes the hook entries from `~/.claude/settings.json` automatically, the same as
 running **Argus: Remove Session Tracking** first. Your session records under `~/.claude/argus/sessions` are kept.
+If another Argus app is still installed (for example in Cursor, or the desktop app), the hook entries stay, because it
+uses them too; they go when the last one is uninstalled. Each app records itself in `~/.claude/argus/hosts`.

@@ -1,0 +1,2 @@
+- Uninstalling Argus now keeps the Claude Code hooks while another Argus app (another editor, or the desktop app) is still installed.
+- Chat updates no longer downgrade: when an older Argus version is installed after a newer one, the chat background process keeps the newer build.
