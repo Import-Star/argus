@@ -285,7 +285,12 @@ async function start(): Promise<void> {
   const hooks = globalThis as Record<string, unknown>;
   hooks.__argusDesktopTray = () => ({ count: total(), exists: Boolean(tray && !tray.isDestroyed()), tooltip: trayTooltip(total()), closeToTray: closeToTray() });
   hooks.__argusDesktopWindows = () => [...windows.values()].filter((window) => window.isAlive()).map((window) => ({ id: window.id, folder: window.folder ?? null, visible: window.window.isVisible() }));
-  hooks.__argusDesktopRouteLink = (link: string) => routeLinkToWindow(link);
+  // Which window a link would go to, without delivering it (delivering one starts a chat).
+  hooks.__argusDesktopRouteLink = (link: string) => {
+    const id = routeLink(argusLinksIn([link])[0] ?? "", windowRefs());
+    const target = [...windows.values()].find((window) => window.id === id);
+    return target ? { id: target.id, folder: target.folder ?? null } : null;
+  };
 
   // The first window: the folder on the command line (or none), then links that arrived early.
   const options = parseArgs(process.argv.slice(1));

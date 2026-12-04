@@ -154,7 +154,7 @@ export const mod = process.platform === "darwin" ? "Meta" : "Control";
 // Electron's before-input-event, which is where the app catches shortcuts pressed inside a webview frame.
 export async function shortcut(app, key, modifiers) {
   await app.evaluate(({ BrowserWindow }, [keyCode, mods]) => {
-    const contents = BrowserWindow.getAllWindows()[0].webContents;
+    const contents = (BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]).webContents;
     contents.sendInputEvent({ type: "keyDown", keyCode, modifiers: mods });
     contents.sendInputEvent({ type: "keyUp", keyCode, modifiers: mods });
   }, [key, modifiers.map((entry) => (entry === "Meta" ? "meta" : entry.toLowerCase()))]);

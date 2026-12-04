@@ -123,8 +123,8 @@ It is not released yet, so there is no `changes/` entry.
   event fires. The main process owns the shared state and settings, and answers `state.update`, `settings.update`,
   `secrets.*`, `ui.showMessage`, `dialog.*`, `shell.openExternal` and `command.execute` requests.
 - `node scripts/build-desktop.mjs` bundles the desktop code to `out/desktop/` (part of `npm run compile`).
-- `desktop/main/` is the Electron main process (`index.ts`, bundled to `out/desktop/main.js`). It opens one window,
-  starts the extension host with `utilityProcess`, and owns the shared state: `globalState` and `workspaceState` (JSON
+- `desktop/main/` is the Electron main process (`index.ts`, bundled to `out/desktop/main.js`). It opens one window per folder,
+  starts an extension host for each with `utilityProcess`, and owns the shared state: `globalState` and `workspaceState` (JSON
   in the user data folder, atomic writes), user settings (`settings.json` there; workspace-scope `argus.*` keys are read
   from and written to `<folder>/.vscode/settings.json`, and only the changed key is edited, so comments and formatting are kept; a file that can't be parsed is refused, not overwritten), secrets
   (`safeStorage`), native dialogs (`modal: true` messages, open/save/folder), the clipboard and `shell.openExternal`.
@@ -209,16 +209,51 @@ It is not released yet, so there is no `changes/` entry.
   Main starts the Control Center itself only when the layout has no Control Center tab.
 - **VS Code commands mapped** (`command.execute` in `main/index.ts`): `workbench.action.openSettings` opens the Settings tab (its
   query is ignored: the tab has no way to take one), `openSettingsJson` opens `settings.json` with the OS, `openEditorAtIndex`
-  focuses that tab, `focus*EditorGroup` does nothing (there is one group). `vscode.openFolder` still only shows a note until
-  more windows exist.
+  focuses that tab, `focus*EditorGroup` does nothing (there is one group). `vscode.openFolder` opens the folder in a new
+  window, or focuses the window that has it (see Several windows below).
 - **Renderer crash recovery.** On `render-process-gone` main reloads the window page. A new page sends `shell.ready` again;
   main then answers any request the old page still owed with "dismissed", sends `shell.init`, and the shim's `resend()`
   replays everything the page shows: status bar items, tree views, context keys, and every tab in order (`webview.create`
   with `replay: true` and the active flag, then its html and icon; a webview page starts from its last `setState` value,
   which main keeps). Messages posted to the old page are lost; posts waiting for the reloaded page are kept. Quick picks and
   progress toasts that were open are not replayed.
-- Not in this part yet: the editor and terminals (PR4), more windows, `argus://` links, settings import and the
-  login-shell PATH (the next step of this PR).
+- **Several windows in one process** (`main/index.ts`, `main/appWindow.ts`, `main/hostHub.ts`). `app.requestSingleInstanceLock()`
+  makes the app single-instance per user data folder; a second launch hands its command line (`--folder`, `argus://` links) to
+  the running process and exits. `index.ts` keeps the windows (keyed by folder, compared the way the file system does) and
+  the app-wide pieces; `AppWindow` is one window: its `BrowserWindow`, its own utility-process extension host scoped to its
+  folder, its own `workspaceState` (`workspaceState/<sha>.json`), layout (`layouts/<sha>.json`), settings view (user file plus
+  that folder's `.vscode/settings.json`), panel table, status bar items and log files (`logs/<sha>/<channel>.log`, or
+  `logs/no-folder/`). A log file is capped at 5 MB: it moves to `<name>.log.1` (replacing the last one) and starts again.
+  - What is shared: main owns `globalState`, the user `settings.json` and the secrets, and `HostHub` tells every OTHER window's
+    host when one changes them (`state.changed` for global keys, `settings.changed` for user-scope settings, `secrets.changed`;
+    the host that made the change has it locally already). Every window page also gets the flat settings for `config.*`
+    `when` keys. Workspace state and workspace-scope settings stay inside their window. External edits of `settings.json`
+    are still caught by each window's file watcher.
+  - Opening the same folder twice focuses the existing window. `vscode.openFolder`, File > New Window / Open Folder... /
+    Open Recent, and the palette commands `argus.desktop.openFolder` / `argus.desktop.openRecent` (listed in
+    `desktop/package.desktop.json`, registered by `exthost/host.ts`) all go through the same `openFolder`. Recent folders are
+    `recentFolders.json` (10, newest first); window bounds are saved per folder in `windowBounds.json` (a position no
+    screen shows any more is dropped). A new window with no saved bounds is offset from the focused one.
+  - Closing: with close to tray on, only the last visible window hides; closing one of several really closes it, and its host
+    saves the layout and stops. Quitting stops every host (3 s limit) after each has saved its layout.
+  - Tray: the "N need you" count is the sum over all windows.
+- **`argus://` links** (`shared/argusUri.ts`). `argus://new-agent?...` parses with authority `new-agent` and an empty path, but
+  the extension's handler checks `uri.path === "/new-agent"`, so `rewriteArgusUri` moves the authority into the path
+  (`argus:///new-agent?...`); the shim does the same on delivery. Links arrive from the command line (Windows/Linux, also in a
+  second launch's argv) or `open-url` (macOS) and go to the window whose folder is (or contains) the link's `cwd`/`folder`
+  parameter, else the focused window. A link that arrives before the host has activated waits. The scheme is registered with the
+  OS (`setAsDefaultProtocolClient`) ONLY when `app.isPackaged`, so development and test runs never change OS settings.
+- **Settings import** (`main/settingsImport.ts`). On the first run (no `settings.json` in the user data folder and no recorded
+  answer) the first window asks once, with a toast (Import / No thanks), whether to copy the `argus.*` keys from VS Code's user
+  `settings.json` (Windows `%APPDATA%/Code/User`, macOS `~/Library/Application Support/Code/User`, Linux
+  `$XDG_CONFIG_HOME` or `~/.config/Code/User`; also `Code - Insiders`, the stable file wins a key). JSONC is read; the keys are
+  written one by one through the settings store, so the user file keeps its formatting. The answer is saved in `globalState`
+  (`argus.desktop.settingsImportAnswered`). Dismissing the toast without a choice asks again next time.
+- **Login-shell PATH** (`main/loginShell.ts`). Before the windows start, on macOS and Linux, main runs `$SHELL -ilc` with
+  `execFile`, a 5 s timeout and a sentinel-delimited `printf` of `$PATH`, and puts its entries in front of `process.env.PATH`
+  (hosts inherit it). Any failure is silent; Windows does nothing.
+- **Isolation of runs.** Everything that reaches outside the app's own folders is tied to `HOME`/`USERPROFILE`/`APPDATA`
+  (settings import, the extension's `~/.claude`) or to the user data folder, so tests set those to a temp folder.
 
 **Running it.** `npm run compile` once (the extension itself), then `npm run desktop` (rebuilds `out/desktop/` and opens
 the window; `npm run desktop -- --folder <path>` for a folder). To try it without touching your real Argus data or the
@@ -249,6 +284,15 @@ again on the same user data folder; the layout file has every tab with its state
 Control Center) is restored (read from the "restoring" log lines) and clicking a chat restores only that chat. The smoke test
 also covers the Settings tab's desktop section, the tray count, the webview right-click menu (context merged, command run,
 clipboard put back afterwards), close to tray, and recovery from `forcefullyCrashRenderer()`. Unit tests: `test/desktopLayout.test.ts`.
+
+`npm run test:desktop` also runs `test/desktop/windows.mjs` (`test:desktop:windows`: a second window opened from the palette's
+Open Recent shows only its folder's sessions, the same folder focuses its window, a settings toggle in one window shows in the
+other, a second launch of the app opens its folder in the running process, links route by folder, closing one window keeps
+the other and saves its bounds) and `test/desktop/import.mjs` (`test:desktop:import`: the first-run settings import, with
+VS Code's settings file under the temp APPDATA). The four scripts take about 40 s together. The harness gives tests a second
+folder (`work2`); Playwright's `launch` cannot start a second app process on the same user data folder (the lock), so the
+second launch is spawned directly. Unit tests: `test/desktopWindows.test.ts` (URI rewrite and routing, PATH parser, fan-out,
+recent folders and bounds, settings import, log cap, command line).
 
 
 **Adding a shim member.** `npm run compile` runs `scripts/check-desktop-api.mjs`, which lists every `@types/vscode`

@@ -466,8 +466,10 @@
     "docs:reference": "node scripts/docs-reference.mjs",
     "changelog": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/release-changelog.ts",
     "desktop": "node scripts/run-desktop.mjs",
-    "test:desktop": "node test/desktop/smoke.mjs && node test/desktop/restore.mjs",
+    "test:desktop": "node test/desktop/smoke.mjs && node test/desktop/restore.mjs && node test/desktop/windows.mjs && node test/desktop/import.mjs",
     "test:desktop:restore": "node test/desktop/restore.mjs",
+    "test:desktop:windows": "node test/desktop/windows.mjs",
+    "test:desktop:import": "node test/desktop/import.mjs",
     "test:desktop:commands": "node test/desktop/commands.mjs"
   },
   "devDependencies": {

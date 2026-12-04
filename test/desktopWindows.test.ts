@@ -13,6 +13,7 @@ import { LogFiles } from "../desktop/main/logFiles.ts";
 import { applyLoginShellPath, mergePaths, parseShellPath, PATH_END, PATH_START } from "../desktop/main/loginShell.ts";
 import { addRecent, BoundsStore, fitBounds, parseBounds, RecentFolders } from "../desktop/main/recentFolders.ts";
 import { argusSettingsFrom, mergeImports, vscodeSettingsPaths } from "../desktop/main/settingsImport.ts";
+import { parseArgs } from "../desktop/main/options.ts";
 import { Uri } from "../desktop/shim/types.ts";
 
 const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), "argus-windows-test-"));
@@ -264,5 +265,14 @@ describe("desktop-only commands", () => {
     assert.deepEqual(desktopCommands(desktop).map((command) => command.command), ["argus.desktop.openFolder", "argus.desktop.openRecent"]);
     const merged = mergeDesktopPackage({ contributes: { commands: [{ command: "argus.x" }] } } as { contributes: { configuration?: unknown; commands?: unknown } }, desktop, "linux");
     assert.deepEqual((merged.contributes.commands as Array<{ command: string }>).map((command) => command.command), ["argus.x", "argus.desktop.openFolder", "argus.desktop.openRecent"]);
+  });
+});
+
+describe("command line of a second launch", () => {
+  it("finds --folder after the switches Electron moves in front of the app path", () => {
+    const argv = ["electron.exe", "--folder", "--allow-file-access-from-files", "--secure-schemes=argus-shell", "out/desktop/main.js", "C:\work3"];
+    assert.equal(parseArgs(argv.slice(1), "/cwd").folder, path.resolve("/cwd", "C:\work3"));
+    assert.equal(parseArgs(["--folder=/x"], "/").folder, path.resolve("/x"));
+    assert.equal(parseArgs(["main.js", "argus://new-agent"], "/").folder, undefined);
   });
 });
