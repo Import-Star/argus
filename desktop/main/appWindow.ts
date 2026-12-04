@@ -13,7 +13,7 @@ import { chordMatches } from "../shared/keybinding.ts";
 import type { Contributes } from "../shared/menus.ts";
 import type { Keybinding } from "../shared/keybinding.ts";
 import type { ThemeKind } from "../shared/theme.ts";
-import { rewriteArgusUri } from "../shared/argusUri.ts";
+import { folderKey, rewriteArgusUri } from "../shared/argusUri.ts";
 import { HostHub } from "./hostHub.ts";
 import { StateFile } from "./jsonFile.ts";
 import { LayoutStore } from "./layoutStore.ts";
@@ -36,7 +36,8 @@ const FORWARDED_TO_SHELL = new Set([
   "context.set", "commands.changed", "exthost.activated", "exthost.failed"
 ]);
 
-export const workspaceKeyOf = (folder: string | undefined) => createHash("sha256").update(folder ?? "").digest("hex").slice(0, 16);
+// The key is the same whichever way the folder was named (drive letter case, trailing separator).
+export const workspaceKeyOf = (folder: string | undefined) => createHash("sha256").update(folder ? folderKey(folder) : "").digest("hex").slice(0, 16);
 
 export interface AppServices {
   userData: string;
@@ -66,6 +67,8 @@ export interface AppServices {
 export interface AppWindowOptions {
   id: string;
   folder?: string;
+  // An extra window with no folder (File > New Window): its own state and layout, numbered from 1.
+  blank?: number;
   // Offset a window with no saved position from this one.
   cascadeFrom?: BrowserWindow;
 }
@@ -100,9 +103,14 @@ export class AppWindow {
     this.services = services;
     this.id = options.id;
     this.folder = options.folder && fs.existsSync(options.folder) ? options.folder : undefined;
-    this.key = workspaceKeyOf(this.folder);
+    this.blank = options.blank;
+    this.key = this.blank ? createHash("sha256").update(`blank:${this.blank}`).digest("hex").slice(0, 16) : workspaceKeyOf(this.folder);
     this.cascadeFrom = options.cascadeFrom;
     this.missingFolder = options.folder && !this.folder ? options.folder : undefined;
+  }
+  private readonly blank: number | undefined;
+  private get storeName(): string {
+    return this.blank ? `blank-${this.blank}` : this.folder ? this.key : "no-folder";
   }
   private readonly cascadeFrom: BrowserWindow | undefined;
   private readonly missingFolder: string | undefined;
@@ -180,10 +188,10 @@ export class AppWindow {
   async start(): Promise<void> {
     const { services } = this;
     const userData = services.userData;
-    this.logs = new LogFiles(path.join(userData, "logs", this.folder ? this.key : "no-folder"));
+    this.logs = new LogFiles(path.join(userData, "logs", this.storeName));
     const layoutStore = new LayoutStore(path.join(userData, "layouts"), this.key);
     const layout = layoutStore.load();
-    const workspaceState = new StateFile(path.join(userData, "workspaceState", `${this.folder ? this.key : "no-folder"}.json`));
+    const workspaceState = new StateFile(path.join(userData, "workspaceState", `${this.storeName}.json`));
     this.settings = new SettingsStore(services.userSettingsFile, this.folder);
     const settings = this.settings;
     if (this.missingFolder) {
@@ -363,6 +371,8 @@ export class AppWindow {
       services.hub.settingsChanged(this.id, scope);
     });
     bridge.handle("layout.save", ({ layout: next, final }) => layoutStore.save(next, { final: Boolean(final) }));
+    // The debounced saves are events (nothing waits for them); only the final one is a request.
+    bridge.on("layout.save", ({ layout: next }) => layoutStore.save(next, { final: false }));
     bridge.handle("secrets.get", ({ key }) => services.secrets.get(key));
     bridge.handle("secrets.store", ({ key, value }) => {
       services.secrets.store(key, value);

@@ -3,6 +3,7 @@
 // Control Center) and then the one clicked are restored (only those call deserializeWebviewPanel), and that the saved
 // layout is written before the panels are disposed. Everything runs on a throwaway HOME, daemon socket and user data.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { createSandbox, windowLog } from "./harness.mjs";
@@ -70,4 +71,22 @@ await sandbox.run(async ({ userData }) => {
   await win.waitForTimeout(500);
   assert.equal(restoring().length, 2);
   console.log("showing it again restores nothing more");
+
+  // A hard kill (a shutdown, a crash) must not lose the layout: the periodic save has to reach the disk by itself.
+  fs.rmSync(layoutDir, { recursive: true, force: true });
+  await win.locator(".tabs .tab", { hasText: titles[0] }).first().click();
+  await win.waitForTimeout(2500);
+  const pid = sandbox.app.process().pid;
+  sandbox.app = undefined;
+  if (process.platform === "win32") {
+    spawnSync("taskkill", ["/T", "/F", "/PID", String(pid)]);
+  } else {
+    process.kill(pid, "SIGKILL");
+  }
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  const saved = fs.readdirSync(layoutDir).filter((file) => file.endsWith(".json"));
+  assert.equal(saved.length, 1, `no layout written before the kill: ${saved}`);
+  const killed = JSON.parse(fs.readFileSync(path.join(layoutDir, saved[0]), "utf8"));
+  assert.ok(killed.tabs.length >= 4, `the periodic save lost tabs: ${killed.tabs.length}`);
+  console.log("a hard kill still left the saved layout");
 });

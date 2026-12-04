@@ -1,6 +1,7 @@
 // Multiple windows in one process (the pure parts): argus:// links, the login-shell PATH, the fan-out between
 // hosts, recent folders and window bounds, settings import, log rotation and desktop-only commands.
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -103,6 +104,18 @@ describe("login shell PATH", () => {
     assert.equal(await applyLoginShellPath(failing, "linux", (_f, _a, _o, callback) => callback(new Error("timeout"), "")), false);
     assert.equal(failing.PATH, "/usr/bin");
     assert.equal(await applyLoginShellPath({ PATH: "/x" }, "linux", () => assert.fail("no SHELL, no call")), false);
+  });
+  it("the real command prints both sentinels (a shell reads $PATH__X as one name)", { skip: process.platform === "win32" }, async () => {
+    const env: NodeJS.ProcessEnv = { SHELL: "/bin/sh", PATH: "/usr/bin:/bin" };
+    let raw = "";
+    await applyLoginShellPath(env, process.platform, (file, args, options, callback) => {
+      execFile(file, args, options, (error, stdout) => {
+        raw = String(stdout);
+        callback(error, String(stdout));
+      });
+      return undefined;
+    });
+    assert.ok(parseShellPath(raw), `no PATH parsed from ${JSON.stringify(raw)}`);
   });
   it("does nothing on Windows", async () => {
     const env: NodeJS.ProcessEnv = { SHELL: "bash", PATH: "C:\\x" };

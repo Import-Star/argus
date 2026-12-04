@@ -48,7 +48,7 @@ export async function applyLoginShellPath(env: NodeJS.ProcessEnv, platform: stri
   }
   const output = await new Promise<string>((resolve) => {
     try {
-      run(shell, ["-ilc", `printf '%s' "${PATH_START}$PATH${PATH_END}"`], { timeout: 5000, encoding: "utf8", env: { ...env, TERM: env.TERM ?? "dumb" } }, (error, stdout) => resolve(error && !stdout ? "" : String(stdout ?? "")));
+      run(shell, ["-ilc", `printf '%s' "${PATH_START}${"$"}{PATH}${PATH_END}"`], { timeout: 5000, encoding: "utf8", env: { ...env, TERM: env.TERM ?? "dumb" } }, (error, stdout) => resolve(error && !stdout ? "" : String(stdout ?? "")));
     } catch {
       resolve("");
     }

@@ -100,4 +100,14 @@ await sandbox.run(async ({ userData, work, work2 }) => {
   const bounds = JSON.parse(fs.readFileSync(path.join(userData, "windowBounds.json"), "utf8"));
   assert.ok(Object.keys(bounds).length >= 1 && Object.values(bounds).every((b) => b.width >= 300 && b.height >= 200), JSON.stringify(bounds));
   console.log("closing a window keeps the others; its bounds were saved for its folder");
+
+  // File > New Window opens a new window each time, even though one with no folder may already be open.
+  const countBefore = (await windows()).length;
+  for (let n = 1; n <= 2; n++) {
+    await sandbox.app.evaluate(() => globalThis.__argusDesktopNewWindow());
+    const until = Date.now() + 15000;
+    while ((await windows()).length < countBefore + n && Date.now() < until) await new Promise((r) => setTimeout(r, 200));
+    assert.equal((await windows()).length, countBefore + n, `New Window #${n} opened nothing`);
+  }
+  console.log("New Window opens a window each time");
 });

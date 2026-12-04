@@ -66,20 +66,27 @@ function readContributes(): Contributes {
 const folderId = (folder: string | undefined) => (folder ? folderKey(folder) : "");
 
 // Opens a window on `folder`, or brings the one that has it forward.
-function openFolder(folder: string | undefined, options: { cascade?: boolean } = {}): AppWindow | undefined {
+function openFolder(folder: string | undefined, options: { cascade?: boolean; blank?: boolean } = {}): AppWindow | undefined {
   if (!services) {
     return undefined;
   }
   const resolved = folder ? path.resolve(folder) : undefined;
-  const existing = windows.get(folderId(resolved));
+  // New Window: a window with no folder that does not reuse the one already open, numbered so each has its own state.
+  let blank = 0;
+  if (options.blank && !resolved) {
+    while (windows.get(`blank:${++blank}`)?.isAlive()) {
+      // the lowest number not in use
+    }
+  }
+  const existing = blank ? undefined : windows.get(folderId(resolved));
   if (existing?.isAlive()) {
     existing.show();
     return existing;
   }
   const focused = BrowserWindow.getFocusedWindow() ?? undefined;
-  const created = new AppWindow(services, { id: `w${nextWindowId++}`, folder: resolved, cascadeFrom: options.cascade === false ? undefined : focused });
+  const created = new AppWindow(services, { id: `w${nextWindowId++}`, folder: resolved, blank: blank || undefined, cascadeFrom: options.cascade === false ? undefined : focused });
   // A folder that doesn't exist opens as a window with no folder, so it shares that window's slot.
-  const slot = folderId(created.folder);
+  const slot = blank ? `blank:${blank}` : folderId(created.folder);
   const duplicate = windows.get(slot);
   if (duplicate?.isAlive()) {
     duplicate.show();
@@ -234,7 +241,7 @@ async function start(): Promise<void> {
     const file: Electron.MenuItemConstructorOptions = {
       label: "File",
       submenu: [
-        { label: "New Window", click: () => void openFolder(undefined) },
+        { label: "New Window", click: () => void openFolder(undefined, { blank: true }) },
         { label: "Open Folder...", accelerator: "CmdOrCtrl+Shift+O", click: () => void openDialog() },
         { label: "Open Recent", submenu: recents.length ? recents.map((folder) => ({ label: folder, click: () => void openFolder(folder) })) : [{ label: "No recent folders", enabled: false }] },
         { type: "separator" },
@@ -285,6 +292,7 @@ async function start(): Promise<void> {
   const hooks = globalThis as Record<string, unknown>;
   hooks.__argusDesktopTray = () => ({ count: total(), exists: Boolean(tray && !tray.isDestroyed()), tooltip: trayTooltip(total()), closeToTray: closeToTray() });
   hooks.__argusDesktopWindows = () => [...windows.values()].filter((window) => window.isAlive()).map((window) => ({ id: window.id, folder: window.folder ?? null, visible: window.window.isVisible() }));
+  hooks.__argusDesktopNewWindow = () => void openFolder(undefined, { blank: true }); // File > New Window
   // Which window a link would go to, without delivering it (delivering one starts a chat).
   hooks.__argusDesktopRouteLink = (link: string) => {
     const id = routeLink(argusLinksIn([link])[0] ?? "", windowRefs());

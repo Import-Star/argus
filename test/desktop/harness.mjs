@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { folderKey } from "../../desktop/shared/argusUri.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -143,7 +144,7 @@ export function createSandbox(name, { titles, stopLast = false, deadlineMs = 100
 export function windowLog(userData, folder) {
   const root = path.join(userData, "logs");
   const dirs = fs.existsSync(root) ? fs.readdirSync(root) : [];
-  const key = folder ? createHash("sha256").update(folder).digest("hex").slice(0, 16) : dirs[0];
+  const key = folder ? createHash("sha256").update(folderKey(folder)).digest("hex").slice(0, 16) : dirs[0];
   const file = path.join(root, key ?? "none", "Argus-Desktop.log");
   return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
 }

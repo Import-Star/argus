@@ -575,6 +575,16 @@ describe("tree views", () => {
     assert.equal(model.rows()[1].node.item.label, "Renamed");
     assert.ok(changes > 0);
   });
+
+  it("gives siblings with the same label and no id distinct keys", async () => {
+    const request = async () => ({ items: [0, 1, 2].map((handle) => ({ handle, label: "New chat", collapsible: 0, hasCommand: false })) });
+    const model = new TreeModel(request as never, () => {});
+    await model.refresh();
+    const keys = model.rows().map((row) => row.node.key);
+    assert.equal(new Set(keys).size, 3, keys.join(","));
+    await model.refresh();
+    assert.deepEqual(model.rows().map((row) => row.node.key), keys);
+  });
 });
 
 describe("withProgress", () => {

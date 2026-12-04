@@ -43,8 +43,13 @@ export class TreeModel {
     return this.expansion.get(node.key) ?? false;
   }
 
-  private makeNode(parentKey: string, item: WireTreeItem): TreeNode {
-    const key = `${parentKey}/${item.id ?? item.label}`;
+  // `seen` counts the siblings already given a key, so rows with the same label and no id still get distinct keys
+  // (label, label#1, ...), stable while the order of the repeats is.
+  private makeNode(parentKey: string, item: WireTreeItem, seen: Map<string, number>): TreeNode {
+    const base = `${parentKey}/${item.id ?? item.label}`;
+    const repeat = seen.get(base) ?? 0;
+    seen.set(base, repeat + 1);
+    const key = repeat ? `${base}#${repeat}` : base;
     // The provider's own first choice applies once; after that the user's.
     if (item.collapsible !== 0 && !this.expansion.has(key)) {
       this.expansion.set(key, item.collapsible === 2);
@@ -58,7 +63,8 @@ export class TreeModel {
     if (reply.error) {
       throw new Error(reply.error);
     }
-    const nodes = (reply.items as WireTreeItem[]).map((item) => this.makeNode(parent?.key ?? "", item));
+    const seen = new Map<string, number>();
+    const nodes = (reply.items as WireTreeItem[]).map((item) => this.makeNode(parent?.key ?? "", item, seen));
     await Promise.all(
       nodes.map(async (node) => {
         if (node.item.collapsible !== 0 && this.expansion.get(node.key) && generation === this.generation) {
