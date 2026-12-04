@@ -8,6 +8,7 @@ import type { Transport } from "./bridge.ts";
 import { buildContext } from "./context.ts";
 import { desktopDaemonLaunch } from "./daemonLaunch.ts";
 import { installVscodeHook } from "./moduleHook.ts";
+import { installEventProbe } from "./probe.ts";
 import { mergeDesktopPackage } from "../shared/desktopPackage.ts";
 import { createShim } from "../shim/index.ts";
 import type { Shim } from "../shim/index.ts";
@@ -82,6 +83,9 @@ export function startExtensionHost(options: ExtensionHostOptions): ExtensionHost
         const shim = createShim(bridge, init);
         host.shim = shim;
         removeHook = installVscodeHook(shim.vscode);
+        if (process.env.ARGUS_DESKTOP_EVENT_PROBE === "1") {
+          installEventProbe(shim.vscode, log);
+        }
         bridge.on("shell.ready", () => bridge.setShellReady());
         // 2. What the core may ask of the desktop app.
         context = buildContext(shim, init, shim.vscode);

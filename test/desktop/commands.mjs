@@ -1,6 +1,6 @@
 // `npm run test:desktop:commands`: runs every command in package.json from the command palette of the real app (on
 // throwaway state) and fails when one ends in "not available in Argus Desktop" or "command not found". Commands that
-// need the editor or a terminal are PR4's: they must give a clear toast instead (any toast is accepted for them).
+// need a terminal may still give a clear toast instead (any toast is accepted for them).
 // Not part of `npm test`. Run `npm run compile` first.
 import assert from "node:assert/strict";
 import fs from "node:fs";

@@ -112,7 +112,7 @@ It is not released yet, so there is no `changes/` entry.
   `vscodeApi.json` is generated from `@types/vscode` by `node scripts/check-desktop-api.mjs --write-api`;
   a test fails when it is out of date.
 - `desktop/shim/implemented.json` lists the `@types/vscode` symbols the shim `implemented` and the ones that are
-  `stubbed` (present but a placeholder, never throwing, until a later phase: now only the editor, terminal and `findFiles`).
+  `stubbed` (present but a placeholder, never throwing, until a later phase: now only the terminal).
 - `desktop/exthost/` runs in an Electron utility process, one per window. `host.ts` installs the `require("vscode")`
   hook, builds the `ExtensionContext`, requires `out/extension.js` and calls `activate()`. It only needs a
   `Transport` (`bridge.ts`), so `test/desktopExthost.test.ts` runs the real compiled extension in plain node against a
@@ -208,7 +208,7 @@ It is not released yet, so there is no `changes/` entry.
   appears; a saved tab with no serializer after 30 s is closed. A restore is logged ("restoring argusChat tab ...").
   Main starts the Control Center itself only when the layout has no Control Center tab.
 - **VS Code commands mapped** (`command.execute` in `main/index.ts`): `workbench.action.openSettings` opens the Settings tab (its
-  query is ignored: the tab has no way to take one), `openSettingsJson` opens `settings.json` with the OS, `openEditorAtIndex`
+  query is ignored: the tab has no way to take one), `openSettingsJson` opens `userData/settings.json` in the editor (creating `{}` first when it is missing), `openEditorAtIndex`
   focuses that tab, `focus*EditorGroup` does nothing (there is one group). `vscode.openFolder` opens the folder in a new
   window, or focuses the window that has it (see Several windows below).
 - **Renderer crash recovery.** On `render-process-gone` main reloads the window page. A new page sends `shell.ready` again;
@@ -252,6 +252,48 @@ It is not released yet, so there is no `changes/` entry.
 - **Login-shell PATH** (`main/loginShell.ts`). Before the windows start, on macOS and Linux, main runs `$SHELL -ilc` with
   `execFile`, a 5 s timeout and a sentinel-delimited `printf` of `$PATH`, and puts its entries in front of `process.env.PATH`
   (hosts inherit it). Any failure is silent; Windows does nothing.
+- **Editor** (`shim/textDocument.ts`, `shim/editors.ts`, `shim/tabs.ts`, `shell/editor.tsx`). The extension host owns every
+  document; the window page shows one CodeMirror 6 view per tab and reports what the person does. Documents keep their text
+  with `
+` breaks and remember the file's line ending (the line ending most lines use) and BOM: `getText`, offsets and change
+  texts use the file's own ending (`
+` counts as two), and a save writes it back. Tabs live in one registry
+  (`shim/tabs.ts`: group, active tab, `tabGroups`, layout snapshot); webview panels and editors register an entry with what
+  the layout keeps of them and how to replay them to a reloaded page. A saved editor tab is `{ kind: "editor", viewType:
+  "argus.editor", title, uri }`: on launch it is a `TabInputText` tab at once, its file is read right after, and a file that
+  is gone drops the tab. Dirty text is not restored.
+  - Wire: host to page `editor.open` (text, version, language, read-only, selections; also the replay after a page reload),
+    `reset` (the host's text wins: a reload from disk, or an edit based on an old version), `edit`, `saved`, `select`, `focus`,
+    `close`. Page to host `editor.change` (`base` version + edits as line/character ranges, from CodeMirror's changes),
+    `selection`, `visible` (throttled, 150 ms; content changes are never dropped), `viewState`, `saveRequest`, `closeRequest`.
+    The page only closes an editor tab when the host says `editor.close`, because the host asks about unsaved changes.
+  - Local copies: text, version, `isDirty`, `selection(s)`, `visibleRanges`, `activeTextEditor` and the tab's `isDirty` are updated
+    before `onDidChangeTextDocument` / `onDidChangeTextEditorSelection` / `onDidChangeActiveTextEditor` fire.
+    `activeTextEditor` is undefined while a webview or the Logs tab is in front.
+  - Save: Ctrl/Cmd+S (built-in keybinding `argus.shell.save`) or `document.save()` sends the text to main (`file.write`), which
+    writes a temporary file beside the target and renames it over it (`main/atomicWrite.ts`: symlinks are written through,
+    permissions kept, in-place write if the rename is refused). A save of an untitled document asks for a path, closes the
+    untitled document and opens the file in a tab. Closing a dirty tab asks with a native dialog (Save / Don't Save / Cancel).
+    Closing a window does not ask (open point). An external change reloads a clean document (a watcher on the file's folder,
+    100 ms debounce, one `onDidChangeTextDocument` with a full-range change) and leaves a dirty one alone. Files under the app's
+    install folder are read-only when the app is packaged.
+  - Documents opened without a tab (`openTextDocument` alone) are cached and closed (`onDidCloseTextDocument`) a minute after
+    last use. Binary files (a NUL in the first 8 KB) are refused. The tab is the document: reopening a file focuses its tab.
+  - Languages (`shared/languages.ts`): markdown, json/jsonc, typescript/javascript (+react), yaml, shellscript, python, plain text;
+    colours for the two themes in `shell/editor.tsx`, everything else from the `--vscode-*` variables. Commands: `argus.desktop.openFile`
+    (palette, Ctrl/Cmd+O) and the unlisted `argus.desktop.openInEditor <path>`.
+  - `ARGUS_DESKTOP_EVENT_PROBE=1` makes the extension host log one `probe: ...` line per document/editor event
+    (`exthost/probe.ts`); `test/desktop/editor.mjs` reads them from the Argus Desktop log.
+  - Licences for the PR5 About box: CodeMirror 6 (`@codemirror/*`, `@lezer/*`, `codemirror`) MIT; picomatch MIT.
+- **`workspace.findFiles`** (`shim/findFiles.ts`): per workspace folder (or the RelativePattern's base),
+  `git ls-files --cached --others --exclude-standard -z` (`execFile`, 60 s limit; deleted tracked files dropped), or when that
+  fails (not a repository, no git) a directory walk that skips `node_modules` and `.git`. Both are matched with picomatch
+  (`dot: true`, case-insensitive on Windows and macOS) against the path relative to the base; `exclude`, `maxResults` and the
+  cancellation token are honoured (a walk also prunes directories the exclude matches). `undefined`/`null` exclude excludes
+  nothing (there is no `files.exclude` setting).
+- **Dialogs** (`shared/dialogs.ts`): `showOpenDialog`/`showSaveDialog` options map to Electron's: filters (`"*.md"`/`".md"`/`"md"`,
+  empty list = all files), `defaultUri`, `title`, `openLabel`/`saveLabel`, `canSelectMany`. Windows and Linux can't show a dialog that
+  picks files and folders: asking for both shows the folder picker there.
 - **Isolation of runs.** Everything that reaches outside the app's own folders is tied to `HOME`/`USERPROFILE`/`APPDATA`
   (settings import, the extension's `~/.claude`) or to the user data folder, so tests set those to a temp folder.
 
@@ -289,10 +331,15 @@ clipboard put back afterwards), close to tray, and recovery from `forcefullyCras
 Open Recent shows only its folder's sessions, the same folder focuses its window, a settings toggle in one window shows in the
 other, a second launch of the app opens its folder in the running process, links route by folder, closing one window keeps
 the other and saves its bounds) and `test/desktop/import.mjs` (`test:desktop:import`: the first-run settings import, with
-VS Code's settings file under the temp APPDATA). The four scripts take about 40 s together. The harness gives tests a second
+VS Code's settings file under the temp APPDATA) and `test/desktop/editor.mjs` (`test:desktop:editor`: Open File from the palette
+with the native dialogs replaced in main, typing, Ctrl+S, the dirty-close prompt (Cancel / Don't Save / Save), reopening focusing
+the tab, a change on disk reloading a clean tab, `openSettingsJson` in the editor, and the tabs after a restart; it reads the
+events an extension is told from the `ARGUS_DESKTOP_EVENT_PROBE` log lines). The five scripts take about 60 s together. The harness gives tests a second
 folder (`work2`); Playwright's `launch` cannot start a second app process on the same user data folder (the lock), so the
 second launch is spawned directly. Unit tests: `test/desktopWindows.test.ts` (URI rewrite and routing, PATH parser, fan-out,
-recent folders and bounds, settings import, log cap, command line).
+recent folders and bounds, settings import, log cap, command line); `test/desktopEditor.test.ts` (TextDocument positions, offsets,
+CRLF and change events; findFiles on both paths; dialog mapping; atomic write; editor tabs in the layout; the editor shim against a
+fake page).
 
 
 **Adding a shim member.** `npm run compile` runs `scripts/check-desktop-api.mjs`, which lists every `@types/vscode`
