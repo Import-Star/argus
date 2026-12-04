@@ -9,8 +9,19 @@
     "resolveJsonModule": true,
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": false,
-    "lib": ["ES2022"],
-    "types": ["node"]
+    "lib": [
+      "ES2022"
+    ],
+    "types": [
+      "node"
+    ]
   },
-  "include": ["./**/*.ts", "../src/desktopHost.ts"]
+  "include": [
+    "./exthost/**/*.ts",
+    "./shim/**/*.ts",
+    "./main/**/*.ts",
+    "./shared/**/*.ts",
+    "./shell/preload.ts",
+    "../src/desktopHost.ts"
+  ]
 }

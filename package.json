@@ -454,7 +454,7 @@
     ]
   },
   "scripts": {
-    "compile": "tsc -p ./ && tsc -p tsconfig.hooks.json && node scripts/build-chat.mjs && tsc -p chat/tsconfig.json && node scripts/check-desktop-api.mjs && tsc -p desktop/tsconfig.json && node scripts/build-desktop.mjs",
+    "compile": "tsc -p ./ && tsc -p tsconfig.hooks.json && node scripts/build-chat.mjs && tsc -p chat/tsconfig.json && node scripts/check-desktop-api.mjs && tsc -p desktop/tsconfig.json && tsc -p desktop/shell/tsconfig.json && node scripts/build-desktop.mjs",
     "watch": "tsc -watch -p ./",
     "vscode:prepublish": "npm run compile",
     "vscode:uninstall": "node ./out/uninstall.js",
@@ -464,12 +464,14 @@
     "snapshots": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/snapshots.mjs",
     "snapshots:whats-new": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/snapshots.mjs --whats-new",
     "docs:reference": "node scripts/docs-reference.mjs",
-    "changelog": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/release-changelog.ts"
+    "changelog": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/release-changelog.ts",
+    "desktop": "node scripts/run-desktop.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "@types/vscode": "~1.90.0",
     "@vscode/vsce": "^4.1.1",
+    "electron": "^45.6.1",
     "esbuild": "^0.28.2",
     "playwright": "1.65.1",
     "ts-classic": "npm:typescript@^5.9.3",

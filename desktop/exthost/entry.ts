@@ -6,6 +6,12 @@ if (!port) {
   throw new Error("The Argus extension host must run in an Electron utility process.");
 }
 
+// A promise nobody awaits (a call still pending when the window closes) must not print Node's warning.
+process.on("unhandledRejection", (reason) => {
+  process.stderr.write(`unhandled rejection: ${(reason as Error)?.message ?? reason}
+`);
+});
+
 const host = startExtensionHost({
   transport: {
     post: (message) => port.postMessage(message),

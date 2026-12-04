@@ -1,0 +1,9 @@
+{
+  "extends": "../../chat/tsconfig.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "types": []
+  },
+  "include": ["./*.ts", "./*.tsx", "../shared/*.ts"]
+}

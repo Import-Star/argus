@@ -1,4 +1,5 @@
 // Bundles the Argus Desktop pieces to out/desktop/. Run after `tsc` (the extension itself is out/extension.js).
+import { copyFileSync, mkdirSync } from "node:fs";
 import { context, build } from "esbuild";
 
 const watch = process.argv.includes("--watch");
@@ -17,7 +18,31 @@ const exthost = {
   logLevel: "warning"
 };
 
-const bundles = [exthost];
+const node = { bundle: true, platform: "node", format: "cjs", target: "node22", external: ["electron"], sourcemap: true, logLevel: "warning" };
+
+// Electron main process, and the preload of the window page (it may only require "electron").
+const main = { ...node, entryPoints: ["desktop/main/index.ts"], outfile: "out/desktop/main.js" };
+const preload = { ...node, entryPoints: ["desktop/shell/preload.ts"], outfile: "out/desktop/preload.js" };
+
+// The window page.
+const shell = {
+  entryPoints: ["desktop/shell/main.tsx"],
+  outfile: "out/desktop/shell/shell.js",
+  bundle: true,
+  platform: "browser",
+  format: "iife",
+  target: "es2022",
+  jsx: "automatic",
+  jsxImportSource: "preact",
+  sourcemap: true,
+  logLevel: "warning"
+};
+
+mkdirSync("out/desktop/shell", { recursive: true });
+copyFileSync("desktop/shell/index.html", "out/desktop/shell/index.html");
+copyFileSync("desktop/shell/shell.css", "out/desktop/shell/shell.css");
+
+const bundles = [exthost, main, preload, shell];
 
 if (watch) {
   await Promise.all(bundles.map(async (options) => (await context(options)).watch()));
