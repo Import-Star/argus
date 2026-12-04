@@ -174,8 +174,51 @@ It is not released yet, so there is no `changes/` entry.
     switches that off (the tests set it).
   - Icons are `@vscode/codicons` (CC-BY-4.0, Microsoft), copied to `out/desktop/shell/` by `build-desktop.mjs`. Credit them
     in the About box and README (PR5).
-  - Not in this part yet: right-click menus inside webviews and Cut/Copy/Paste in the shell, the tray and
-    `desktop/package.desktop.json` (later steps of the same PR); the editor and terminals (PR4).
+  - Right-click in a webview: the start-up script catches `contextmenu`, merges `data-vscode-context` from the element up
+    through its ancestors (the nearest wins) and sends it with the position and whether the target is editable or has a
+    selection (a `contextmenu` frame message, shown by `showWebviewMenu` in `shell/main.tsx`). The page shows
+    the `webview/context` entries whose `when` passes (the merged keys plus `webviewId`, the view type) and then
+    Cut/Copy/Paste/Select All, unless the context sets `preventDefaultContextMenuItems`. A command gets the merged object as
+    its argument. The editing items run `webContents.cut/copy/paste/selectAll` in main (`shell.edit`), because Electron has
+    no default menu. The page's own right-click does the same for text fields and selections.
+- **Tray and close to tray** (`main/tray.ts`, `main/index.ts`). The tray icon (`media/icon.png`) has Show, a disabled
+  "N need you" line and Quit. The count comes from the status bar item the core already shows
+  (`AttentionStatusBar`: text `$(bell-dot) N need you ...`): main sees every `statusbar.set` / `statusbar.dispose` event
+  and `attentionCount` reads the number from the visible item whose text matches, so the core is unchanged (if that text
+  changes, `test/desktopLayout.test.ts` and the smoke test fail). `argus.desktop.closeToTray` (default on, off on macOS) makes
+  closing the window hide it instead; the extension host and the chats keep running, and Quit in the tray (or the OS
+  quitting the app) ends them. Tests can read the tray through `globalThis.__argusDesktopTray()` in main.
+- **Desktop-only settings** (`desktop/package.desktop.json`, `shared/desktopPackage.ts`). Its `contributes.configuration`
+  is merged into the extension's when the desktop extension host starts, so the Settings tab lists them (here only) and
+  `getConfiguration` has their defaults. `defaultByPlatform` overrides a default per Node platform. They use the
+  `argus.desktop.*` prefix so the Settings tab groups them under "Desktop" and settings import/`argus.*` handling work
+  unchanged.
+- **Saved layout and lazy restore** (`shared/layout.ts`, `main/layoutStore.ts`, `shim/webviews.ts`). Per window (one file
+  per folder, `<userData>/layouts/<sha-of-folder>.json`): `{ "version": 1, "active": 0, "tabs": [{ "viewType", "title", "state", "index" }] }`,
+  `state` being the webview's latest `setState` value (the page sends it as a `state` frame message, main keeps the latest
+  in the panel's entry and the host in its record). It is written 1s after any change, and finally when the window closes:
+  `ExtensionHost.dispose` calls `saveLayout()` BEFORE `deactivate()` and the `context.subscriptions` (ChatManager.dispose
+  closes every panel); that save freezes the store in the host and in main, so the disposal that follows cannot write an
+  empty layout. On launch main passes the layout in `init`; the shim creates one real `Tab` per saved tab straight away
+  (`input instanceof TabInputWebview`, the same object on every read of `tabGroups.all`; ChatManager compares them) and the
+  page shows them as tabs. Nothing is restored until a saved tab is first shown: the page reports `webview.viewState`, and
+  the host builds a panel for that record (same id, same Tab) and calls the serializer's `deserializeWebviewPanel(panel,
+  state)`. The saved active tab is shown at launch, so it is restored then; `workbench.action.openEditorAtIndex` moves the page
+  to a tab and so restores it too. A serializer that registers late (plugins load asynchronously) is asked when it
+  appears; a saved tab with no serializer after 30 s is closed. A restore is logged ("restoring argusChat tab ...").
+  Main starts the Control Center itself only when the layout has no Control Center tab.
+- **VS Code commands mapped** (`command.execute` in `main/index.ts`): `workbench.action.openSettings` opens the Settings tab (its
+  query is ignored: the tab has no way to take one), `openSettingsJson` opens `settings.json` with the OS, `openEditorAtIndex`
+  focuses that tab, `focus*EditorGroup` does nothing (there is one group). `vscode.openFolder` still only shows a note until
+  more windows exist.
+- **Renderer crash recovery.** On `render-process-gone` main reloads the window page. A new page sends `shell.ready` again;
+  main then answers any request the old page still owed with "dismissed", sends `shell.init`, and the shim's `resend()`
+  replays everything the page shows: status bar items, tree views, context keys, and every tab in order (`webview.create`
+  with `replay: true` and the active flag, then its html and icon; a webview page starts from its last `setState` value,
+  which main keeps). Messages posted to the old page are lost; posts waiting for the reloaded page are kept. Quick picks and
+  progress toasts that were open are not replayed.
+- Not in this part yet: the editor and terminals (PR4), more windows, `argus://` links, settings import and the
+  login-shell PATH (the next step of this PR).
 
 **Running it.** `npm run compile` once (the extension itself), then `npm run desktop` (rebuilds `out/desktop/` and opens
 the window; `npm run desktop -- --folder <path>` for a folder). To try it without touching your real Argus data or the
@@ -200,6 +243,12 @@ end. `SMOKE_KEEP=1` keeps the temp folder, `SMOKE_DEBUG=1` prints tabs, toasts a
 "command not found" toast (it leaves out sign-in, the Claude installer and the OS file manager). Both tests share
 `test/desktop/harness.mjs`, which gives the app a temp HOME/USERPROFILE/APPDATA, a private daemon socket and user data folder,
 and stops the daemon afterwards.
+
+`npm run test:desktop` also runs `test/desktop/restore.mjs` (also `npm run test:desktop:restore`): three chat tabs, quit, start
+again on the same user data folder; the layout file has every tab with its state, the tabs come back, only the shown tab (the
+Control Center) is restored (read from the "restoring" log lines) and clicking a chat restores only that chat. The smoke test
+also covers the Settings tab's desktop section, the tray count, the webview right-click menu (context merged, command run,
+clipboard put back afterwards), close to tray, and recovery from `forcefullyCrashRenderer()`. Unit tests: `test/desktopLayout.test.ts`.
 
 
 **Adding a shim member.** `npm run compile` runs `scripts/check-desktop-api.mjs`, which lists every `@types/vscode`

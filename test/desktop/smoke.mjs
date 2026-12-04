@@ -1,5 +1,6 @@
 // `npm run test:desktop`: starts the real Electron app on throwaway state and checks the board, a chat tab, the
-// sidebar tree, the status bar, the command palette, the quick pick and input box, and closing a tab with Ctrl+W.
+// sidebar tree, the status bar, the command palette, the quick pick and input box, closing a tab with Ctrl+W, the tray,
+// a webview right-click menu, close to tray and recovery from a crashed window page.
 // Not part of `npm test` (needs the Electron binary and a display). Run `npm run compile` first.
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -32,8 +33,13 @@ await sandbox.run(async ({ userData, work, idleSetting }) => {
   // The other two tabs render.
   for (const tab of ["Settings", "Plugins"]) {
     await board().locator(`[data-tab="${tab.toLowerCase()}"], button:has-text("${tab}"), a:has-text("${tab}")`).first().click();
+    if (tab === "Settings") {
+      // The desktop-only setting (desktop/package.desktop.json) is merged into this tab.
+      await board().locator("h2", { hasText: "Desktop" }).first().waitFor({ timeout: 10000 });
+      await board().getByText("Close to tray", { exact: false }).first().waitFor({ timeout: 5000 });
+    }
   }
-  console.log("settings and plugins tabs switch");
+  console.log("settings and plugins tabs switch; the desktop-only setting is listed");
 
   // No Reload / Close Window menu items that would empty or close the window.
   const accelerators = await sandbox.app.evaluate(({ Menu }) => {
@@ -117,4 +123,71 @@ await sandbox.run(async ({ userData, work, idleSetting }) => {
   assert.equal((await tabLabels()).length, before - 1, "Ctrl+W closed the Logs tab or another tab");
   console.log("Ctrl+W closed the active tab only");
   await win.waitForTimeout(500);
+
+  // The tray exists and its count is the one the status bar item shows.
+  const shown = Number((await attention.textContent().catch(() => "")).match(/(\d+) need you/)?.[1] ?? 0);
+  const tray = await sandbox.app.evaluate(() => globalThis.__argusDesktopTray());
+  assert.ok(tray.exists, "no tray icon");
+  assert.equal(tray.count, shown, "tray count differs from the status bar item");
+  assert.equal(tray.tooltip, shown > 0 ? `Argus Desktop - ${shown} need you` : "Argus Desktop");
+  console.log(`tray exists and counts ${shown} need you`);
+
+  // Right-click in a webview: data-vscode-context is merged up the ancestors, the webview/context entry whose
+  // `when` passes is listed with the editing items, and its command gets the merged object.
+  await win.locator(".tabs .tab", { hasText: "Control Center" }).first().click();
+  const page = board().locator("body");
+  await page.evaluate((body) => {
+    body.setAttribute("data-vscode-context", JSON.stringify({ webviewSection: "argusLink", url: "https://example.com/outer", text: "outer" }));
+    const inner = document.createElement("div");
+    inner.id = "ctx-probe";
+    inner.setAttribute("data-vscode-context", JSON.stringify({ url: "https://example.com/inner" }));
+    inner.style.cssText = "position:fixed;left:40px;top:40px;width:120px;height:40px;background:#444;z-index:99999";
+    body.appendChild(inner);
+  });
+  const saved = await sandbox.app.evaluate(({ clipboard }) => clipboard.readText());
+  try {
+    await board().locator("#ctx-probe").click({ button: "right" });
+    const menu = win.locator(".menu");
+    await menu.waitFor({ timeout: 5000 });
+    for (const label of ["Copy Link", "Copy Link Text", "Select All"]) {
+      await menu.locator(".menu-item", { hasText: new RegExp(`^${label}$`) }).first().waitFor({ timeout: 2000 });
+    }
+    assert.equal(await menu.locator(".menu-item", { hasText: /^(Cut|Copy|Paste)$/ }).count(), 0, "editing items are offered with nothing selected or editable");
+    await menu.locator(".menu-item", { hasText: /^Copy Link$/ }).click();
+    await win.waitForFunction(() => !document.querySelector(".menu"));
+    for (let i = 0; i < 20 && (await sandbox.app.evaluate(({ clipboard }) => clipboard.readText())) !== "https://example.com/inner"; i++) {
+      await win.waitForTimeout(150);
+    }
+    assert.equal(await sandbox.app.evaluate(({ clipboard }) => clipboard.readText()), "https://example.com/inner", "the command did not get the merged context (nearest data-vscode-context wins)");
+    console.log("webview right-click menu merged the context and ran the command");
+  } finally {
+    await sandbox.app.evaluate(({ clipboard }, text) => clipboard.writeText(text), saved);
+  }
+
+  // Closing the window with close-to-tray on hides it; chats and the extension host keep running.
+  await sandbox.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
+  await win.waitForTimeout(500);
+  assert.equal(await sandbox.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()), false, "the window did not hide");
+  await sandbox.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].show());
+  await attention.waitFor({ timeout: 5000 });
+  console.log("close hid the window to the tray; showing it again found everything running");
+
+  // A crashed window page is reloaded and gets its tabs, status bar and tree back. Playwright's page object does not
+  // survive the crash, so the page is read through the main process.
+  const dom = (expression) => sandbox.app.evaluate(({ BrowserWindow }, code) => BrowserWindow.getAllWindows()[0].webContents.executeJavaScript(code), expression);
+  const tabsBefore = (await tabLabels()).filter((label) => label !== "Logs");
+  await sandbox.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.forcefullyCrashRenderer());
+  const tabsNow = `[...document.querySelectorAll(".tabs .tab .label")].map((e) => e.textContent).filter((l) => l !== "Logs")`;
+  let after = [];
+  for (let i = 0; i < 100; i++) {
+    after = await dom(tabsNow).catch(() => []);
+    const ready = await dom(`document.querySelectorAll(".statusbar .status-item.clickable").length > 0 && document.querySelectorAll('.pane[data-view="argusSessions"] .tree-row').length >= ${titles.length}`).catch(() => false);
+    if (after.length === tabsBefore.length && ready) {
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+  assert.deepEqual(after, tabsBefore, "tabs differ after the page was reloaded");
+  assert.equal(await dom(`document.querySelectorAll("iframe[data-panel]").length`), 1, "the active panel's page did not come back");
+  console.log("renderer crash: page reloaded and tabs, tree and status bar replayed");
 });
