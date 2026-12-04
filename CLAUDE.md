@@ -99,3 +99,17 @@ and are listed in `plugins/marketplace.json`; each builds on its own and isn't p
 - A new use of a VS Code API needs a shim entry in the same PR: `npm run compile` fails until the member is in
   `desktop/shim/` and `desktop/shim/implemented.json` (see DEVELOPING.md, "Desktop app"). `desktop/` must not be
   imported by core code; `src/desktopHost.ts` (which reads a global symbol) is the only bridge.
+- Argus Desktop releases (`desktop/electron-builder.yml`, `scripts/desktop-dist.mjs`, `.github/workflows/publish.yml`):
+  - The extension and the desktop app share one version, one `CHANGELOG.md` section and one `vX.Y.Z` tag. The publish
+    workflow makes the release a draft, builds the installers on Windows, Linux and macOS (arm64 and x64), uploads them with
+    `latest*.yml` and the blockmaps, then publishes it. Never create or edit the release by hand: the updater reads it.
+  - Never ship a new native dependency without its prebuilt binaries for every OS and CPU in the matrix, listed in
+    `files` and `asarUnpack` of `desktop/electron-builder.yml`, and checked by `npm run test:desktop:packaged` on the
+    unpacked build. The .vsix must not change: after touching packaging, `npx vsce ls --no-dependencies` lists no
+    `desktop/`, `out/desktop/` or `dist/` files (a test checks `.vscodeignore`).
+  - `productName` and `appId` live only in `desktop/electron-builder.yml`. Never change `appId` after a public release: it
+    breaks updates. Signing and notarising are read from secrets in the environment and are off when they are missing;
+    keep it that way, and add repo secrets through the infra/github Terraform, not by hand.
+  - Anything that registers with the OS (`argus://` links, login items) or checks for updates must go through
+    `osIntegrationAllowed()` so `ARGUS_DESKTOP_NO_OS_INTEGRATION=1` and unpackaged runs never change the machine. Never run an installer
+    or a packaged build from an agent session except the unpacked build, with that variable and a temp home.

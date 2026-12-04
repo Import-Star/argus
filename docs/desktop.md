@@ -1,0 +1,107 @@
+---
+title: Argus Desktop
+nav_order: 4
+---
+
+# Argus Desktop
+
+Argus Desktop is Argus as a standalone app, for people who don't use VS Code or want the board and chat in their own
+window. It runs the same extension, chat and plugins, with a tab strip instead of the VS Code workbench, a small
+editor, a terminal and a tray icon. It is the same version as the extension and is released together with it.
+
+## Install
+
+Download the file for your system from the [latest release](https://github.com/Import-Star/argus/releases/latest).
+
+| System | File | Notes |
+| --- | --- | --- |
+| Windows 10 or 11 (x64) | `Argus-Desktop-Setup-X.Y.Z-x64.exe` | Installs for your user only, no administrator rights. |
+| macOS (Apple silicon) | `Argus-Desktop-X.Y.Z-mac-arm64.dmg` | Drag it to Applications. |
+| macOS (Intel) | `Argus-Desktop-X.Y.Z-mac-x64.dmg` | |
+| Linux (x64) | `Argus-Desktop-X.Y.Z-linux-x64.AppImage` or `.deb` | AppImage: `chmod +x` it, then run it. deb: `sudo apt install ./file.deb`. |
+
+You also need [Node.js](https://nodejs.org) 24 or newer and [Claude Code](https://code.claude.com/docs/en/setup),
+the same as for the extension: the session hook and the chat background process run on system Node.
+
+### The installers are not signed yet
+
+Argus Desktop is released unsigned for now, so your system warns about it. The file is the one the release workflow
+built; check the release page for the version you expect.
+
+- **Windows**: SmartScreen says "Windows protected your PC". Choose **More info**, then **Run anyway**.
+- **macOS**: Gatekeeper says the app can't be opened because the developer can't be verified. Right-click the app,
+  choose **Open**, then **Open** again. If macOS still refuses, open System Settings > Privacy & Security and choose
+  **Open Anyway** at the bottom. The app is not notarised.
+- **Linux**: nothing is blocked. An AppImage needs `chmod +x Argus-Desktop-*.AppImage` first.
+
+## Updates
+
+Argus Desktop checks the GitHub releases of Import-Star/argus a minute after it starts and every four hours. It
+downloads a newer version in the background and shows **Argus Desktop X.Y.Z is ready - Restart to update**; the same
+action is in the Help menu (the app menu on macOS) and the tray menu. Turn the background check off with
+`argus.desktop.updates.auto`; **Help > Check for Updates** always looks.
+
+Chats are not cut off by an update. Before restarting, Argus asks the chat background process whether a chat is working:
+
+- No chat is busy: it restarts and installs.
+- A chat is busy: choose **Install when chats are idle** (Argus checks every 10 seconds and installs when all are idle),
+  **Install now**, or cancel.
+- The background process is an older version that can't say, or it runs on the app's own program because Node 24 was
+  missing: **Install now** stops it and its chats, so Argus asks first.
+
+Normally the background process runs on your system Node from `~/.claude/argus/daemon`, not from the app, so VS Code
+windows keep their chats while the app updates.
+
+What you see without signing: on **Windows** an update installs, and the installer may show SmartScreen again. On
+**macOS** an update can only install into a signed app, so an unsigned Argus Desktop does not download; it says
+"A new version is available" and opens the release page, where you download the new `.dmg` yourself. On **Linux** an
+AppImage replaces itself; a `.deb` asks for administrator rights.
+
+## Where things are
+
+- **App data** (windows, layout, settings, logs, plugin state): `%APPDATA%\Argus Desktop` on Windows,
+  `~/Library/Application Support/Argus Desktop` on macOS, `~/.config/Argus Desktop` on Linux. Settings are in
+  `settings.json` there; logs are in `logs/`.
+- **Shared with VS Code**: `~/.claude/argus` (sessions, the Claude Code hook, the chat background process) and
+  `~/.claude/settings.json` (the hook entries). Sessions started anywhere show on every Argus board. If VS Code's Argus already runs the background process, the app uses it; the
+  newest build of Argus wins, as between VS Code windows. Each app records itself in `~/.claude/argus/hosts`, and the
+  hooks stay until the last one is uninstalled.
+- **Plugins**: the same folder as the extension, `~/.claude/argus/plugins`. Install them from the **Plugins** tab.
+
+## Settings import from VS Code
+
+On the first start Argus Desktop asks once whether to copy your `argus.*` settings from VS Code's user settings
+(`Code` and `Code - Insiders`). Choose **Import** or **No thanks**. Your VS Code file is only read.
+
+## Uninstalling
+
+Uninstall like any app (Windows: Settings > Apps; macOS: delete from Applications; Linux: delete the AppImage or
+`sudo apt remove argus-desktop`). The app data folder above is kept, so a reinstall finds your layout and settings;
+delete it to remove them. The hook entries in `~/.claude/settings.json` are removed when the last Argus app (this one,
+VS Code or another) is gone, and session records under `~/.claude/argus/sessions` are always kept.
+
+## Troubleshooting
+
+- **The app won't open on macOS or Windows**: see "not signed yet" above.
+- **No sessions appear / the hook is missing**: run **Argus: Set Up Session Tracking** from the command palette
+  (Ctrl/Cmd+Shift+P). `node --version` must be 24 or newer in a fresh terminal.
+- **Chats restart after an update or say the background process stopped**: that happens when it ran on the app's own
+  program. Install Node 24 so it runs on system Node.
+- **A feature says "is not available in Argus Desktop"**: the VS Code API the feature uses isn't built into the app yet.
+  The message is also in the Logs tab and `logs/`.
+- **Logs**: the **Logs** tab in the window, or the `logs` folder in the app data folder.
+- **Terminal doesn't open**: the terminal uses a native module that ships with the app; reinstall the app if its files
+  are damaged. Set `argus.desktop.terminal.shell` to choose another shell.
+
+## Environment variables
+
+These are for tests and unusual setups; you never need them in normal use.
+
+| Variable | Effect |
+| --- | --- |
+| `ARGUS_DESKTOP_NO_OS_INTEGRATION=1` | Skips `argus://` link registration, login items, and every update check and download, even in an installed app. |
+| `ARGUS_DESKTOP_USER_DATA` | Use this folder for the app data instead of the default one. |
+| `ARGUS_DESKTOP_NO_NOTIFICATIONS=1` | No OS notifications. |
+| `ARGUS_DESKTOP_DEVTOOLS=1` | Open DevTools for the window. |
+| `ARGUS_CHAT_SOCKET` | A private chat background-process pipe or socket, so a trial run never meets your real chats. |
+| `ARGUS_DESKTOP_UPDATE_DELAY_MS`, `ARGUS_DESKTOP_UPDATE_URL`, `ARGUS_DESKTOP_UPDATE_DRY_INSTALL=1`, `ARGUS_DESKTOP_EVENT_PROBE=1` | Test hooks for a build run from source. The update ones are ignored in an installed app. |

@@ -103,7 +103,7 @@ Argus can also run as a standalone Electron app that loads the same compiled ext
 `out/chat/host.js`) on its own implementation of the `vscode` API. Everything lives under `desktop/`; the core must
 not import from it (the one exception is the vscode-free `src/desktopHost.ts`, which reads a global symbol the
 desktop extension host sets, so the core can pass the desktop's daemon launch and folder picker into `ChatDeps`).
-It is not released yet, so there is no `changes/` entry.
+It is released with the extension (same version and tag); see "Packaging Argus Desktop" and "Releasing" below.
 
 - `desktop/shim/` is the `vscode` module, one file per namespace (`window.ts`, `workspace.ts`, `commands.ts`,
   `config.ts`, `storage.ts`, `env.ts`, `webviews.ts`) plus `types.ts` (`EventEmitter`, `Uri` from `vscode-uri`,
@@ -416,6 +416,63 @@ symbol used in `src/`, `chat/host/` and `plugins/*/src` (including members of re
 checks an outside plugin's TypeScript sources the same way. The files under `desktop/shim/` and `desktop/exthost/`
 use erasable TypeScript only (no `enum`, `namespace` or constructor parameter properties) because tests run them
 with node's type stripping.
+
+### Packaging Argus Desktop
+
+`npm run desktop:dist` builds the installers for this machine's OS into `dist/`; `npm run desktop:dist:dir` builds only the unpacked
+app (`dist/win-unpacked`, `linux-unpacked`, `mac*/`). Both run `scripts/desktop-dist.mjs`, which compiles, writes
+`out/desktop/THIRD_PARTY_NOTICES.txt` (`npm run desktop:notices`), checks that node-pty's prebuilt files for this OS and CPU are
+installed and runs electron-builder with `desktop/electron-builder.yml` and `--publish never`. `--no-compile` skips the compile
+when it already ran. `productName` and `appId` are defined only in that file (placeholders until David confirms them; the
+`appId` cannot change after a public release without breaking updates).
+
+- **What is packed**: `out/`, `package.json` (its `main` becomes `out/desktop/main.js` through `extraMetadata`), `media/`, `hooks/`,
+  `skills/`, `api/*.d.ts`, `CHANGELOG.md`, `desktop/package.desktop.json` and node-pty. Not packed: `src/`, `test/`, `chat/`,
+  `scripts/`, `plugins/`, the `desktop/` TypeScript sources and source maps. esbuild bundles nearly every dependency into `out/`;
+  only `@lydell/node-pty` and its platform package stay real files, because the operating system loads their `.node`,
+  `.dll` and `OpenConsole.exe`. The .vsix is unchanged (`.vscodeignore` excludes `desktop/`, `out/desktop/` and `dist/`; compare
+  `npx vsce ls --no-dependencies` with main).
+- **asarUnpack**: `hooks/`, `skills/`, `out/chat/daemon.js` and node-pty, because Node and the OS read them from disk, not through
+  Electron's asar layer. The icon is `desktop/build/icon.png` (rendered from `media/logo.svg` by `npm run desktop:icon`, checked
+  in); electron-builder makes the .ico and .icns from it.
+- **Targets**: Windows NSIS (per user, no admin), macOS dmg and zip (the updater needs the zip), Linux AppImage and deb. node-pty
+  ships one platform package per OS and CPU and only this machine's is installed, so each target is built on its own runner:
+  Windows x64, Linux x64, macOS arm64 and macOS x64 (not universal, for that reason). electron-builder writes one `latest-mac.yml` per
+  build, so the release workflow merges the two (`scripts/merge-update-manifests.mjs`).
+- **Fuses** (`electronFuses` in the yml): RunAsNode stays on, because the chat daemon falls back to the app's binary with
+  `ELECTRON_RUN_AS_NODE` when there is no system Node 24. NodeOptions and `--inspect` stay on because Playwright connects to the
+  packaged app through the inspector in `test:desktop:packaged`. Cookie encryption, embedded asar integrity validation and
+  OnlyLoadAppFromAsar are on (checked on Windows; integrity is not enforced on Linux, unverified on macOS until CI has built it).
+  `grantFileProtocolExtraPrivileges` is off: the app serves its pages from its own protocols.
+- **Signing** reads only the environment, and a build with none of it is unsigned and says `[signing] ... UNSIGNED` in its log; it
+  never fails for a missing secret (the script drops empty variables, which is what a missing GitHub secret becomes).
+  Windows: `AZURE_TRUSTED_SIGNING_ENDPOINT`, `_ACCOUNT`, `_PROFILE` plus the Azure client variables (`AZURE_TENANT_ID`,
+  `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`), or a certificate in `WIN_CSC_LINK` or `CSC_LINK` with its password. macOS: `CSC_LINK`
+  (or `CSC_NAME`) and `CSC_KEY_PASSWORD` for the Developer ID Application certificate, and notarisation with `APPLE_API_KEY`,
+  `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` or `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`. Hardened runtime and
+  `desktop/build/entitlements.mac.plist` are already set. In the publish workflow the secrets are `AZURE_TRUSTED_SIGNING_*`,
+  `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD`, `MAC_CSC_LINK`,
+  `MAC_CSC_KEY_PASSWORD` and the `APPLE_*` ones; none exists yet, and they are to be created through `infra/github`.
+- **Third-party notices**: `THIRD_PARTY_NOTICES.txt` is generated from the packages in the bundles' source maps, and Help > About
+  credits (`desktop/shared/credits.ts`) are checked against each package's `license` field by `test/desktopRelease.test.ts`.
+  Codicons (CC-BY-4.0) must stay credited.
+- **Packaged smoke test**: `npm run test:desktop:packaged` (not part of `test:desktop`; run `desktop:dist:dir` first) starts the
+  unpacked app from `dist/` under a temp HOME, USERPROFILE, APPDATA and LOCALAPPDATA, with `ARGUS_DESKTOP_NO_OS_INTEGRATION=1`, a
+  private `ARGUS_CHAT_SOCKET` and a temp user data folder. It checks the board, a chat tab whose daemon starts from the unpacked
+  `daemon.js`, hooks and skills on disk, a terminal (node-pty loads from the package) and a clean exit. Never run an installer
+  or a packaged build outside this script.
+
+### Releasing
+
+`.github/workflows/publish.yml` releases the extension and the desktop app together from `main`. The `publish` job checks the
+version, runs `npm test`, packages the .vsix, publishes to the Marketplace, tags `vX.Y.Z` and creates a **draft** release with the
+.vsix. The `desktop` jobs (one per OS and CPU) check out the same commit, run `npm test` and `npm run desktop:dist`, and upload the
+installers, `latest.yml` / `latest-linux.yml` and the blockmaps to the draft with `gh release upload`; macOS manifests wait as
+artifacts. The `finish` job merges them into `latest-mac.yml`, uploads it and publishes the draft, because the updater only sees
+published releases. `dry_run` builds the .vsix and all installers and keeps them as workflow artifacts, with no tag, release or
+Marketplace publish. If a desktop job fails after the Marketplace publish, re-run the failed jobs: uploads use `--clobber`, and the
+release stays a draft until `finish` passes. `ci.yml` runs `npm run test:desktop` (under `xvfb-run` on Linux) and an unpacked build on
+every pull request. Both workflows were checked with actionlint but can only be run on GitHub.
 
 ### Auto-update
 
