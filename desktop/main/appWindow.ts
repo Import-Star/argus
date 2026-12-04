@@ -36,7 +36,7 @@ const FORWARDED_TO_SHELL = new Set([
   "log.append", "log.replace", "log.show", "statusbar.set", "statusbar.dispose",
   "tree.register", "tree.props", "tree.refresh", "tree.reveal", "tree.reply", "tree.dispose",
   "quickinput.show", "quickinput.update", "quickinput.hide", "progress.start", "progress.report", "progress.end",
-  "editor.open", "editor.reset", "editor.edit", "editor.saved", "editor.select", "editor.focus", "editor.close",
+  "editor.open", "editor.reset", "editor.edit", "editor.saved", "editor.dirty", "editor.select", "editor.focus", "editor.close",
   "terminal.open", "terminal.focus", "terminal.close",
   "context.set", "commands.changed", "exthost.activated", "exthost.failed"
 ]);
@@ -102,6 +102,8 @@ export class AppWindow {
   private boundsTimer: NodeJS.Timeout | undefined;
   private removeFromHub: (() => void) | undefined;
   private shutdownPromise: Promise<void> | undefined;
+  private closeConfirmed = false;
+  private askingUnsaved: Promise<boolean> | undefined;
   private activated = false;
   private terminals: TerminalManager | undefined;
   // A terminal in the window page has the keyboard focus (the shell program gets most keys then).
@@ -260,6 +262,17 @@ export class AppWindow {
       if (!services.isQuitting() && services.closeToTray() && services.visibleCount() <= 1) {
         event.preventDefault();
         window.hide();
+        return;
+      }
+      // A window that really closes asks about unsaved editor tabs first (quitting asked already, for every window).
+      if (!services.isQuitting() && !this.closeConfirmed) {
+        event.preventDefault();
+        void this.confirmUnsaved().then((proceed) => {
+          if (proceed && this.isAlive()) {
+            this.closeConfirmed = true;
+            window.close();
+          }
+        });
       }
     });
     const scheduleBounds = () => {
@@ -460,6 +473,13 @@ export class AppWindow {
       const target = parent();
       const result = target ? await dialog.showMessageBox(target, options) : await dialog.showMessageBox(options);
       return (["save", "discard", "cancel"] as const)[result.response];
+    });
+    // The file changed on disk since it was opened, and the tab is being saved over it.
+    bridge.handle("dialog.confirmOverwrite", async ({ name }: { name: string }) => {
+      const options: Electron.MessageBoxOptions = { type: "warning", message: `${name} has changed on disk since you opened it.`, detail: "Saving now replaces the newer version on disk with yours.", buttons: ["Overwrite", "Discard My Changes", "Cancel"], defaultId: 2, cancelId: 2, noLink: true };
+      const target = parent();
+      const result = target ? await dialog.showMessageBox(target, options) : await dialog.showMessageBox(options);
+      return (["overwrite", "revert", "cancel"] as const)[result.response];
     });
     bridge.handle("file.write", ({ path: file, text }: { path: string; text: string }) => writeFileAtomic(String(file), String(text)));
 
@@ -690,6 +710,39 @@ export class AppWindow {
     }
     const normal = this.window.getNormalBounds();
     this.services.bounds.save(this.key, { x: normal.x, y: normal.y, width: normal.width, height: normal.height, maximized: this.window.isMaximized() });
+  }
+
+  // Unsaved editor tabs: Save All / Don't Save / Cancel. False means "do not close". A host that is gone or does not
+  // answer within a few seconds never traps the window.
+  confirmUnsaved(): Promise<boolean> {
+    this.askingUnsaved ??= (async () => {
+      try {
+        const bridge = this.bridge;
+        if (!bridge || !this.host || !this.isAlive()) {
+          return true;
+        }
+        const timeout = new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 3000));
+        const names = await Promise.race([bridge.call<string[]>("editors.dirty").catch(() => undefined), timeout]);
+        if (!names || names.length === 0) {
+          return true;
+        }
+        this.show();
+        const shown = names.slice(0, 8).join('\n') + (names.length > 8 ? '\n... and ' + (names.length - 8) + ' more' : '');
+        const heading = names.length === 1 ? 'Do you want to save the changes you made to ' + names[0] + '?' : 'Do you want to save the changes you made to ' + names.length + ' files?';
+        const detail = (names.length === 1 ? '' : shown + '\n\n') + "Your changes will be lost if you don't save them.";
+        const result = await dialog.showMessageBox(this.window, { type: 'warning', message: heading, detail, buttons: [names.length === 1 ? 'Save' : 'Save All', "Don't Save", 'Cancel'], defaultId: 0, cancelId: 2, noLink: true });
+        if (result.response === 2) {
+          return false;
+        }
+        if (result.response === 0) {
+          return Boolean(await bridge.call<boolean>("editors.saveAll").catch(() => false));
+        }
+        return true;
+      } finally {
+        this.askingUnsaved = undefined;
+      }
+    })();
+    return this.askingUnsaved;
   }
 
   // Lets the extension dispose itself (it saves the layout first), then stops the process. Never waits more than 3s.

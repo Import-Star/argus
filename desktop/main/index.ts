@@ -355,17 +355,33 @@ async function offerSettingsImport(window: AppWindow): Promise<void> {
   svc.hub.stateChanged("app", "global", IMPORT_ANSWER_KEY, handle === 1 ? "imported" : "declined");
 }
 
+let confirmingQuit = false;
 app.on("before-quit", (event) => {
   if (quitting) {
     return;
   }
-  quitting = true;
   const live = [...windows.values()];
   if (live.length === 0 && closing.size === 0) {
+    quitting = true;
     return;
   }
-  // Let every extension host dispose itself (each saves its layout first), then stop them; never wait more than 3s.
   event.preventDefault();
-  void Promise.all([...live.map((window) => window.shutdown()), ...closing]).finally(() => app.quit());
+  if (confirmingQuit) {
+    return;
+  }
+  confirmingQuit = true;
+  void (async () => {
+    // Unsaved editor tabs: each window asks (Save All / Don't Save / Cancel); Cancel keeps the app running.
+    for (const window of live) {
+      if (window.isAlive() && !(await window.confirmUnsaved())) {
+        confirmingQuit = false;
+        return;
+      }
+    }
+    quitting = true;
+    // Let every extension host dispose itself (each saves its layout first), then stop them; never wait more than 3s.
+    await Promise.all([...live.map((window) => window.shutdown()), ...closing]).catch(() => {});
+    app.quit();
+  })();
 });
 app.on("window-all-closed", () => app.quit());

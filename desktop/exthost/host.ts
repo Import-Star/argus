@@ -121,6 +121,8 @@ export function startExtensionHost(options: ExtensionHostOptions): ExtensionHost
   // An unobserved rejection must not kill the process; the failure is reported over the bridge.
   host.activated.catch(() => {});
   bridge.handle("shutdown", () => host.dispose());
+  bridge.handle("editors.dirty", () => host.shim?.window.editors.dirtyNames() ?? []);
+  bridge.handle("editors.saveAll", () => host.shim?.window.editors.saveAll() ?? true);
   return host;
 }
 

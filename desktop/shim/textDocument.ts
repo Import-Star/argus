@@ -64,6 +64,10 @@ export class TextDocumentImpl {
   isClosed = false;
   // The version that is on disk (untitled documents have none).
   savedVersion: number | undefined;
+  // The text (LF form) as it was when saved or loaded: undoing back to it makes the document clean again, as in VS Code.
+  savedText: string | undefined;
+  // The file's contents as this document last read or wrote them; a save compares the disk with it to spot outside changes.
+  diskRaw: string | undefined;
   // A BOM at the start of the file, written back on save.
   bom = false;
   private text: string;
@@ -83,6 +87,7 @@ export class TextDocumentImpl {
     this.eolValue = detectEol(raw);
     this.text = normaliseEol(raw);
     this.savedVersion = this.isUntitled ? undefined : this.version;
+    this.savedText = this.isUntitled ? undefined : this.text;
   }
 
   get fileName(): string {
@@ -94,7 +99,10 @@ export class TextDocumentImpl {
   }
 
   get isDirty(): boolean {
-    return this.savedVersion !== this.version;
+    if (this.savedVersion === this.version) {
+      return false;
+    }
+    return this.savedVersion === undefined || this.savedText === undefined || this.savedText !== this.text;
   }
 
   get eol(): number {

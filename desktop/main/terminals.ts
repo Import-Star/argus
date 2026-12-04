@@ -39,21 +39,28 @@ interface Entry {
   closing: boolean;
 }
 
-export function hasCommandOnPath(name: string, env: Record<string, string | undefined> = process.env, platform: string = process.platform): boolean {
-  const extensions = platform === "win32" ? (env.PATHEXT ?? ".EXE;.CMD").split(";") : [""];
+// The full path of a command found on PATH (with PATHEXT on Windows, where node-pty does not search it), or undefined.
+export function resolveCommandOnPath(name: string, env: Record<string, string | undefined> = process.env, platform: string = process.platform): string | undefined {
+  const extensions = platform === "win32" ? (env.PATHEXT ?? ".EXE;.CMD").split(";").filter(Boolean) : [""];
+  const hasExtension = platform === "win32" && extensions.some((extension) => name.toLowerCase().endsWith(extension.toLowerCase()));
+  const names = hasExtension ? [name] : extensions.map((extension) => name + extension);
   for (const dir of (env.PATH ?? env.Path ?? "").split(path.delimiter)) {
-    for (const extension of extensions) {
-      const file = path.join(dir, name.replace(/\.exe$/i, "") + extension);
+    for (const candidate of names) {
+      const file = path.join(dir, candidate);
       try {
         if (dir && fs.statSync(file).isFile()) {
-          return true;
+          return file;
         }
       } catch {
         // not here
       }
     }
   }
-  return false;
+  return undefined;
+}
+
+export function hasCommandOnPath(name: string, env: Record<string, string | undefined> = process.env, platform: string = process.platform): boolean {
+  return resolveCommandOnPath(name, env, platform) !== undefined;
 }
 
 // node-pty is native; it loads the first time a terminal opens.
@@ -99,6 +106,10 @@ export class TerminalManager {
       ...this.options.context
     };
     const launch = resolveLaunch(spec, this.options.settings(), context);
+    // node-pty on Windows does not search PATHEXT: "powershell" or "pwsh" would be "File not found".
+    if (context.platform === "win32" && !/[\/]/.test(launch.file)) {
+      launch.file = resolveCommandOnPath(launch.file, launch.env, "win32") ?? launch.file;
+    }
     const entry: Entry = { pty: undefined as unknown as Pty, scrollback: new Scrollback(SCROLLBACK_CHARS), pending: "", timer: undefined, interacted: false, exited: false, closing: false };
     try {
       entry.pty = (this.options.spawn ?? spawnWithNodePty)(launch, size);

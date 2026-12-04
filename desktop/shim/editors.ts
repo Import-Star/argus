@@ -139,6 +139,7 @@ export function createEditors(runtime: Runtime, tabs: Tabs, deps: EditorsDeps) {
     // Content given up front is not "saved": the document starts dirty, as in VS Code.
     if (content) {
       doc.savedVersion = undefined;
+      doc.savedText = undefined;
     }
     register(doc);
     return doc;
@@ -171,7 +172,9 @@ export function createEditors(runtime: Runtime, tabs: Tabs, deps: EditorsDeps) {
       }
       return known;
     }
-    const doc = new TextDocumentImpl(uri, await readFile(uri));
+    const raw = await readFile(uri);
+    const doc = new TextDocumentImpl(uri, raw);
+    doc.diskRaw = raw;
     // Two callers may have raced to open the same file.
     const raced = docs.get(key);
     if (raced) {
@@ -198,11 +201,26 @@ export function createEditors(runtime: Runtime, tabs: Tabs, deps: EditorsDeps) {
     if (doc.isDirty || doc.isClosed) {
       return;
     }
+    applyDiskText(doc, text);
+  }
+
+  // Takes the file's text as the document's text and saved state (a reload, or reverting after an outside change).
+  function applyDiskText(doc: TextDocumentImpl, text: string): void {
+    doc.diskRaw = text;
+    const wasDirty = doc.isDirty;
     const change = doc.replaceAll(text);
     if (!change) {
+      doc.savedVersion = doc.version;
+      doc.savedText = doc.lfText();
+      const unchanged = recordOfDoc(doc);
+      if (unchanged && wasDirty) {
+        dirtyChanged(unchanged);
+        runtime.notify("editor.dirty", { id: unchanged.id, version: doc.version, dirty: false }, { ui: true });
+      }
       return;
     }
     doc.savedVersion = doc.version;
+    doc.savedText = doc.lfText();
     const record = recordOfDoc(doc);
     if (record) {
       runtime.notify("editor.reset", { id: record.id, text: doc.lfText(), version: doc.version, dirty: doc.isDirty }, { ui: true });
@@ -439,6 +457,10 @@ export function createEditors(runtime: Runtime, tabs: Tabs, deps: EditorsDeps) {
     // Positions after the edits may no longer exist.
     record.selections = record.selections.map((selection) => new Selection(doc.validatePosition(selection.anchor), doc.validatePosition(selection.active)));
     dirtyChanged(record);
+    // Undoing back to the saved text leaves the document clean: tell the page, whose own guess is "dirty".
+    if (!doc.isDirty) {
+      runtime.notify("editor.dirty", { id: record.id, version: doc.version, dirty: false }, { ui: true });
+    }
     changeEmitter.fire({ document: doc, contentChanges: changes, reason });
   }
 
@@ -524,7 +546,11 @@ export function createEditors(runtime: Runtime, tabs: Tabs, deps: EditorsDeps) {
       return saveUntitled(doc, record);
     }
     const version = doc.version;
+    const lf = doc.lfText();
     const text = doc.fileText();
+    if (doc.diskRaw !== undefined && !(await confirmOverwrite(doc, record))) {
+      return false;
+    }
     try {
       await runtime.call("file.write", { path: doc.uri.fsPath, text });
     } catch (error) {
@@ -532,12 +558,38 @@ export function createEditors(runtime: Runtime, tabs: Tabs, deps: EditorsDeps) {
       return false;
     }
     doc.savedVersion = version;
+    doc.savedText = lf;
+    doc.diskRaw = text;
     if (record) {
       runtime.notify("editor.saved", { id: record.id, version }, { ui: true });
       dirtyChanged(record);
     }
     saveEmitter.fire(doc);
     return true;
+  }
+
+  // The file changed on disk since this document read or wrote it: ask before overwriting. False = do not save.
+  async function confirmOverwrite(doc: TextDocumentImpl, record: EditorRecord | undefined): Promise<boolean> {
+    let onDisk: string | undefined;
+    try {
+      onDisk = await readFile(doc.uri);
+    } catch {
+      return true; // gone or unreadable: saving recreates it
+    }
+    if (onDisk === doc.diskRaw) {
+      return true;
+    }
+    const choice = await runtime.call<"overwrite" | "revert" | "cancel">("dialog.confirmOverwrite", { name: doc.baseName }, { ui: false });
+    if (choice === "overwrite") {
+      return true;
+    }
+    if (choice === "revert") {
+      applyDiskText(doc, onDisk);
+      if (record) {
+        dirtyChanged(record);
+      }
+    }
+    return false;
   }
 
   async function saveUntitled(doc: TextDocumentImpl, record: EditorRecord | undefined): Promise<boolean> {
@@ -629,6 +681,15 @@ export function createEditors(runtime: Runtime, tabs: Tabs, deps: EditorsDeps) {
       const record = records.get(params.id);
       if (record && params.active) {
         tabs.activate(record.tab);
+      } else if (record && !params.active && tabs.group.activeTab === record.tab) {
+        // Left for the Logs tab (or another page that is no tab of ours): no editor is in front, unless another tab claims
+        // the front within a moment (switching to another tab reports both changes).
+        const timer = setTimeout(() => {
+          if (tabs.group.activeTab === record.tab && records.get(record.id) === record) {
+            tabs.activate(undefined);
+          }
+        }, 60);
+        timer.unref?.();
       }
     }),
     runtime.on("editor.saveRequest", (params: { id: string }) => {
@@ -670,6 +731,17 @@ export function createEditors(runtime: Runtime, tabs: Tabs, deps: EditorsDeps) {
       onDidChangeTextEditorVisibleRanges: visibleRangesEmitter.event
     },
     restoreTab,
+    // Names of the documents in tabs that have unsaved changes (asked before the window closes or the app quits).
+    dirtyNames: () => [...records.values()].filter((record) => record.doc?.isDirty).map((record) => record.tab.label),
+    // Saves them all; false when one was not saved (a cancelled dialog or a failed write).
+    async saveAll(): Promise<boolean> {
+      for (const record of [...records.values()]) {
+        if (record.doc?.isDirty && !(await save(record.doc))) {
+          return false;
+        }
+      }
+      return true;
+    },
     // Reads the files of the restored tabs (call once, after the tabs are loaded).
     loadRestored,
     // Not part of the vscode API: tests.

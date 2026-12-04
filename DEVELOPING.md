@@ -254,10 +254,8 @@ It is not released yet, so there is no `changes/` entry.
   (hosts inherit it). Any failure is silent; Windows does nothing.
 - **Editor** (`shim/textDocument.ts`, `shim/editors.ts`, `shim/tabs.ts`, `shell/editor.tsx`). The extension host owns every
   document; the window page shows one CodeMirror 6 view per tab and reports what the person does. Documents keep their text
-  with `
-` breaks and remember the file's line ending (the line ending most lines use) and BOM: `getText`, offsets and change
-  texts use the file's own ending (`
-` counts as two), and a save writes it back. Tabs live in one registry
+  with `\n` breaks and remember the file's line ending (the line ending most lines use) and BOM: `getText`, offsets and change
+  texts use the file's own ending (`\r\n` counts as two), and a save writes it back. Tabs live in one registry
   (`shim/tabs.ts`: group, active tab, `tabGroups`, layout snapshot); webview panels and editors register an entry with what
   the layout keeps of them and how to replay them to a reloaded page. A saved editor tab is `{ kind: "editor", viewType:
   "argus.editor", title, uri }`: on launch it is a `TabInputText` tab at once, its file is read right after, and a file that
@@ -269,12 +267,12 @@ It is not released yet, so there is no `changes/` entry.
     The page only closes an editor tab when the host says `editor.close`, because the host asks about unsaved changes.
   - Local copies: text, version, `isDirty`, `selection(s)`, `visibleRanges`, `activeTextEditor` and the tab's `isDirty` are updated
     before `onDidChangeTextDocument` / `onDidChangeTextEditorSelection` / `onDidChangeActiveTextEditor` fire.
-    `activeTextEditor` is undefined while a webview or the Logs tab is in front.
+    `activeTextEditor` is undefined while a webview or the Logs tab is in front (the page reports leaving an editor; the host clears it after 60 ms unless another tab takes the front).
   - Save: Ctrl/Cmd+S (built-in keybinding `argus.shell.save`) or `document.save()` sends the text to main (`file.write`), which
     writes a temporary file beside the target and renames it over it (`main/atomicWrite.ts`: symlinks are written through,
     permissions kept, in-place write if the rename is refused). A save of an untitled document asks for a path, closes the
     untitled document and opens the file in a tab. Closing a dirty tab asks with a native dialog (Save / Don't Save / Cancel).
-    Closing a window does not ask (open point). An external change reloads a clean document (a watcher on the file's folder,
+    Closing a window that really closes, and quitting, ask once for all unsaved tabs (Save All / Don't Save / Cancel; Cancel keeps the window or app). Undoing back to the saved text makes the tab clean. A save over a file that changed on disk since it was read asks (Overwrite / Discard My Changes / Cancel). An external change reloads a clean document (a watcher on the file's folder,
     100 ms debounce, one `onDidChangeTextDocument` with a full-range change) and leaves a dirty one alone. Files under the app's
     install folder are read-only when the app is packaged.
   - Documents opened without a tab (`openTextDocument` alone) are cached and closed (`onDidCloseTextDocument`) a minute after
@@ -286,7 +284,7 @@ It is not released yet, so there is no `changes/` entry.
     (`exthost/probe.ts`); `test/desktop/editor.mjs` reads them from the Argus Desktop log.
   - Licences for the PR5 About box: CodeMirror 6 (`@codemirror/*`, `@lezer/*`, `codemirror`) MIT; picomatch MIT.
 - **`workspace.findFiles`** (`shim/findFiles.ts`): per workspace folder (or the RelativePattern's base),
-  `git ls-files --cached --others --exclude-standard -z` (`execFile`, 60 s limit; deleted tracked files dropped), or when that
+  `git ls-files -s --cached --others --exclude-standard -z` (submodules and untracked nested repos are listed from inside) (`execFile`, 60 s limit; deleted tracked files dropped), or when that
   fails (not a repository, no git) a directory walk that skips `node_modules` and `.git`. Both are matched with picomatch
   (`dot: true`, case-insensitive on Windows and macOS) against the path relative to the base; `exclude`, `maxResults` and the
   cancellation token are honoured (a walk also prunes directories the exclude matches). `undefined`/`null` exclude excludes

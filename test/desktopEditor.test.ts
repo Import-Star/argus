@@ -159,6 +159,25 @@ describe("findFiles", () => {
     remove(root);
   });
 
+  it("looks inside a committed submodule (gitlink) and an untracked nested repository", { skip: !gitAvailable }, async () => {
+    const root = temp();
+    const gitIn = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, stdio: "pipe" });
+    writeTree(root, { "top.ts": "", "sub/Inner.ts": "", "nested/Deep.ts": "" });
+    gitIn(path.join(root, "sub"), "init", "-q");
+    gitIn(path.join(root, "sub"), "add", ".");
+    gitIn(path.join(root, "sub"), "commit", "-q", "-m", "x");
+    const sha = String(gitIn(path.join(root, "sub"), "rev-parse", "HEAD")).trim();
+    gitIn(path.join(root, "nested"), "init", "-q");
+    gitIn(root, "init", "-q");
+    gitIn(root, "add", "top.ts");
+    gitIn(root, "update-index", "--add", "--cacheinfo", `160000,${sha},sub`);
+    const found = rel(root, await findFilePaths({ folders: [root], include: "**/*.ts" }));
+    assert.deepEqual(found, ["nested/Deep.ts", "sub/Inner.ts", "top.ts"]);
+    // The folders themselves are never returned as files.
+    assert.deepEqual(rel(root, await findFilePaths({ folders: [root], include: "**/*sub*" })), []);
+    remove(root);
+  });
+
   it("walks a folder that is not a repository, skipping node_modules and .git", async () => {
     const root = temp();
     writeTree(root, { ...tree, ".git/config": "" });
@@ -271,7 +290,7 @@ describe("editor tabs in the saved layout", () => {
 });
 
 // A window page that answers the dialogs the editor asks main about.
-function fakeHost(answers: { confirm?: string; save?: string } = {}) {
+function fakeHost(answers: { confirm?: string; save?: string; overwrite?: string } = {}) {
   const calls: Array<{ method: string; params: any }> = [];
   const handlers = new Map<string, Array<(params: any) => void>>();
   const runtime: Runtime = {
@@ -279,6 +298,9 @@ function fakeHost(answers: { confirm?: string; save?: string } = {}) {
       calls.push({ method, params });
       if (method === "dialog.confirmSave") {
         return answers.confirm as any;
+      }
+      if (method === "dialog.confirmOverwrite") {
+        return answers.overwrite as any;
       }
       if (method === "dialog.save") {
         return answers.save as any;
@@ -300,7 +322,7 @@ function fakeHost(answers: { confirm?: string; save?: string } = {}) {
 
 const created: Array<{ dispose(): void }> = [];
 
-function setupEditors(options: { readOnlyRoot?: string; layout?: Parameters<ReturnType<typeof createTabs>["load"]>[0]; answers?: { confirm?: string; save?: string } } = {}) {
+function setupEditors(options: { readOnlyRoot?: string; layout?: Parameters<ReturnType<typeof createTabs>["load"]>[0]; answers?: { confirm?: string; save?: string; overwrite?: string } } = {}) {
   const host = fakeHost(options.answers);
   const tabs = createTabs(host.runtime);
   const errors: string[] = [];
@@ -434,6 +456,70 @@ describe("editors", () => {
     assert.equal(tabs.group.tabs[0].isDirty, false);
     assert.deepEqual(host.sent("editor.saved"), [{ id, version: 2 }]);
     assert.equal(await editor.document.save(), true);
+    remove(dir);
+  });
+
+  it("becomes clean again when an undo returns to the saved text, and says so to the page", async () => {
+    const dir = temp();
+    const file = path.join(dir, "a.txt");
+    fs.writeFileSync(file, "x");
+    const { host, tabs, editors } = setupEditors();
+    const editor = await editors.window.showTextDocument(Uri.file(file));
+    const id = host.sent("editor.open")[0].id;
+    host.push("editor.change", { id, base: 1, edits: [edit(0, 1, "y")] });
+    assert.equal(editor.document.isDirty, true);
+    assert.equal(host.sent("editor.dirty").length, 0);
+    host.push("editor.change", { id, base: 2, edits: [edit(0, 1, "", 2)], reason: 1 });
+    assert.equal(editor.document.isDirty, false);
+    assert.equal(tabs.group.tabs[0].isDirty, false);
+    assert.deepEqual(host.sent("editor.dirty"), [{ id, version: 3, dirty: false }]);
+    remove(dir);
+  });
+
+  it("asks before saving over a file that changed on disk: cancel and discard leave it, overwrite writes", async () => {
+    const dir = temp();
+    const file = path.join(dir, "a.txt");
+    fs.writeFileSync(file, "one");
+    const { host, editors } = setupEditors({ answers: { overwrite: "cancel" } });
+    const editor = await editors.window.showTextDocument(Uri.file(file));
+    const id = host.sent("editor.open")[0].id;
+    host.push("editor.change", { id, base: 1, edits: [edit(0, 3, "!")] });
+    fs.writeFileSync(file, "OTHER");
+    assert.equal(await editor.document.save(), false);
+    assert.equal(fs.readFileSync(file, "utf8"), "OTHER");
+    assert.equal(host.sent("dialog.confirmOverwrite")[0].name, "a.txt");
+    host.answers.overwrite = "overwrite";
+    assert.equal(await editor.document.save(), true);
+    assert.equal(fs.readFileSync(file, "utf8"), "one!");
+    // The save itself is not an outside change.
+    host.push("editor.change", { id, base: 2, edits: [edit(0, 4, "?")] });
+    assert.equal(await editor.document.save(), true);
+    assert.equal(host.sent("dialog.confirmOverwrite").length, 2);
+    // Discarding my changes takes the disk's text.
+    host.push("editor.change", { id, base: 3, edits: [edit(0, 4, "?")] });
+    fs.writeFileSync(file, "NEWER");
+    host.answers.overwrite = "revert";
+    assert.equal(await editor.document.save(), false);
+    assert.equal(editor.document.getText(), "NEWER");
+    assert.equal(editor.document.isDirty, false);
+    remove(dir);
+  });
+
+  it("has no active editor when the page leaves for a page that is not an editor tab", async () => {
+    const dir = temp();
+    const file = path.join(dir, "a.txt");
+    fs.writeFileSync(file, "x");
+    const { host, editors } = setupEditors();
+    await editors.window.showTextDocument(Uri.file(file));
+    const id = host.sent("editor.open")[0].id;
+    const seen: unknown[] = [];
+    editors.window.onDidChangeActiveTextEditor((e: unknown) => seen.push(e));
+    host.push("editor.viewState", { id, active: false });
+    await tick(150);
+    assert.equal(editors.window.activeTextEditor, undefined);
+    assert.deepEqual(seen, [undefined]);
+    host.push("editor.viewState", { id, active: true });
+    assert.equal((editors.window.activeTextEditor as any).document.baseName, "a.txt");
     remove(dir);
   });
 

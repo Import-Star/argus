@@ -2,11 +2,14 @@
 // gets, the output kept for a reloaded page, which keys the app keeps from a shell, the main-process terminal
 // manager against a fake pty, and the terminal shim against a fake host.
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { parseChord, terminalKeepsKey } from "../desktop/shared/keybinding.ts";
 import { defaultShell, exitNotice, resolveLaunch, Scrollback } from "../desktop/shared/terminal.ts";
 import type { LaunchContext } from "../desktop/shared/terminal.ts";
-import { TerminalManager } from "../desktop/main/terminals.ts";
+import { hasCommandOnPath, resolveCommandOnPath, TerminalManager } from "../desktop/main/terminals.ts";
 import type { Pty } from "../desktop/main/terminals.ts";
 import type { Runtime } from "../desktop/shim/runtime.ts";
 import { createTabs } from "../desktop/shim/tabs.ts";
@@ -391,5 +394,23 @@ describe("terminal shim", () => {
   it("an extension terminal (Pseudoterminal) is refused clearly", () => {
     const { window } = setup();
     assert.throws(() => window.createTerminal({ name: "x", pty: {} }), /not available in Argus Desktop/);
+  });
+});
+
+describe("resolveCommandOnPath", () => {
+  it("finds a bare name through PATHEXT on Windows, and leaves unknown names alone", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "argus-path-test-"));
+    try {
+      fs.writeFileSync(path.join(dir, "fakeshell.exe"), "");
+      fs.writeFileSync(path.join(dir, "tool.cmd"), "");
+      const env = { PATH: ["/nowhere", dir].join(path.delimiter), PATHEXT: ".com;.exe;.cmd" };
+      assert.equal(resolveCommandOnPath("fakeshell", env, "win32"), path.join(dir, "fakeshell.exe"));
+      assert.equal(resolveCommandOnPath("tool.cmd", env, "win32"), path.join(dir, "tool.cmd"));
+      assert.equal(resolveCommandOnPath("tool", env, "win32"), path.join(dir, "tool.cmd"));
+      assert.equal(resolveCommandOnPath("missing", env, "win32"), undefined);
+      assert.equal(hasCommandOnPath("fakeshell", env, "win32"), true);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

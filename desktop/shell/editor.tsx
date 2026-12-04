@@ -170,7 +170,6 @@ function createView(ed: Ed, text: string, selections: Array<{ anchor: { line: nu
       highlightSelectionMatches(),
       keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, indentWithTab]),
       EditorState.readOnly.of(ed.readOnly),
-      EditorState.lineSeparator.of("\n"),
       languageExtension(ed.languageId),
       baseTheme,
       ed.themeSlot.of(themeFor(ed.theme)),
@@ -271,6 +270,14 @@ export function handleEditorEvent(name: string, params: any): boolean {
         const doc = view.state.doc;
         view.dispatch({ changes: params.edits.map((edit: any) => ({ from: offsetOf(doc, edit.from), to: offsetOf(doc, edit.to), insert: edit.text })), annotations: fromHost.of(true) });
         ed.version = params.version;
+        setPanelDirty(params.id, Boolean(params.dirty));
+      }
+      return true;
+    }
+    case "editor.dirty": {
+      const ed = editors.get(params.id);
+      // Only while the page has made no edit since the one the host is talking about.
+      if (ed && ed.version === params.version) {
         setPanelDirty(params.id, Boolean(params.dirty));
       }
       return true;

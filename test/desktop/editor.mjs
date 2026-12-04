@@ -158,6 +158,28 @@ await sandbox.run(async ({ userData, work }) => {
   await probeHas("probe: open settings.json jsonc");
   console.log("workbench.action.openSettingsJson opened userData/settings.json in the editor");
 
+  // Quitting with an unsaved edit asks first; Cancel keeps the app running with the edit.
+  await tab("data.json").first().click();
+  await win.locator(".editor-pane:not(.hidden) .cm-content").click();
+  await win.keyboard.press("Control+End");
+  await win.keyboard.type("UNSAVED");
+  await win.locator(".tabs .tab .close.dirty").first().waitFor({ timeout: 5000 });
+  const asked = (await boxes()).length;
+  await setResponse(2);
+  await sandbox.app.evaluate(({ app }) => app.quit());
+  await waitFor(async () => (await boxes()).length > asked, "quitting with an unsaved tab did not ask");
+  await win.waitForTimeout(500);
+  assert.equal(await win.locator(".tabs .tab .close.dirty").count(), 1, "Cancel on quit kept the window and its unsaved edit");
+  assert.ok((await boxes()).at(-1).includes("data.json"), "the prompt names the file");
+  await setResponse(1);
+  await tab("data.json").first().locator(".close").click();
+  await tab("data.json").first().waitFor({ state: "detached", timeout: 5000 });
+  assert.ok(!fs.readFileSync(other, "utf8").includes("UNSAVED"), "Don't Save left the file alone");
+  await setOpen([other]);
+  await runPalette("Open File");
+  await tab("data.json").first().waitFor({ timeout: 10000 });
+  console.log("quit with an unsaved tab asked; Cancel kept the app and the edit");
+
   // 7. The editor tabs are in the saved layout and come back after a restart.
   await win.waitForTimeout(1300);
   await sandbox.app.close();

@@ -66,16 +66,49 @@ function relativeTest(glob: GlobInput | null | undefined, root: string): ((relat
   return (relative) => test(toPosix(path.relative(base, path.join(absolute, relative))));
 }
 
-function gitList(root: string, git: string): Promise<string[] | undefined> {
+function gitList(root: string, git: string): Promise<{ files: string[]; folders: string[] } | undefined> {
   return new Promise((resolve) => {
-    execFile(git, ["-C", root, "ls-files", "--cached", "--others", "--exclude-standard", "-z"], { maxBuffer: 256 * 1024 * 1024, windowsHide: true, timeout: 60000 }, (error, stdout) => {
+    execFile(git, ["-C", root, "ls-files", "-s", "--cached", "--others", "--exclude-standard", "-z"], { maxBuffer: 256 * 1024 * 1024, windowsHide: true, timeout: 60000 }, (error, stdout) => {
       if (error) {
         resolve(undefined);
         return;
       }
-      resolve(String(stdout).split("\0").filter(Boolean));
+      // -s prefixes tracked entries with "<mode> <sha> <stage>\t"; untracked ones are bare paths. Gitlinks (mode 160000,
+      // submodules) and untracked nested repositories ("dir/") are folders, listed separately: VS Code's search looks inside them.
+      const files: string[] = [];
+      const folders: string[] = [];
+      for (const raw of String(stdout).split("\0")) {
+        const match = /^(\d{6}) [0-9a-f]+ \d\t([\s\S]*)$/.exec(raw);
+        const entry = match ? match[2] : raw;
+        if (!entry) {
+          continue;
+        }
+        if (match?.[1] === "160000" || entry.endsWith("/")) {
+          folders.push(entry.replace(/\/+$/, ""));
+        } else {
+          files.push(entry);
+        }
+      }
+      resolve({ files, folders });
     });
   });
+}
+
+// Files of a git listing plus the files inside its nested repositories / submodules (recursively).
+async function expandFolders(listing: { files: string[]; folders: string[] }, root: string, git: string, limit: number, isCancelled: () => boolean, depth = 0): Promise<string[]> {
+  const listed = [...listing.files];
+  for (const folder of listing.folders) {
+    if (depth > 8 || isCancelled()) {
+      break;
+    }
+    const inner = path.join(root, folder);
+    const nested = await gitList(inner, git);
+    const inside = nested ? await expandFolders(nested, inner, git, limit, isCancelled, depth + 1) : await walk(inner, () => true, undefined, limit, isCancelled);
+    for (const entry of inside) {
+      listed.push(`${folder}/${entry}`);
+    }
+  }
+  return listed;
 }
 
 async function walk(root: string, accept: (relative: string) => boolean, pruned: ((relative: string) => boolean) | undefined, limit: number, isCancelled: () => boolean): Promise<string[]> {
@@ -132,7 +165,8 @@ export async function findFilePaths(options: FindOptions): Promise<string[]> {
       options.onSource?.(root, "git");
       candidates = [];
       const wanted = new Set<string>();
-      for (const entry of tracked) {
+      const listed = await expandFolders(tracked, root, options.git ?? "git", limit - results.length, isCancelled);
+      for (const entry of listed) {
         // git prints "/" separators on every platform.
         if (!wanted.has(entry) && accept(entry)) {
           wanted.add(entry);
