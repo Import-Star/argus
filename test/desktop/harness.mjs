@@ -97,7 +97,9 @@ export function createSandbox(name, { titles, stopLast = false, deadlineMs = 100
     XDG_CONFIG_HOME: path.join(home, ".config"),
     ARGUS_CHAT_SOCKET: socket,
     ARGUS_DESKTOP_USER_DATA: userData,
-    ARGUS_DESKTOP_NO_NOTIFICATIONS: "1"
+    ARGUS_DESKTOP_NO_NOTIFICATIONS: "1",
+    // Never register argus:// links, login items or look for updates, whatever the build.
+    ARGUS_DESKTOP_NO_OS_INTEGRATION: "1"
   };
   delete env.ELECTRON_RUN_AS_NODE;
 
@@ -119,8 +121,11 @@ export function createSandbox(name, { titles, stopLast = false, deadlineMs = 100
     problems,
     idleSetting,
     app: undefined,
-    async launch(extraArgs = ["--folder", work]) {
-      sandbox.app = await electron.launch({ executablePath: createRequire(import.meta.url)("electron"), args: ["out/desktop/main.js", ...extraArgs], cwd: root, env, timeout: 40000 });
+    // `packaged`: the executable of an unpacked build (dist/win-unpacked/...), started instead of the development app.
+    async launch(extraArgs = ["--folder", work], { packaged } = {}) {
+      sandbox.app = packaged
+        ? await electron.launch({ executablePath: packaged, args: extraArgs, cwd: sandbox.tmp, env, timeout: 60000 })
+        : await electron.launch({ executablePath: createRequire(import.meta.url)("electron"), args: ["out/desktop/main.js", ...extraArgs], cwd: root, env, timeout: 40000 });
       const win = await sandbox.app.firstWindow();
       win.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
       win.on("console", (msg) => {

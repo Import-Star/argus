@@ -99,7 +99,9 @@ export function startExtensionHost(options: ExtensionHostOptions): ExtensionHost
         registerDesktopCommands(shim, bridge);
         // 3. The extension itself.
         const load = createRequire(path.join(init.extensionRoot, "package.json"));
-        extensionModule = load(path.join(init.extensionRoot, init.packageJSON.main ?? "out/extension.js"));
+        // Not packageJSON.main: in an installed app the package.json's main is the desktop entry (out/desktop/main.js,
+        // set by electron-builder's extraMetadata), because Electron starts the app from it.
+        extensionModule = load(path.join(init.extensionRoot, "out", "extension.js"));
         const activate = (extensionModule as unknown as { activate(context: unknown): unknown }).activate;
         Promise.resolve(activate(context)).then(
           (exports) => {

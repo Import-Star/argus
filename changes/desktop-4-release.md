@@ -1,0 +1,1 @@
+- Argus now also runs as a standalone desktop app, Argus Desktop, with installers for Windows, macOS and Linux (unsigned for now). It runs the same extension, chat and plugins without VS Code and shares the chat background process and Claude Code hooks with VS Code.

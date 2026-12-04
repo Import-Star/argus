@@ -4,8 +4,10 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, safeStorage, session, Tray } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, safeStorage, session, shell, Tray } from "electron";
 import { argusLinksIn, folderKey, ARGUS_SCHEME, routeLink } from "../shared/argusUri.ts";
+import { aboutText } from "../shared/credits.ts";
+import { configScalar } from "../shared/product.ts";
 import { desktopCommands, desktopDefaults } from "../shared/desktopPackage.ts";
 import type { DesktopPackage } from "../shared/desktopPackage.ts";
 import { resolveKeybindings } from "../shared/keybinding.ts";
@@ -16,6 +18,7 @@ import type { AppServices } from "./appWindow.ts";
 import { HostHub } from "./hostHub.ts";
 import { readJson, StateFile } from "./jsonFile.ts";
 import { applyLoginShellPath } from "./loginShell.ts";
+import { osIntegrationAllowed } from "./osIntegration.ts";
 import { parseArgs } from "./options.ts";
 import { registerPrivilegedSchemes, registerProtocols } from "./protocols.ts";
 import { BoundsStore, RecentFolders } from "./recentFolders.ts";
@@ -26,14 +29,29 @@ import { attentionCount, trayMenu, trayTooltip } from "./tray.ts";
 
 registerPrivilegedSchemes();
 
+// out/desktop/main.js -> the extension root is two folders up (the repo in development, app.asar when installed).
+const extensionRoot = path.resolve(__dirname, "..", "..");
+
+// The product name is defined only in desktop/electron-builder.yml: the packaging script copies it into the installed
+// app's package.json, and a development run reads the file.
+function productName(): string {
+  try {
+    const packaged = JSON.parse(fs.readFileSync(path.join(extensionRoot, "package.json"), "utf8")).productName;
+    if (typeof packaged === "string" && packaged) {
+      return packaged;
+    }
+    return configScalar(fs.readFileSync(path.join(extensionRoot, "desktop", "electron-builder.yml"), "utf8"), "productName") ?? "Argus Desktop";
+  } catch {
+    return "Argus Desktop";
+  }
+}
+const PRODUCT = productName();
+
 if (process.env.ARGUS_DESKTOP_USER_DATA) {
   app.setPath("userData", path.resolve(process.env.ARGUS_DESKTOP_USER_DATA));
 } else {
-  app.setName("Argus Desktop");
+  app.setName(PRODUCT);
 }
-
-// out/desktop/main.js -> the extension root is two folders up (the repo in development).
-const extensionRoot = path.resolve(__dirname, "..", "..");
 const themeKind = (): ThemeKind => (nativeTheme.shouldUseDarkColors ? "dark" : "light");
 
 let quitting = false;
@@ -60,6 +78,25 @@ function readContributes(): Contributes {
     return { commands: [...(commands ?? []), ...desktopCommands(desktopPackage)], menus, keybindings, views, viewsWelcome };
   } catch {
     return {};
+  }
+}
+
+// homepage and bugs.url of the extension's package.json: where About and Help send the user.
+function readPackageFields(): { homepage?: string; issues?: string } {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(extensionRoot, "package.json"), "utf8"));
+    return { homepage: typeof pkg.homepage === "string" ? pkg.homepage : undefined, issues: typeof pkg.bugs?.url === "string" ? pkg.bugs.url : undefined };
+  } catch {
+    return {};
+  }
+}
+
+// THIRD_PARTY_NOTICES.txt: next to app.asar in an installed app (resources/), in out/desktop/ after a build.
+async function openNotices(): Promise<void> {
+  const candidates = [path.join(process.resourcesPath ?? "", "THIRD_PARTY_NOTICES.txt"), path.join(__dirname, "THIRD_PARTY_NOTICES.txt")];
+  const file = candidates.find((candidate) => fs.existsSync(candidate));
+  if (!file || (await shell.openPath(file)) !== "") {
+    await dialog.showMessageBox({ type: "info", message: "The licence notices are generated when the app is built (npm run desktop:notices) and are not in this run." });
   }
 }
 
@@ -222,8 +259,9 @@ async function start(): Promise<void> {
 
   registerProtocols(session.defaultSession, { shellDir: path.join(__dirname, "shell"), panel: (id) => services!.panel(id), theme: themeKind });
 
-  // Registered with the OS only in an installed app: a development run must not take over argus:// links.
-  if (app.isPackaged) {
+  // Registered with the OS only in an installed app (and never with ARGUS_DESKTOP_NO_OS_INTEGRATION=1): a development
+  // or test run must not take over argus:// links.
+  if (osIntegrationAllowed(app.isPackaged)) {
     app.setAsDefaultProtocolClient(ARGUS_SCHEME);
   }
 
@@ -249,12 +287,44 @@ async function start(): Promise<void> {
         ...(process.platform === "darwin" ? [] : [{ role: "quit" } as Electron.MenuItemConstructorOptions])
       ]
     };
+    const showAbout = () => {
+      const fields = readPackageFields();
+      const { message, detail } = aboutText({ productName: PRODUCT, version: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node, homepage: fields.homepage, issues: fields.issues });
+      const options = { type: "info" as const, title: `About ${PRODUCT}`, message, detail, buttons: ["OK", "Third-Party Licences", ...(fields.homepage ? ["Website"] : [])], defaultId: 0, cancelId: 0, noLink: true };
+      const focused = BrowserWindow.getFocusedWindow();
+      void (focused ? dialog.showMessageBox(focused, options) : dialog.showMessageBox(options)).then(({ response }) => {
+        if (response === 1) {
+          void openNotices();
+        } else if (response === 2 && fields.homepage) {
+          void shell.openExternal(fields.homepage);
+        }
+      });
+    };
+    // Exposed to tests, which cannot click a native menu.
+    (globalThis as Record<string, unknown>).__argusDesktopAbout = showAbout;
+    const links = readPackageFields();
+    const help: Electron.MenuItemConstructorOptions = {
+      label: "Help",
+      role: "help",
+      submenu: [
+        ...(links.homepage ? [{ label: "Argus on GitHub", click: () => void shell.openExternal(links.homepage!) }] : []),
+        ...(links.issues ? [{ label: "Report a Problem", click: () => void shell.openExternal(links.issues!) }] : []),
+        { label: "Third-Party Licences", click: () => void openNotices() },
+        ...(process.platform === "darwin" ? [] : [{ type: "separator" } as Electron.MenuItemConstructorOptions, { label: `About ${PRODUCT}`, click: showAbout }])
+      ]
+    };
+    // The macOS app menu is the default one with its About item replaced by ours.
+    const appMenu: Electron.MenuItemConstructorOptions = {
+      label: PRODUCT,
+      submenu: [{ label: `About ${PRODUCT}`, click: showAbout }, { type: "separator" }, { role: "services" }, { type: "separator" }, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit" }]
+    };
     const editMenu: Electron.MenuItemConstructorOptions = { label: "Edit", submenu: [{ role: "undo" }, { role: "redo" }, { type: "separator" }, { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }] };
     Menu.setApplicationMenu(Menu.buildFromTemplate([
-      ...(process.platform === "darwin" ? [{ role: "appMenu" } as Electron.MenuItemConstructorOptions] : []),
+      ...(process.platform === "darwin" ? [appMenu] : []),
       file,
       editMenu,
-      ...(app.isPackaged ? [] : [{ label: "Developer", submenu: [{ role: "toggleDevTools" }] } as Electron.MenuItemConstructorOptions])
+      ...(app.isPackaged ? [] : [{ label: "Developer", submenu: [{ role: "toggleDevTools" }] } as Electron.MenuItemConstructorOptions]),
+      help
     ]));
   };
   refreshMenu();

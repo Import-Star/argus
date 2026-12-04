@@ -473,7 +473,12 @@
     "test:desktop:editor": "node test/desktop/editor.mjs",
     "test:desktop:terminal": "node test/desktop/terminal.mjs",
     "test:desktop:plugins": "node test/desktop/plugins-memory.mjs && node test/desktop/plugins-docker.mjs && node test/desktop/plugins-timekeeper.mjs",
-    "test:desktop:commands": "node test/desktop/commands.mjs"
+    "test:desktop:commands": "node test/desktop/commands.mjs",
+    "test:desktop:packaged": "node test/desktop/packaged.mjs",
+    "desktop:dist": "npm run compile && node scripts/desktop-dist.mjs",
+    "desktop:dist:dir": "npm run compile && node scripts/desktop-dist.mjs --dir",
+    "desktop:icon": "node scripts/desktop-icon.mjs",
+    "desktop:notices": "node scripts/desktop-notices.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
@@ -482,6 +487,7 @@
     "@vscode/codicons": "^0.0.46-24",
     "@vscode/vsce": "^4.1.1",
     "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
     "jsonc-parser": "^3.3.1",
     "playwright": "1.65.1",
