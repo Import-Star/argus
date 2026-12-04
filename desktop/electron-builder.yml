@@ -8,6 +8,13 @@ appId: co.importstar.argus.desktop
 productName: Argus Desktop
 copyright: Copyright (c) Import Star. Argus is MIT licensed.
 
+# Registers the argus:// scheme with the OS at install time: on macOS Info.plist (CFBundleURLTypes) is the only place
+# LaunchServices reads it from, setAsDefaultProtocolClient alone does nothing there.
+protocols:
+  - name: Argus
+    schemes:
+      - argus
+
 directories:
   output: dist
   buildResources: desktop/build

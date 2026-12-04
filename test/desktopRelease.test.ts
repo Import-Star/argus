@@ -3,13 +3,14 @@
 // electron-builder arguments, and the config's fuses.
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { osIntegrationAllowed } from "../desktop/main/osIntegration.ts";
 import { aboutText, CREDITS } from "../desktop/shared/credits.ts";
 import { configScalar } from "../desktop/shared/product.ts";
 // @ts-expect-error a plain .mjs script with no types
-import { builderArgs, builderEnv, signingPlan } from "../scripts/desktop-dist.mjs";
+import { builderArgs, builderEnv, signingPlan, withApiKeyFile } from "../scripts/desktop-dist.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const config = fs.readFileSync(path.join(root, "desktop", "electron-builder.yml"), "utf8");
@@ -39,6 +40,28 @@ describe("builder config", () => {
       assert.ok(config.includes(`- ${entry}`), `${entry} is not unpacked`);
     }
     assert.match(config, /^\s+main: out\/desktop\/main\.js$/m);
+  });
+});
+
+describe("macOS URL scheme and notarisation key", () => {
+  it("declares the argus scheme so Info.plist gets CFBundleURLTypes", () => {
+    assert.match(config, /^protocols:\r?\n\s+- name: Argus\r?\n\s+schemes:\r?\n\s+- argus\r?$/m);
+  });
+
+  it("turns an APPLE_API_KEY holding the key text into a file path, and leaves a path alone", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "argus-key-test-"));
+    try {
+      const text = "-----BEGIN PRIVATE KEY-----\nMIabc\n-----END PRIVATE KEY-----";
+      const result = withApiKeyFile({ APPLE_API_KEY: text, X: "1" }, dir);
+      assert.equal(result.X, "1");
+      assert.ok(fs.existsSync(result.APPLE_API_KEY));
+      assert.equal(fs.readFileSync(result.APPLE_API_KEY, "utf8"), `${text}\n`);
+      const env = { APPLE_API_KEY: "/keys/AuthKey.p8" };
+      assert.equal(withApiKeyFile(env, dir), env);
+      assert.deepEqual(withApiKeyFile({}, dir), {});
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

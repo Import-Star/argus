@@ -242,7 +242,7 @@ It is released with the extension (same version and tag); see "Packaging Argus D
   the extension's handler checks `uri.path === "/new-agent"`, so `rewriteArgusUri` moves the authority into the path
   (`argus:///new-agent?...`); the shim does the same on delivery. Links arrive from the command line (Windows/Linux, also in a
   second launch's argv) or `open-url` (macOS) and go to the window whose folder is (or contains) the link's `cwd`/`folder`
-  parameter, else the focused window. A link that arrives before the host has activated waits. The scheme is registered with the
+  parameter, else the focused window. A link that arrives before the host has activated waits. On macOS the scheme comes from Info.plist (`protocols` in the builder config), registered when the app is installed. Elsewhere it is registered with the
   OS (`setAsDefaultProtocolClient`) ONLY when `app.isPackaged`, so development and test runs never change OS settings.
 - **Settings import** (`main/settingsImport.ts`). On the first run (no `settings.json` in the user data folder and no recorded
   answer) the first window asks once, with a toast (Import / No thanks), whether to copy the `argus.*` keys from VS Code's user
@@ -448,7 +448,7 @@ when it already ran. `productName` and `appId` are defined only in that file (pl
   never fails for a missing secret (the script drops empty variables, which is what a missing GitHub secret becomes).
   Windows: `AZURE_TRUSTED_SIGNING_ENDPOINT`, `_ACCOUNT`, `_PROFILE`, `_PUBLISHER` (the certificate subject; electron-builder's schema requires it, so without it the build stays unsigned) plus the Azure client variables (`AZURE_TENANT_ID`,
   `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`), or a certificate in `WIN_CSC_LINK` with `WIN_CSC_KEY_PASSWORD` (`CSC_LINK` is the Mac certificate: the script drops it on Windows, and the workflow passes it to the macOS runners only). macOS: `CSC_LINK`
-  (or `CSC_NAME`) and `CSC_KEY_PASSWORD` for the Developer ID Application certificate, and notarisation with `APPLE_API_KEY`,
+  (or `CSC_NAME`) and `CSC_KEY_PASSWORD` for the Developer ID Application certificate, and notarisation with `APPLE_API_KEY` (the .p8 file's path, or its text as a CI secret: the script writes the text to a temp file),
   `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` or `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`. Hardened runtime and
   `desktop/build/entitlements.mac.plist` are already set. In the publish workflow the secrets are `AZURE_TRUSTED_SIGNING_*` (including `_PUBLISHER`),
   `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD`, `MAC_CSC_LINK`,

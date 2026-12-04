@@ -8,9 +8,10 @@
 //            (plus AZURE_TENANT_ID / AZURE_CLIENT_ID / AZURE_CLIENT_SECRET, which Azure's SDK reads), or WIN_CSC_LINK (+ WIN_CSC_KEY_PASSWORD) for a certificate.
 //            CSC_LINK is the macOS certificate and is never used for Windows.
 //   macOS    CSC_LINK (+ CSC_KEY_PASSWORD) or CSC_NAME for the Developer ID Application certificate; notarisation with
-//            APPLE_API_KEY, APPLE_API_KEY_ID, APPLE_API_ISSUER, or APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID.
+//            APPLE_API_KEY (a .p8 file path, or the key's text, which is written to a temp file), APPLE_API_KEY_ID, APPLE_API_ISSUER, or APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID.
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { configScalar } from "../desktop/shared/product.ts";
@@ -72,6 +73,18 @@ export function builderEnv(platform, environment) {
   return copy;
 }
 
+// APPLE_API_KEY must be the PATH of the App Store Connect .p8 key. A CI secret holds the key's text, so when the value is the
+// text, write it to a file under `dir` and point APPLE_API_KEY at that.
+export function withApiKeyFile(environment, dir) {
+  const key = environment.APPLE_API_KEY;
+  if (!key || !key.includes("-----BEGIN")) {
+    return environment;
+  }
+  const file = path.join(dir, "AuthKey.p8");
+  writeFileSync(file, key.endsWith("\n") ? key : `${key}\n`, { mode: 0o600 });
+  return { ...environment, APPLE_API_KEY: file };
+}
+
 export function builderArgs(platform, arch, options) {
   const targets =
     platform === "win32" ? ["--win", "nsis", "--x64"] : platform === "darwin" ? ["--mac", "dmg", "zip", arch === "arm64" ? "--arm64" : "--x64"] : ["--linux", "AppImage", "deb", "--x64"];
@@ -79,8 +92,11 @@ export function builderArgs(platform, arch, options) {
 }
 
 if (import.meta.main) {
+  const keyDir = mkdtempSync(path.join(tmpdir(), "argus-dist-"));
+  const buildEnvironment = withApiKeyFile(env, keyDir);
+  process.on("exit", () => rmSync(keyDir, { recursive: true, force: true }));
   const run = (command, commandArgs) => {
-    const result = spawnSync(command, commandArgs, { stdio: "inherit", env: builderEnv(process.platform, env), shell: false });
+    const result = spawnSync(command, commandArgs, { stdio: "inherit", env: builderEnv(process.platform, buildEnvironment), shell: false });
     if (result.status !== 0) {
       console.error(`${command} ${commandArgs.join(" ")} failed (${result.status ?? result.error?.message})`);
       process.exit(result.status ?? 1);
