@@ -1,5 +1,6 @@
 import type { SavedLayout } from "../shared/layout.ts";
 import type { Runtime } from "./runtime.ts";
+import { rewriteArgusUri } from "../shared/argusUri.ts";
 import { Disposable, EventEmitter, Uri } from "./types.ts";
 import type { UriType } from "./types.ts";
 import { createWebviews } from "./webviews.ts";
@@ -188,10 +189,7 @@ export function createWindow(runtime: Runtime, init: { focused: boolean; themeKi
         return;
       }
       // argus://new-agent?x parses with an empty path; the extension looks for "/new-agent".
-      let uri = Uri.parse(raw);
-      if (uri.path === "" && uri.authority) {
-        uri = uri.with({ authority: "", path: `/${uri.authority}` });
-      }
+      const uri = Uri.parse(rewriteArgusUri(raw) ?? raw);
       void Promise.resolve(uriHandler.handleUri(uri)).catch((error) => runtime.log(`uri handler: ${error}`));
     },
     resend() {

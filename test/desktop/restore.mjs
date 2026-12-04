@@ -5,14 +5,13 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { createSandbox } from "./harness.mjs";
+import { createSandbox, windowLog } from "./harness.mjs";
 
 const titles = ["Fix the login bug", "Write the release notes", "Tidy the build scripts"];
 const sandbox = createSandbox("restore", { titles, deadlineMs: Number(process.env.SMOKE_DEADLINE_MS) || 100000 });
 
 await sandbox.run(async ({ userData }) => {
-  const logFile = path.join(userData, "logs", "Argus-Desktop.log");
-  const restoring = () => (fs.existsSync(logFile) ? fs.readFileSync(logFile, "utf8").split("\n").filter((line) => line.includes("restoring ")) : []);
+  const restoring = () => windowLog(userData).split(/\r?\n/).filter((line) => line.includes("restoring "));
   const labels = (win) => win.locator(".tabs .tab .label").allTextContents();
 
   let win = await sandbox.launch();

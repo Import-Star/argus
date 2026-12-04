@@ -3,6 +3,7 @@
 // the real hook, an overall deadline, and cleanup that stops the daemon this run started.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -11,26 +12,30 @@ import { _electron as electron } from "playwright";
 
 export const root = path.resolve(import.meta.dirname, "..", "..");
 
-export function createSandbox(name, { titles, stopLast = false, deadlineMs = 100000 } = {}) {
+export function createSandbox(name, { titles, stopLast = false, deadlineMs = 100000, extraSessions = [], noSettingsFile = false, vscodeSettings } = {}) {
   const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), `argus-desktop-${name}-`)));
   const home = path.join(tmp, "home");
   const userData = path.join(tmp, "userData");
   const work = path.join(tmp, "work");
+  // A second project folder for tests with a second window.
+  const work2 = path.join(tmp, "work2");
   const socket = process.platform === "win32" ? String.raw`\\.\pipe\argus-${name}-` + process.pid : path.join(tmp, "chat.sock");
   fs.mkdirSync(home, { recursive: true });
   fs.mkdirSync(work, { recursive: true });
+  fs.mkdirSync(work2, { recursive: true });
   fs.mkdirSync(userData, { recursive: true });
 
   // Fixture sessions come from the real hook, so their shape is always the current one.
-  const hook = (index, event, prompt) => {
+  const hook = (index, event, prompt, cwd = work) => {
     const result = spawnSync(process.execPath, [path.join(root, "hooks", "session-tracker.ts")], {
-      input: JSON.stringify({ session_id: `00000000-0000-4000-8000-00000000000${index}`, cwd: work, hook_event_name: event, prompt }),
+      input: JSON.stringify({ session_id: `00000000-0000-4000-8000-0000000000${String(index).padStart(2, "0")}`, cwd, hook_event_name: event, prompt }),
       env: { ...process.env, HOME: home, USERPROFILE: home },
       encoding: "utf8"
     });
     assert.equal(result.status, 0, result.stderr);
   };
   (titles ?? []).forEach((prompt, i) => hook(i, "UserPromptSubmit", prompt));
+  extraSessions.forEach(({ prompt, folder }, i) => hook(50 + i, "UserPromptSubmit", prompt, folder === "work2" ? work2 : work));
   // The last session has answered: it is waiting on the user.
   if (stopLast && titles?.length) {
     hook(titles.length - 1, "Stop");
@@ -38,7 +43,9 @@ export function createSandbox(name, { titles, stopLast = false, deadlineMs = 100
 
   // A missed daemon stops itself 10s after the app goes away; the default keeps it for an hour.
   const idleSetting = '  "argus.chat.backgroundIdleMinutes": 0,';
-  fs.writeFileSync(path.join(userData, "settings.json"), `{\n${idleSetting}\n}\n`);
+  if (!noSettingsFile) {
+    fs.writeFileSync(path.join(userData, "settings.json"), `{\n${idleSetting}\n}\n`);
+  }
 
   // Nothing here may reach the real home, the real daemon, the OS notification centre or VS Code's settings.
   const env = {
@@ -54,12 +61,20 @@ export function createSandbox(name, { titles, stopLast = false, deadlineMs = 100
   };
   delete env.ELECTRON_RUN_AS_NODE;
 
+  // VS Code's user settings, under the temp home (never the real one), for the settings import.
+  if (vscodeSettings !== undefined) {
+    const base = process.platform === "win32" ? env.APPDATA : process.platform === "darwin" ? path.join(home, "Library", "Application Support") : env.XDG_CONFIG_HOME;
+    fs.mkdirSync(path.join(base, "Code", "User"), { recursive: true });
+    fs.writeFileSync(path.join(base, "Code", "User", "settings.json"), vscodeSettings);
+  }
+
   const problems = [];
   const sandbox = {
     tmp,
     home,
     userData,
     work,
+    work2,
     env,
     problems,
     idleSetting,
@@ -122,6 +137,15 @@ export function createSandbox(name, { titles, stopLast = false, deadlineMs = 100
     }
   };
   return sandbox;
+}
+
+// The Argus Desktop log of the window on `folder` (or the first window's): logs/<window key>/Argus-Desktop.log.
+export function windowLog(userData, folder) {
+  const root = path.join(userData, "logs");
+  const dirs = fs.existsSync(root) ? fs.readdirSync(root) : [];
+  const key = folder ? createHash("sha256").update(folder).digest("hex").slice(0, 16) : dirs[0];
+  const file = path.join(root, key ?? "none", "Argus-Desktop.log");
+  return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
 }
 
 export const mod = process.platform === "darwin" ? "Meta" : "Control";

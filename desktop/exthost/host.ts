@@ -92,6 +92,7 @@ export function startExtensionHost(options: ExtensionHostOptions): ExtensionHost
           pickFolder: () => bridge.call<string | undefined>("dialog.pickFolder", undefined, { ui: true })
         };
         (globalThis as Record<symbol, unknown>)[DESKTOP_HOST_KEY] = desktopHost;
+        registerDesktopCommands(shim, bridge);
         // 3. The extension itself.
         const load = createRequire(path.join(init.extensionRoot, "package.json"));
         extensionModule = load(path.join(init.extensionRoot, init.packageJSON.main ?? "out/extension.js"));
@@ -117,4 +118,28 @@ export function startExtensionHost(options: ExtensionHostOptions): ExtensionHost
   host.activated.catch(() => {});
   bridge.handle("shutdown", () => host.dispose());
   return host;
+}
+
+// Commands only the desktop app has (desktop/package.desktop.json). Opening a folder goes through vscode.openFolder,
+// which main answers by opening or focusing a window.
+function registerDesktopCommands(shim: Shim, bridge: Bridge): void {
+  const vscode = shim.vscode as Record<string, any>;
+  shim.commands.registerCommand("argus.desktop.openFolder", async () => {
+    const folder = await bridge.call<string | undefined>("dialog.pickFolder", undefined, { ui: true });
+    if (folder) {
+      await shim.commands.executeCommand("vscode.openFolder", folder);
+    }
+  });
+  shim.commands.registerCommand("argus.desktop.openRecent", async () => {
+    const recent = await bridge.call<string[]>("recent.list");
+    if (recent.length === 0) {
+      void vscode.window.showInformationMessage("No recent folders yet.");
+      return;
+    }
+    const items = recent.map((folder) => ({ label: path.basename(folder) || folder, description: folder, folder }));
+    const picked = await vscode.window.showQuickPick(items, { placeHolder: "Open a recent folder in a window" });
+    if (picked) {
+      await shim.commands.executeCommand("vscode.openFolder", picked.folder);
+    }
+  });
 }

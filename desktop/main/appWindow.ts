@@ -1,0 +1,672 @@
+// One Argus Desktop window: its BrowserWindow, its own extension host (a utility process scoped to the window's
+// folder), its workspace state, saved layout, settings view and log files. The app-wide pieces (globalState, user
+// settings, secrets, the fan-out between windows, recent folders) come in through AppServices.
+import fs from "node:fs";
+import path from "node:path";
+import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { URI } from "vscode-uri";
+import { app, BrowserWindow, clipboard, dialog, Notification, screen, shell, utilityProcess } from "electron";
+import type { UtilityProcess } from "electron";
+import { Bridge } from "../exthost/bridge.ts";
+import { chordMatches } from "../shared/keybinding.ts";
+import type { Contributes } from "../shared/menus.ts";
+import type { Keybinding } from "../shared/keybinding.ts";
+import type { ThemeKind } from "../shared/theme.ts";
+import { rewriteArgusUri } from "../shared/argusUri.ts";
+import { HostHub } from "./hostHub.ts";
+import { StateFile } from "./jsonFile.ts";
+import { LayoutStore } from "./layoutStore.ts";
+import { LogFiles } from "./logFiles.ts";
+import { notificationFor, shouldNotify } from "./notifications.ts";
+import { fitBounds, BoundsStore } from "./recentFolders.ts";
+import type { RecentFolders } from "./recentFolders.ts";
+import { SecretStore } from "./secretStore.ts";
+import { SettingsStore } from "./settingsStore.ts";
+import { attentionCount } from "./tray.ts";
+import type { PanelEntry } from "./webviewProtocol.ts";
+
+export const SHELL_CHANNEL = "argus:shell";
+const FORWARDED_FROM_SHELL = new Set(["shell.ready", "webview.loaded", "webview.message", "webview.viewState", "webview.state", "webview.closed", "statusbar.click", "tree.event", "quickinput.event", "progress.cancel", "command.run"]);
+const FORWARDED_TO_SHELL = new Set([
+  "webview.create", "webview.html", "webview.options", "webview.title", "webview.icon", "webview.postMessage", "webview.reveal", "webview.dispose",
+  "log.append", "log.replace", "log.show", "statusbar.set", "statusbar.dispose",
+  "tree.register", "tree.props", "tree.refresh", "tree.reveal", "tree.reply", "tree.dispose",
+  "quickinput.show", "quickinput.update", "quickinput.hide", "progress.start", "progress.report", "progress.end",
+  "context.set", "commands.changed", "exthost.activated", "exthost.failed"
+]);
+
+export const workspaceKeyOf = (folder: string | undefined) => createHash("sha256").update(folder ?? "").digest("hex").slice(0, 16);
+
+export interface AppServices {
+  userData: string;
+  extensionRoot: string;
+  contributes: Contributes;
+  keybindings: Keybinding[];
+  closeToTray(): boolean;
+  hub: HostHub;
+  globalState: StateFile;
+  secrets: SecretStore;
+  bounds: BoundsStore;
+  recent: RecentFolders;
+  userSettingsFile: string;
+  themeKind(): ThemeKind;
+  isQuitting(): boolean;
+  visibleCount(): number;
+  // Another window (or this one, if the folder is already open) for vscode.openFolder.
+  openFolder(folder: string): void;
+  panel(id: string): PanelEntry | undefined;
+  statusChanged(): void;
+  // The BrowserWindow exists: route its page's messages here (before it loads, so nothing is missed).
+  attach(window: AppWindow): void;
+  closed(window: AppWindow): void;
+  platform: string;
+}
+
+export interface AppWindowOptions {
+  id: string;
+  folder?: string;
+  // Offset a window with no saved position from this one.
+  cascadeFrom?: BrowserWindow;
+}
+
+export class AppWindow {
+  readonly id: string;
+  readonly folder: string | undefined;
+  readonly key: string;
+  readonly panels = new Map<string, PanelEntry>();
+  readonly statusItems = new Map<string, { text: string; visible: boolean }>();
+  window!: BrowserWindow;
+  private readonly services: AppServices;
+  private host: UtilityProcess | undefined;
+  private bridge: Bridge | undefined;
+  private hostState: { kind: "activated" | "failed"; error?: string } | undefined;
+  private knownCommands: string[] = [];
+  private shellReadyCount = 0;
+  private readyListeners: Array<() => void> = [];
+  private pendingLinks: string[] = [];
+  private nextShellRequest = 1;
+  private readonly shellRequests = new Map<number, (value: unknown) => void>();
+  private logs!: LogFiles;
+  private settings!: SettingsStore;
+  private watchers: fs.FSWatcher[] = [];
+  private settingsTimer: NodeJS.Timeout | undefined;
+  private boundsTimer: NodeJS.Timeout | undefined;
+  private removeFromHub: (() => void) | undefined;
+  private shutdownPromise: Promise<void> | undefined;
+  private activated = false;
+
+  constructor(services: AppServices, options: AppWindowOptions) {
+    this.services = services;
+    this.id = options.id;
+    this.folder = options.folder && fs.existsSync(options.folder) ? options.folder : undefined;
+    this.key = workspaceKeyOf(this.folder);
+    this.cascadeFrom = options.cascadeFrom;
+    this.missingFolder = options.folder && !this.folder ? options.folder : undefined;
+  }
+  private readonly cascadeFrom: BrowserWindow | undefined;
+  private readonly missingFolder: string | undefined;
+
+  get webContentsId(): number {
+    return this.window.webContents.id;
+  }
+
+  attention(): number {
+    return attentionCount(this.statusItems.values());
+  }
+
+  isAlive(): boolean {
+    return Boolean(this.window) && !this.window.isDestroyed();
+  }
+
+  onShellReady(listener: () => void): void {
+    this.readyListeners.push(listener);
+  }
+
+  // Window-page request that waits for an answer (a toast with buttons).
+  askShell<T>(method: string, params: unknown): Promise<T> {
+    return new Promise<T>((resolve) => {
+      const id = this.nextShellRequest++;
+      this.shellRequests.set(id, resolve as (value: unknown) => void);
+      this.sendToShell({ kind: "request", id, method, params });
+    });
+  }
+
+  private sendToShell(message: unknown): void {
+    if (this.isAlive()) {
+      this.window.webContents.send(SHELL_CHANNEL, message);
+    }
+  }
+  shellEvent(name: string, params: unknown): void {
+    this.sendToShell({ kind: "event", name, params });
+  }
+
+  appLog(text: string): void {
+    this.logs.append("Argus Desktop", text);
+    this.shellEvent("log.append", { channel: "Argus Desktop", text });
+  }
+
+  show(): void {
+    if (!this.isAlive()) {
+      return;
+    }
+    if (this.window.isMinimized()) {
+      this.window.restore();
+    }
+    this.window.show();
+    this.window.focus();
+  }
+
+  // An argus:// link (already rewritten): the host gets it once it has activated.
+  deliverLink(link: string): void {
+    this.show();
+    const rewritten = rewriteArgusUri(link) ?? link;
+    if (this.activated && this.bridge) {
+      this.bridge.notify("uri.open", { uri: rewritten });
+    } else {
+      this.pendingLinks.push(rewritten);
+    }
+  }
+
+  runCommand(command: string, args: unknown[] = []): void {
+    this.bridge?.notify("command.run", { command, args });
+  }
+
+  private flatSettings(): Record<string, unknown> {
+    const current = this.settings.read();
+    return { ...current.user, ...current.workspace };
+  }
+
+  async start(): Promise<void> {
+    const { services } = this;
+    const userData = services.userData;
+    this.logs = new LogFiles(path.join(userData, "logs", this.folder ? this.key : "no-folder"));
+    const layoutStore = new LayoutStore(path.join(userData, "layouts"), this.key);
+    const layout = layoutStore.load();
+    const workspaceState = new StateFile(path.join(userData, "workspaceState", `${this.folder ? this.key : "no-folder"}.json`));
+    this.settings = new SettingsStore(services.userSettingsFile, this.folder);
+    const settings = this.settings;
+    if (this.missingFolder) {
+      this.logs.append("Argus Desktop", `${this.missingFolder} does not exist; opening without a folder.\n`);
+    }
+
+    const saved = this.services.bounds.load(this.key);
+    const fitted = saved ? fitBounds(saved, screen.getAllDisplays().map((display) => display.workArea)) : undefined;
+    let position: { x?: number; y?: number } = fitted && fitted.x !== undefined ? { x: fitted.x, y: fitted.y } : {};
+    if (!fitted && this.cascadeFrom && !this.cascadeFrom.isDestroyed()) {
+      const around = this.cascadeFrom.getBounds();
+      position = { x: around.x + 32, y: around.y + 32 };
+    }
+    const window = new BrowserWindow({
+      width: fitted?.width ?? 1280,
+      height: fitted?.height ?? 820,
+      ...position,
+      title: this.folder ? `${path.basename(this.folder)} - Argus Desktop` : "Argus Desktop",
+      backgroundColor: services.themeKind() === "dark" ? "#1f1f1f" : "#ffffff",
+      show: false,
+      webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false }
+    });
+    this.window = window;
+    services.attach(this);
+    if (fitted?.maximized) {
+      window.maximize();
+    }
+    window.once("ready-to-show", () => window.show());
+    window.webContents.setWindowOpenHandler(({ url }) => {
+      if (/^https?:/i.test(url)) {
+        void shell.openExternal(url);
+      }
+      return { action: "deny" };
+    });
+    // Nothing but our own pages may load in the window or its frames.
+    window.webContents.on("will-frame-navigate", (event) => {
+      if (!/^argus-(shell|webview):/i.test(event.url)) {
+        event.preventDefault();
+      }
+    });
+    // Shortcuts are caught here, before the page or a webview frame sees them, so they work wherever the focus is.
+    window.webContents.on("before-input-event", (event, input) => {
+      if (input.type !== "keyDown") {
+        return;
+      }
+      const hit = services.keybindings.find((binding) => chordMatches(binding.chord, input));
+      if (hit) {
+        event.preventDefault();
+        this.shellEvent("shell.key", { command: hit.command, args: hit.args, when: hit.when });
+      }
+    });
+    window.on("focus", () => this.bridge?.notify("window.focus", { focused: true }));
+    window.on("blur", () => this.bridge?.notify("window.focus", { focused: false }));
+    // Close to tray: the window hides, the extension host and the chats keep running. Only the last visible window
+    // does that; closing one of several really closes it.
+    window.on("close", (event) => {
+      this.saveBounds();
+      if (!services.isQuitting() && services.closeToTray() && services.visibleCount() <= 1) {
+        event.preventDefault();
+        window.hide();
+      }
+    });
+    const scheduleBounds = () => {
+      clearTimeout(this.boundsTimer);
+      this.boundsTimer = setTimeout(() => this.saveBounds(), 500);
+    };
+    window.on("resize", scheduleBounds);
+    window.on("move", scheduleBounds);
+    // A crashed or killed window page is reloaded; its panels, tabs, status bar and tree state are replayed by the
+    // extension host when the new page says it is ready (the same path as a second shell.ready).
+    window.webContents.on("render-process-gone", (_event, details) => {
+      this.appLog(`The window page stopped (${details.reason}); reloading it.\n`);
+      if (!services.isQuitting() && !window.isDestroyed()) {
+        void window.loadURL("argus-shell://app/index.html").catch((error) => this.appLog(`Reloading the window page failed: ${error}\n`));
+      }
+    });
+    window.on("closed", () => {
+      clearTimeout(this.boundsTimer);
+      for (const resolve of this.shellRequests.values()) {
+        resolve(undefined);
+      }
+      this.shellRequests.clear();
+      services.closed(this);
+    });
+
+    // The extension host.
+    const hostLog = (line: string) => this.appLog(`[exthost] ${line}\n`);
+    const child = utilityProcess.fork(path.join(__dirname, "exthost.js"), [], { serviceName: "Argus extension host", stdio: "pipe", env: { ...process.env } as Record<string, string> });
+    this.host = child;
+    child.stdout?.on("data", (chunk) => hostLog(String(chunk).trimEnd()));
+    child.stderr?.on("data", (chunk) => hostLog(String(chunk).trimEnd()));
+    child.on("exit", (code) => {
+      hostLog(`exited with code ${code}`);
+      this.host = undefined;
+      if (!services.isQuitting() && this.isAlive()) {
+        this.shellEvent("shell.notice", { severity: "error", message: `The Argus extension host stopped (exit code ${code}). Close the window and open it again.` });
+      }
+    });
+    const bridge = new Bridge(
+      {
+        post: (message) => child.postMessage(message),
+        listen(listener) {
+          const wrapped = (message: unknown) => listener(message);
+          child.on("message", wrapped);
+          return () => void child.off("message", wrapped);
+        }
+      },
+      hostLog
+    );
+    this.bridge = bridge;
+    this.removeFromHub = services.hub.add({
+      id: this.id,
+      folder: this.folder,
+      notify: (name, params) => bridge.notify(name, params),
+      readSettings: () => settings.read(),
+      notifyShell: (name, params) => this.shellEvent(name, params)
+    });
+
+    // Events the window page needs to see (and the log files).
+    for (const name of FORWARDED_TO_SHELL) {
+      bridge.on(name, (params) => {
+        if (name === "log.append") {
+          this.logs.append(params.channel, params.text);
+        } else if (name === "log.replace") {
+          this.logs.replace(params.channel, params.text);
+        } else if (name === "commands.changed") {
+          this.knownCommands = params.commands;
+        } else if (name === "statusbar.set") {
+          this.statusItems.set(params.id, { text: params.text, visible: params.visible });
+          services.statusChanged();
+        } else if (name === "statusbar.dispose") {
+          this.statusItems.delete(params.id);
+          services.statusChanged();
+        } else if (name === "webview.create") {
+          // A replay for a reloaded window page names a panel that is already known: keep its page and state.
+          const known = this.panels.get(params.id);
+          this.panels.set(params.id, { html: known?.html ?? "", seq: known?.seq ?? 0, roots: params.options?.localResourceRoots ?? known?.roots ?? [], state: params.state ?? known?.state });
+        } else if (name === "webview.html") {
+          const entry = this.panels.get(params.id);
+          if (entry) {
+            entry.html = params.html;
+            entry.seq = params.seq;
+          }
+        } else if (name === "webview.options") {
+          const entry = this.panels.get(params.id);
+          if (entry) {
+            entry.roots = params.options.localResourceRoots;
+          }
+        } else if (name === "webview.dispose") {
+          this.panels.delete(params.id);
+        } else if (name === "exthost.activated") {
+          this.hostState = { kind: "activated" };
+          this.activated = true;
+          // The window opens on the board, unless last time's layout has it as a tab.
+          if (!layout.tabs.some((tab) => tab.viewType === "argusControlCenter")) {
+            bridge.notify("command.run", { command: "argus.openControlCenter", args: [] });
+          }
+          for (const link of this.pendingLinks.splice(0)) {
+            bridge.notify("uri.open", { uri: link });
+          }
+        } else if (name === "exthost.failed") {
+          this.hostState = { kind: "failed", error: params.error };
+          this.appLog(`Extension failed to activate: ${params.error}\n`);
+        }
+        this.shellEvent(name, params);
+      });
+    }
+
+    // State the host asks us to keep. globalState, user settings and secrets are the app's: every other window's
+    // host hears about a change (HostHub).
+    bridge.handle("state.update", ({ scope, key, value }) => {
+      (scope === "global" ? services.globalState : workspaceState).update(key, value);
+      services.hub.stateChanged(this.id, scope, key, value);
+    });
+    bridge.handle("settings.update", async ({ scope, key, value }) => {
+      await settings.update(scope, key, value);
+      services.hub.settingsChanged(this.id, scope);
+    });
+    bridge.handle("layout.save", ({ layout: next, final }) => layoutStore.save(next, { final: Boolean(final) }));
+    bridge.handle("secrets.get", ({ key }) => services.secrets.get(key));
+    bridge.handle("secrets.store", ({ key, value }) => {
+      services.secrets.store(key, value);
+      services.hub.secretsChanged(this.id, key);
+    });
+    bridge.handle("secrets.delete", ({ key }) => {
+      services.secrets.delete(key);
+      services.hub.secretsChanged(this.id, key);
+    });
+    bridge.handle("recent.list", () => services.recent.list());
+    bridge.handle("clipboard.write", ({ text }) => clipboard.writeText(String(text)));
+    bridge.handle("clipboard.read", () => clipboard.readText());
+    bridge.handle("shell.openExternal", async ({ url }: { url: string }) => {
+      if (/^file:/i.test(url)) {
+        return (await shell.openPath(fileURLToPath(url))) === "";
+      }
+      if (/^(https?|mailto):/i.test(url)) {
+        await shell.openExternal(url);
+        return true;
+      }
+      this.appLog(`Refused to open ${url.split(":")[0]}: link.\n`);
+      return false;
+    });
+
+    // Dialogs: native, over the window.
+    const parent = () => (this.isAlive() ? this.window : undefined);
+    const showOpen = (properties: Electron.OpenDialogOptions["properties"], more: Electron.OpenDialogOptions = {}) => {
+      const dialogOptions: Electron.OpenDialogOptions = { ...more, properties };
+      const target = parent();
+      return target ? dialog.showOpenDialog(target, dialogOptions) : dialog.showOpenDialog(dialogOptions);
+    };
+    bridge.handle("dialog.pickFolder", async () => {
+      const result = await showOpen(["openDirectory", "createDirectory"], { title: "Choose a folder" });
+      return result.canceled ? undefined : result.filePaths[0];
+    });
+    bridge.handle("dialog.open", async (params: { canSelectFiles?: boolean; canSelectFolders?: boolean; canSelectMany?: boolean; openLabel?: string; title?: string; defaultUri?: string; filters?: Record<string, string[]> }) => {
+      const properties: NonNullable<Electron.OpenDialogOptions["properties"]> = [];
+      if (params.canSelectFiles ?? true) {
+        properties.push("openFile");
+      }
+      if (params.canSelectFolders) {
+        properties.push("openDirectory");
+      }
+      if (params.canSelectMany) {
+        properties.push("multiSelections");
+      }
+      const result = await showOpen(properties, {
+        title: params.title,
+        buttonLabel: params.openLabel,
+        defaultPath: params.defaultUri,
+        filters: params.filters ? Object.entries(params.filters).map(([name, extensions]) => ({ name, extensions })) : undefined
+      });
+      return result.canceled ? undefined : result.filePaths;
+    });
+    bridge.handle("dialog.save", async (params: { title?: string; saveLabel?: string; defaultUri?: string; filters?: Record<string, string[]> }) => {
+      const saveOptions: Electron.SaveDialogOptions = {
+        title: params.title,
+        buttonLabel: params.saveLabel,
+        defaultPath: params.defaultUri,
+        filters: params.filters ? Object.entries(params.filters).map(([name, extensions]) => ({ name, extensions })) : undefined
+      };
+      const target = parent();
+      const result = target ? await dialog.showSaveDialog(target, saveOptions) : await dialog.showSaveDialog(saveOptions);
+      return result.canceled ? undefined : result.filePath;
+    });
+
+    // A message that arrives while the window is not in front also goes to the OS notification centre; clicking it
+    // brings the window forward.
+    const liveNotifications = new Set<Electron.Notification>();
+    const notifyIfBackground = (params: { severity: "info" | "warning" | "error"; message: string; detail?: string }) => {
+      const target = parent();
+      if (!shouldNotify({ windowFocused: Boolean(target?.isFocused()), supported: Notification.isSupported(), disabled: Boolean(process.env.ARGUS_DESKTOP_NO_NOTIFICATIONS) })) {
+        return;
+      }
+      const notification = new Notification({ ...notificationFor(params), silent: params.severity === "info" });
+      liveNotifications.add(notification);
+      notification.on("click", () => this.show());
+      notification.on("close", () => liveNotifications.delete(notification));
+      notification.show();
+    };
+
+    // Messages: a modal one is a native dialog, any other a toast in the window.
+    bridge.handle("ui.showMessage", async (params: { severity: "info" | "warning" | "error"; message: string; modal: boolean; detail?: string; items: Array<{ handle: number; title: string; isCloseAffordance?: boolean }> }) => {
+      if (!params.modal) {
+        notifyIfBackground(params);
+        return this.askShell<number | undefined>("ui.showMessage", params);
+      }
+      const buttons = params.items.map((item) => item.title);
+      const close = params.items.findIndex((item) => item.isCloseAffordance);
+      let cancelId = close;
+      if (close < 0) {
+        buttons.push(params.items.length ? "Cancel" : "OK");
+        cancelId = params.items.length ? buttons.length - 1 : 0;
+      }
+      const messageOptions: Electron.MessageBoxOptions = { type: params.severity === "info" ? "info" : params.severity === "warning" ? "warning" : "error", message: params.message, detail: params.detail, buttons, cancelId, defaultId: 0, noLink: true };
+      const target = parent();
+      const result = target ? await dialog.showMessageBox(target, messageOptions) : await dialog.showMessageBox(messageOptions);
+      const picked = params.items[result.response];
+      return picked && result.response !== close ? picked.handle : undefined;
+    });
+
+    // VS Code's own commands that Argus calls.
+    bridge.handle("command.execute", async ({ command, args }: { command: string; args?: unknown[] }) => {
+      switch (command) {
+        case "workbench.action.openSettings":
+          // The Argus settings live in the Control Center's Settings tab (which has no way to take a search query).
+          bridge.notify("command.run", { command: "argus.openSettings", args: [] });
+          return undefined;
+        case "workbench.action.openSettingsJson": {
+          const file = services.userSettingsFile;
+          if (!fs.existsSync(file)) {
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            fs.writeFileSync(file, "{}\n");
+          }
+          await shell.openPath(file);
+          return undefined;
+        }
+        case "workbench.action.openEditorAtIndex":
+          this.shellEvent("tab.focusIndex", { index: Number(args?.[0] ?? 0) });
+          return undefined;
+        case "vscode.openFolder": {
+          const target = folderPath(args?.[0]);
+          if (!target) {
+            throw new Error("vscode.openFolder needs a folder.");
+          }
+          // A new window, or the existing one when that folder is already open.
+          services.openFolder(target);
+          return undefined;
+        }
+        default:
+          if (/^workbench\.action\.focus.*EditorGroup$/.test(command)) {
+            // One group of tabs: it is the one with the focus already.
+            return undefined;
+          }
+          throw new Error(`command '${command}' not found`);
+      }
+    });
+
+    // Settings edited outside the app (settings.json, the workspace's .vscode/settings.json).
+    const settingsChanged = () => {
+      clearTimeout(this.settingsTimer);
+      this.settingsTimer = setTimeout(() => {
+        const current = settings.readIfValid();
+        if (current) {
+          bridge.notify("settings.changed", current);
+          this.shellEvent("settings.changed", { settings: { ...current.user, ...current.workspace } });
+        } else {
+          this.appLog("settings.json could not be read; keeping the last good settings.\n");
+        }
+      }, 150);
+    };
+    // Watch the folder: editors replace the file by renaming, which ends a watch on the file itself.
+    const watchFile = (file: string): boolean => {
+      try {
+        const name = path.basename(file);
+        const watcher = fs.watch(path.dirname(file), (_event, changed) => {
+          if (!changed || changed === name) {
+            settingsChanged();
+          }
+        });
+        watcher.on("error", () => {});
+        this.watchers.push(watcher);
+        return true;
+      } catch (error) {
+        this.appLog(`Not watching ${file}: ${(error as Error).message}\n`);
+        return false;
+      }
+    };
+    watchFile(services.userSettingsFile);
+    const workspaceFile = settings.workspaceFile;
+    if (workspaceFile) {
+      // Never create <folder>/.vscode: if it is missing, wait for it to appear.
+      const dir = path.dirname(workspaceFile);
+      if (fs.existsSync(dir)) {
+        watchFile(workspaceFile);
+      } else {
+        try {
+          const parentWatcher = fs.watch(path.dirname(dir), (_event, changed) => {
+            if (changed === path.basename(dir) && fs.existsSync(dir)) {
+              parentWatcher.close();
+              this.watchers.splice(this.watchers.indexOf(parentWatcher), 1);
+              watchFile(workspaceFile);
+              settingsChanged();
+            }
+          });
+          parentWatcher.on("error", () => {});
+          this.watchers.push(parentWatcher);
+        } catch (error) {
+          this.appLog(`Not watching ${workspaceFile}: ${(error as Error).message}\n`);
+        }
+      }
+    }
+
+    bridge.notify("init", {
+      extensionRoot: services.extensionRoot,
+      userDataDir: userData,
+      unpackaged: !app.isPackaged,
+      folders: this.folder ? [this.folder] : [],
+      settings: settings.read(),
+      globalState: services.globalState.all(),
+      workspaceState: workspaceState.all(),
+      layout,
+      focused: true,
+      themeKind: services.themeKind() === "light" ? 1 : 2
+    });
+    if (!fs.existsSync(path.join(services.extensionRoot, "out", "extension.js"))) {
+      hostLog("out/extension.js is missing; run npm run compile first.");
+    }
+    await window.loadURL("argus-shell://app/index.html");
+    if (process.env.ARGUS_DESKTOP_DEVTOOLS) {
+      window.webContents.openDevTools({ mode: "detach" });
+    }
+  }
+
+  // Messages from this window's page (ipcMain, routed by the sender).
+  onShellMessage(message: { kind: string; name?: string; params?: any; id?: number; result?: unknown }): void {
+    const bridge = this.bridge;
+    if (!bridge) {
+      return;
+    }
+    if (message.kind === "response") {
+      this.shellRequests.get(message.id as number)?.(message.result);
+      this.shellRequests.delete(message.id as number);
+      return;
+    }
+    if (message.kind !== "event" || !message.name) {
+      return;
+    }
+    if (message.name === "shell.ready") {
+      // A second shell.ready is a reloaded page (a crash): answers it was waiting for will never come.
+      if (this.shellReadyCount++ > 0) {
+        for (const resolve of this.shellRequests.values()) {
+          resolve(undefined);
+        }
+        this.shellRequests.clear();
+      }
+      this.shellEvent("shell.init", { theme: this.services.themeKind(), logs: this.logs.snapshot(), commands: this.knownCommands, folder: this.folder, host: this.hostState, contributes: this.services.contributes, keybindings: this.services.keybindings, platform: process.platform, settings: this.flatSettings() });
+      if (this.shellReadyCount === 1) {
+        for (const listener of this.readyListeners.splice(0)) {
+          listener();
+        }
+      }
+    }
+    if (message.name === "shell.edit") {
+      const contents = this.window.webContents;
+      const action = message.params?.action;
+      if (action === "cut" || action === "copy" || action === "paste" || action === "selectAll") {
+        const run = { cut: () => contents.cut(), copy: () => contents.copy(), paste: () => contents.paste(), selectAll: () => contents.selectAll() };
+        run[action as keyof typeof run]();
+      }
+      return;
+    }
+    if (message.name === "webview.state") {
+      const entry = this.panels.get(message.params?.id);
+      if (entry) {
+        entry.state = message.params.state;
+      }
+    }
+    if (FORWARDED_FROM_SHELL.has(message.name)) {
+      if (message.name === "webview.closed") {
+        this.panels.delete(message.params?.id);
+      }
+      bridge.notify(message.name, message.params);
+    }
+  }
+
+  themeChanged(kind: ThemeKind): void {
+    this.shellEvent("theme.changed", { kind });
+  }
+
+  private saveBounds(): void {
+    if (!this.isAlive()) {
+      return;
+    }
+    const normal = this.window.getNormalBounds();
+    this.services.bounds.save(this.key, { x: normal.x, y: normal.y, width: normal.width, height: normal.height, maximized: this.window.isMaximized() });
+  }
+
+  // Lets the extension dispose itself (it saves the layout first), then stops the process. Never waits more than 3s.
+  shutdown(): Promise<void> {
+    this.shutdownPromise ??= (async () => {
+      this.removeFromHub?.();
+      clearTimeout(this.settingsTimer);
+      this.watchers.forEach((watcher) => watcher.close());
+      this.watchers = [];
+      const child = this.host;
+      const bridge = this.bridge;
+      if (!child || !bridge) {
+        return;
+      }
+      await Promise.race([bridge.call("shutdown").catch(() => {}), new Promise((resolve) => setTimeout(resolve, 3000))]);
+      child.kill();
+    })();
+    return this.shutdownPromise;
+  }
+}
+
+function folderPath(argument: unknown): string | undefined {
+  if (typeof argument === "string") {
+    return argument;
+  }
+  if (argument && typeof argument === "object" && typeof (argument as { path?: unknown }).path === "string") {
+    return URI.from({ scheme: (argument as { scheme?: string }).scheme ?? "file", path: (argument as { path: string }).path }).fsPath;
+  }
+  return undefined;
+}
+
