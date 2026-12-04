@@ -17,7 +17,9 @@ import { configScalar } from "../desktop/shared/product.ts";
 const args = process.argv.slice(2);
 const dirOnly = args.includes("--dir");
 const noCompile = args.includes("--no-compile");
-const env = { ...process.env };
+// A secret that does not exist reaches a workflow step as an empty string. Drop those so electron-builder never sees an
+// empty CSC_LINK or APPLE_ID and takes the build for a signed one.
+const env = Object.fromEntries(Object.entries(process.env).filter(([, value]) => value !== ""));
 const has = (...names) => names.every((name) => Boolean(env[name]));
 
 // What the platform's signing needs, as electron-builder CLI overrides plus a line for the log.
