@@ -126,7 +126,7 @@ It is not released yet, so there is no `changes/` entry.
 - `desktop/main/` is the Electron main process (`index.ts`, bundled to `out/desktop/main.js`). It opens one window,
   starts the extension host with `utilityProcess`, and owns the shared state: `globalState` and `workspaceState` (JSON
   in the user data folder, atomic writes), user settings (`settings.json` there; workspace-scope `argus.*` keys are read
-  from and written to `<folder>/.vscode/settings.json`, and a file with comments is never rewritten), secrets
+  from and written to `<folder>/.vscode/settings.json`, and only the changed key is edited, so comments and formatting are kept; a file that can't be parsed is refused, not overwritten), secrets
   (`safeStorage`), native dialogs (`modal: true` messages, open/save/folder), the clipboard and `shell.openExternal`.
   The pieces that don't need Electron (`webviewProtocol.ts`, `settingsStore.ts`, `secretStore.ts`, `jsonFile.ts`,
   `logFiles.ts`) are tested in `test/desktopMain.test.ts`. `--folder <path>` opens the window on that folder; with no
@@ -159,7 +159,7 @@ Stop the daemon the app starts on a private socket when you are done; it outlive
 first) drives the real app with Playwright's `_electron`. It builds a temp home with three fixture sessions (written by
 the real session hook), a private `ARGUS_CHAT_SOCKET` and a temp user data folder, then checks that the board lists the
 sessions, the Settings and Plugins tabs switch, a chat tab opens and renders its composer, the daemon was started by
-`desktopDaemonLaunch`, and there are no console or page errors. It stops that daemon and removes the temp folders at the
+`desktopDaemonLaunch`, and there are no console or page errors. It gives up after 100s (`SMOKE_DEADLINE_MS`) so cleanup always runs, and sets `argus.chat.backgroundIdleMinutes` to 0 so a missed daemon exits by itself. It stops that daemon and removes the temp folders at the
 end. `SMOKE_KEEP=1` keeps the temp folder, `SMOKE_DEBUG=1` prints tabs, toasts and the Logs tab after opening the chat.
 
 
