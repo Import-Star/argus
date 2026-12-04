@@ -77,7 +77,8 @@ await sandbox.run(async ({ userData, work, work2 }) => {
   const third = path.join(path.dirname(work), "work3");
   fs.mkdirSync(third, { recursive: true });
   const electronPath = createRequire(import.meta.url)("electron");
-  const launched = spawnSync(electronPath, ["out/desktop/main.js", "--folder", third], { cwd: sandbox.env.PWD ?? process.cwd(), env: sandbox.env, timeout: 30000 });
+  // Playwright adds --no-sandbox for the app it starts; this plain launch needs it too on a Linux runner (root, or a chrome-sandbox that is not setuid).
+  const launched = spawnSync(electronPath, [...(process.platform === "linux" ? ["--no-sandbox"] : []), "out/desktop/main.js", "--folder", third], { cwd: sandbox.env.PWD ?? process.cwd(), env: sandbox.env, timeout: 30000 });
   assert.equal(launched.status, 0, "the second instance did not exit");
   const deadline = Date.now() + 20000;
   while ((await windows()).length < 3 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 200));

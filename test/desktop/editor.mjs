@@ -76,6 +76,11 @@ await sandbox.run(async ({ userData, work }) => {
   await win.locator(".editor-pane:not(.hidden) .cm-content").waitFor({ timeout: 5000 });
   assert.ok((await editorText()).includes("Some **text** here."), "the file's text is shown");
   assert.ok((await win.locator(".editor-pane:not(.hidden) .cm-line span").count()) > 0, "markdown is highlighted");
+  // The app follows the OS theme, and a CI runner is light: ask for dark so the check does not depend on the machine.
+  await sandbox.app.evaluate(({ nativeTheme }) => {
+    nativeTheme.themeSource = "dark";
+  });
+  await win.waitForFunction(() => getComputedStyle(document.querySelector(".editor-pane:not(.hidden) .cm-editor")).backgroundColor === "rgb(31, 31, 31)", undefined, { timeout: 5000 }).catch(() => {});
   const background = await win.locator(".editor-pane:not(.hidden) .cm-editor").evaluate((element) => getComputedStyle(element).backgroundColor);
   assert.equal(background, "rgb(31, 31, 31)", "the editor takes the dark theme's background");
   await probeHas("probe: open notes.md markdown");

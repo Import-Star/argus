@@ -56,6 +56,16 @@ jobs:
       - name: Build the unpacked desktop app
         run: node scripts/desktop-dist.mjs --dir --no-compile
 
+      # Starts that unpacked build on a temp home (board, a chat and its daemon, hooks, a terminal). Not on macOS: this is untested there
+      # (an unsigned Apple silicon build may not start); the manual check covers it.
+      - name: Smoke-test the unpacked desktop app
+        if: runner.os == 'Windows'
+        run: npm run test:desktop:packaged
+
+      - name: Smoke-test the unpacked desktop app (Linux, under xvfb)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:desktop:packaged
+
       # Each plugin under plugins/ builds and tests on its own, as the publish workflow does.
       - name: Build and test plugins
         shell: bash

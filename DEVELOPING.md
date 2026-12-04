@@ -472,7 +472,7 @@ artifacts. The `finish` job merges them into `latest-mac.yml`, uploads it and pu
 published releases. `dry_run` builds the .vsix and all installers and keeps them as workflow artifacts, with no tag, release or
 Marketplace publish. If a desktop job fails after the Marketplace publish, re-run the failed jobs: uploads use `--clobber`, and the
 release stays a draft until `finish` passes. `ci.yml` runs `npm run test:desktop` (under `xvfb-run` on Linux) and an unpacked build on
-every pull request. Both workflows were checked with actionlint but can only be run on GitHub.
+every pull request, then the packaged smoke test on Windows and Linux (not macOS, untested there). The test scripts run on a CI runner because the harness stands in a fake `claude` (a path in `argus.chat.claudePath`) when none is installed, asks for the dark theme where a check needs it, and passes `--no-sandbox` to a plain Linux launch. Both workflows were checked with actionlint but can only be run on GitHub.
 
 ### Auto-update
 

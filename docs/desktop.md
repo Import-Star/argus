@@ -18,7 +18,7 @@ Download the file for your system from the [latest release](https://github.com/I
 | Windows 10 or 11 (x64) | `Argus-Desktop-Setup-X.Y.Z-x64.exe` | Installs for your user only, no administrator rights. |
 | macOS (Apple silicon) | `Argus-Desktop-X.Y.Z-mac-arm64.dmg` | Drag it to Applications. |
 | macOS (Intel) | `Argus-Desktop-X.Y.Z-mac-x64.dmg` | |
-| Linux (x64) | `Argus-Desktop-X.Y.Z-linux-x64.AppImage` or `.deb` | AppImage: `chmod +x` it, then run it. deb: `sudo apt install ./file.deb`. |
+| Linux (x64) | `Argus-Desktop-X.Y.Z-linux-x86_64.AppImage` or `Argus-Desktop-X.Y.Z-linux-amd64.deb` | AppImage: `chmod +x` it, then run it. deb: `sudo apt install ./file.deb`. |
 
 You also need [Node.js](https://nodejs.org) 24 or newer and [Claude Code](https://code.claude.com/docs/en/setup),
 the same as for the extension: the session hook and the chat background process run on system Node.
@@ -76,7 +76,7 @@ On the first start Argus Desktop asks once whether to copy your `argus.*` settin
 ## Uninstalling
 
 Uninstall like any app (Windows: Settings > Apps; macOS: delete from Applications; Linux: delete the AppImage or
-`sudo apt remove argus-desktop`). The app data folder above is kept, so a reinstall finds your layout and settings;
+remove the package with your package manager). The app data folder above is kept, so a reinstall finds your layout and settings;
 delete it to remove them. The hook entries in `~/.claude/settings.json` are removed when the last Argus app (this one,
 VS Code or another) is gone, and session records under `~/.claude/argus/sessions` are always kept.
 

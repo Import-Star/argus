@@ -82,7 +82,21 @@ export function createSandbox(name, { titles, stopLast = false, deadlineMs = 100
   }
 
   // A missed daemon stops itself 10s after the app goes away; the default keeps it for an hour.
-  const idleSetting = '  "argus.chat.backgroundIdleMinutes": 0,';
+  // A runner (CI) has no Claude Code installed, and without one the chat refuses to start. Such a machine gets a stand-in that
+  // only has to exist: the scripts open and restore chats but never send a prompt. A machine that has one uses its own.
+  const hasClaude = spawnSync(process.platform === "win32" ? "where" : "which", [process.platform === "win32" ? "claude.exe" : "claude"], { encoding: "utf8" }).status === 0 || fs.existsSync(path.join(os.homedir(), ".local", "bin", process.platform === "win32" ? "claude.exe" : "claude"));
+  let claudeLine = "";
+  if (!hasClaude) {
+    const stub = path.join(tmp, "bin", process.platform === "win32" ? "claude.exe" : "claude");
+    fs.mkdirSync(path.dirname(stub), { recursive: true });
+    if (process.platform === "win32") {
+      fs.copyFileSync(process.execPath, stub); // node.exe: `--version` prints a version, which is all that is asked
+    } else {
+      fs.writeFileSync(stub, ["#!/bin/sh", "[ \"$1\" = \"--version\" ] && echo \"2.1.0 (Claude Code)\"", "exit 0", ""].join("\n"), { mode: 0o755 });
+    }
+    claudeLine = `\n  "argus.chat.claudePath": ${JSON.stringify(stub)},`;
+  }
+  const idleSetting = `  "argus.chat.backgroundIdleMinutes": 0,${claudeLine}`;
   if (!noSettingsFile) {
     fs.writeFileSync(path.join(userData, "settings.json"), `{\n${idleSetting}\n}\n`);
   }
