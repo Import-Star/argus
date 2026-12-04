@@ -117,6 +117,20 @@ describe("login shell PATH", () => {
     });
     assert.ok(parseShellPath(raw), `no PATH parsed from ${JSON.stringify(raw)}`);
   });
+  for (const shellPath of ["/bin/sh", "/bin/bash", "/usr/bin/zsh", "/usr/bin/fish"]) {
+    it(`the real command parses under ${shellPath} (skipped when not installed)`, { skip: process.platform === "win32" || !fs.existsSync(shellPath) }, async () => {
+      const env: NodeJS.ProcessEnv = { SHELL: shellPath, PATH: "/usr/bin:/bin" };
+      let raw = "";
+      await applyLoginShellPath(env, process.platform, (file, args, options, callback) => {
+        execFile(file, args, options, (error, stdout) => {
+          raw = String(stdout);
+          callback(error, String(stdout));
+        });
+        return undefined;
+      });
+      assert.ok(parseShellPath(raw), `no PATH parsed from ${JSON.stringify(raw)}`);
+    });
+  }
   it("does nothing on Windows", async () => {
     const env: NodeJS.ProcessEnv = { SHELL: "bash", PATH: "C:\\x" };
     assert.equal(await applyLoginShellPath(env, "win32", () => assert.fail("must not run")), false);
