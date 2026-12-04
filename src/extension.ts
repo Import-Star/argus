@@ -47,8 +47,12 @@ function cardOf(arg: unknown): SessionCard | undefined {
 
 export function activate(context: vscode.ExtensionContext): ArgusApi {
   // Lets uninstall in another Argus app (or this one) know the Claude Code hooks are still in use.
+  // Skipped in a development host (F5): its extensionPath is a source checkout that never goes away, so it would
+  // count as a live host forever and keep the hooks installed after the real uninstall.
   try {
-    registerHost({ id: hostIdFor(context.extensionPath), label: vscode.env.appName, version: String(context.extension.packageJSON.version), installPath: context.extensionPath });
+    if (context.extensionMode === vscode.ExtensionMode.Production) {
+      registerHost({ id: hostIdFor(context.extensionPath), label: vscode.env.appName, version: String(context.extension.packageJSON.version), installPath: context.extensionPath });
+    }
   } catch {
     // A read-only home mustn't stop Argus loading.
   }

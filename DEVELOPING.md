@@ -93,7 +93,7 @@ The VS Code extension uses the defaults; these exist so another host (the deskto
   cancels. Without it the chat starts in the home folder.
 - **Host markers**: each Argus host writes `~/.claude/argus/hosts/<id>.json` (`registerHost` in `HookInstaller.ts`).
   `src/uninstall.ts` computes the same id (from the extensions folder), unregisters, and removes the Claude Code hooks
-  only when `otherLiveHosts` finds no other host whose install folder still exists.
+  only when `otherLiveHosts` finds no other host whose install folder still exists. A development host (F5) does not register, since its folder is a source checkout that never goes away.
 
 ## Architecture
 
