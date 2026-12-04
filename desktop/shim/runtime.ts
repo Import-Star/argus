@@ -1,5 +1,6 @@
 // What the shim needs from whoever hosts it (the extension host process, or a test). The shim never talks to
 // Electron directly.
+import type { SavedLayout } from "../shared/layout.ts";
 import type { IDisposable } from "./types.ts";
 
 export interface CallOptions {
@@ -31,6 +32,8 @@ export interface ShimInit {
   globalState: Record<string, unknown>;
   workspaceState: Record<string, unknown>;
   focused: boolean;
+  // The tabs this window had open when it last closed.
+  layout?: SavedLayout;
   // vscode.ColorThemeKind: 1 light, 2 dark.
   themeKind: number;
 }

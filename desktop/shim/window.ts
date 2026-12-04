@@ -1,3 +1,4 @@
+import type { SavedLayout } from "../shared/layout.ts";
 import type { Runtime } from "./runtime.ts";
 import { Disposable, EventEmitter, Uri } from "./types.ts";
 import type { UriType } from "./types.ts";
@@ -77,7 +78,7 @@ export interface WindowDeps {
   workspaceFolders(): ReadonlyArray<{ name: string; uri: { fsPath: string } }> | undefined;
 }
 
-export function createWindow(runtime: Runtime, init: { focused: boolean; themeKind: number }, webviewDeps: WebviewsDeps, deps: WindowDeps): WindowHandle {
+export function createWindow(runtime: Runtime, init: { focused: boolean; themeKind: number; layout?: SavedLayout }, webviewDeps: WebviewsDeps, deps: WindowDeps): WindowHandle {
   const logStub = (() => {
     const seen = new Set<string>();
     return (name: string) => {
@@ -94,6 +95,7 @@ export function createWindow(runtime: Runtime, init: { focused: boolean; themeKi
   const state: WindowState = { focused: init.focused, active: init.focused };
   const activeColorTheme = { kind: init.themeKind };
   const webviews = createWebviews(runtime, webviewDeps);
+  webviews.loadLayout(init.layout);
   let uriHandler: { handleUri(uri: UriType): unknown } | undefined;
 
   const statusBar = createStatusBar(runtime, deps.run);
@@ -199,6 +201,7 @@ export function createWindow(runtime: Runtime, init: { focused: boolean; themeKi
       for (const view of trees.snapshot()) {
         runtime.notify("tree.register", view, { ui: true });
       }
+      webviews.replay();
     },
     dispose() {
       webviews.dispose();

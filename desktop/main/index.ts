@@ -4,12 +4,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { URI } from "vscode-uri";
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, Notification, safeStorage, session, shell, utilityProcess } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, Notification, safeStorage, session, shell, Tray, utilityProcess } from "electron";
 import type { UtilityProcess } from "electron";
 import { Bridge } from "../exthost/bridge.ts";
 import { chordMatches, resolveKeybindings } from "../shared/keybinding.ts";
 import type { Contributes } from "../shared/menus.ts";
-import { StateFile } from "./jsonFile.ts";
+import { desktopDefaults } from "../shared/desktopPackage.ts";
+import { LayoutStore } from "./layoutStore.ts";
+import { attentionCount, trayMenu, trayTooltip } from "./tray.ts";
+import { readJson, StateFile } from "./jsonFile.ts";
 import { LogFiles } from "./logFiles.ts";
 import { notificationFor, shouldNotify } from "./notifications.ts";
 import { parseArgs } from "./options.ts";
@@ -31,7 +34,7 @@ if (process.env.ARGUS_DESKTOP_USER_DATA) {
 // out/desktop/main.js -> the extension root is two folders up (the repo in development).
 const extensionRoot = path.resolve(__dirname, "..", "..");
 const SHELL_CHANNEL = "argus:shell";
-const FORWARDED_FROM_SHELL = new Set(["shell.ready", "webview.loaded", "webview.message", "webview.viewState", "webview.closed", "statusbar.click", "tree.event", "quickinput.event", "progress.cancel", "command.run"]);
+const FORWARDED_FROM_SHELL = new Set(["shell.ready", "webview.loaded", "webview.message", "webview.viewState", "webview.state", "webview.closed", "statusbar.click", "tree.event", "quickinput.event", "progress.cancel", "command.run"]);
 const FORWARDED_TO_SHELL = new Set([
   "webview.create",
   "webview.html",
@@ -73,6 +76,10 @@ let hostBridge: Bridge | undefined;
 const panels = new Map<string, PanelEntry>();
 let knownCommands: string[] = [];
 let hostState: { kind: "activated" | "failed"; error?: string } | undefined;
+// Visible status bar items by id, for the tray's "N need you" count.
+const statusItems = new Map<string, { text: string; visible: boolean }>();
+let refreshTray: () => void = () => {};
+let closeToTray: () => boolean = () => false;
 
 const sendToShell = (message: unknown) => {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -121,6 +128,8 @@ async function boot(): Promise<void> {
   const folder = options.folder && fs.existsSync(options.folder) ? options.folder : undefined;
   const folders = folder ? [folder] : [];
   const workspaceKey = createHash("sha256").update(folder ?? "").digest("hex").slice(0, 16);
+  const layoutStore = new LayoutStore(path.join(userData, "layouts"), workspaceKey);
+  const layout = layoutStore.load();
   const globalState = new StateFile(path.join(userData, "globalState.json"));
   const workspaceState = new StateFile(path.join(userData, "workspaceState", `${folder ? workspaceKey : "no-folder"}.json`));
   const settings = new SettingsStore(path.join(userData, "settings.json"), folder);
@@ -147,6 +156,13 @@ async function boot(): Promise<void> {
     editMenu,
     ...(app.isPackaged ? [] : [{ label: "Developer", submenu: [{ role: "toggleDevTools" }] } as Electron.MenuItemConstructorOptions])
   ]));
+
+  const desktopPackage = readJson<Parameters<typeof desktopDefaults>[0]>(path.join(extensionRoot, "desktop", "package.desktop.json"), undefined);
+  const defaults = desktopDefaults(desktopPackage, process.platform);
+  closeToTray = () => {
+    const user = settings.read().user["argus.desktop.closeToTray"];
+    return typeof user === "boolean" ? user : defaults["argus.desktop.closeToTray"] === true;
+  };
 
   const window = new BrowserWindow({
     width: 1280,
@@ -183,6 +199,21 @@ async function boot(): Promise<void> {
   });
   window.on("focus", () => hostBridge?.notify("window.focus", { focused: true }));
   window.on("blur", () => hostBridge?.notify("window.focus", { focused: false }));
+  // Close to tray: the window hides, the extension host and the chats keep running.
+  window.on("close", (event) => {
+    if (!quitting && closeToTray()) {
+      event.preventDefault();
+      window.hide();
+    }
+  });
+  // A crashed or killed window page is reloaded; its panels, tabs, status bar and tree state are replayed by the
+  // extension host when the new page says it is ready (the same path as a second shell.ready).
+  window.webContents.on("render-process-gone", (_event, details) => {
+    appLog(`The window page stopped (${details.reason}); reloading it.\n`);
+    if (!quitting && !window.isDestroyed()) {
+      void window.loadURL("argus-shell://app/index.html").catch((error) => appLog(`Reloading the window page failed: ${error}\n`));
+    }
+  });
   window.on("closed", () => {
     mainWindow = undefined;
     for (const resolve of shellRequests.values()) {
@@ -232,8 +263,16 @@ async function boot(): Promise<void> {
         logs.replace(params.channel, params.text);
       } else if (name === "commands.changed") {
         knownCommands = params.commands;
+      } else if (name === "statusbar.set") {
+        statusItems.set(params.id, { text: params.text, visible: params.visible });
+        refreshTray();
+      } else if (name === "statusbar.dispose") {
+        statusItems.delete(params.id);
+        refreshTray();
       } else if (name === "webview.create") {
-        panels.set(params.id, { html: "", seq: 0, roots: params.options.localResourceRoots });
+        // A replay for a reloaded window page names a panel that is already known: keep its page and state.
+        const known = panels.get(params.id);
+        panels.set(params.id, { html: known?.html ?? "", seq: known?.seq ?? 0, roots: params.options?.localResourceRoots ?? known?.roots ?? [], state: params.state ?? known?.state });
       } else if (name === "webview.html") {
         const entry = panels.get(params.id);
         if (entry) {
@@ -249,8 +288,10 @@ async function boot(): Promise<void> {
         panels.delete(params.id);
       } else if (name === "exthost.activated") {
         hostState = { kind: "activated" };
-        // The window opens on the board.
-        bridge.notify("command.run", { command: "argus.openControlCenter", args: [] });
+        // The window opens on the board, unless last time's layout has it as a tab.
+        if (!layout.tabs.some((tab) => tab.viewType === "argusControlCenter")) {
+          bridge.notify("command.run", { command: "argus.openControlCenter", args: [] });
+        }
       } else if (name === "exthost.failed") {
         hostState = { kind: "failed", error: params.error };
         appLog(`Extension failed to activate: ${params.error}\n`);
@@ -269,6 +310,7 @@ async function boot(): Promise<void> {
     await settings.update(scope, key, value);
     shellEvent("settings.changed", { settings: flatSettings() });
   });
+  bridge.handle("layout.save", ({ layout: next, final }) => layoutStore.save(next, { final: Boolean(final) }));
   bridge.handle("secrets.get", ({ key }) => secrets.get(key));
   bridge.handle("secrets.store", ({ key, value }) => secrets.store(key, value));
   bridge.handle("secrets.delete", ({ key }) => secrets.delete(key));
@@ -376,7 +418,7 @@ async function boot(): Promise<void> {
   bridge.handle("command.execute", async ({ command, args }: { command: string; args?: unknown[] }) => {
     switch (command) {
       case "workbench.action.openSettings":
-        // The Argus settings live in the Control Center's Settings tab.
+        // The Argus settings live in the Control Center's Settings tab (which has no way to take a search query).
         bridge.notify("command.run", { command: "argus.openSettings", args: [] });
         return undefined;
       case "workbench.action.openSettingsJson": {
@@ -404,6 +446,7 @@ async function boot(): Promise<void> {
       }
       default:
         if (/^workbench\.action\.focus.*EditorGroup$/.test(command)) {
+          // One group of tabs: it is the one with the focus already.
           return undefined;
         }
         throw new Error(`command '${command}' not found`);
@@ -420,7 +463,29 @@ async function boot(): Promise<void> {
       shellRequests.delete(message.id as number);
     } else if (message.kind === "event" && message.name) {
       if (message.name === "shell.ready") {
+        // A second shell.ready is a reloaded page (a crash): answers it was waiting for will never come.
+        if (shellReadyCount++ > 0) {
+          for (const resolve of shellRequests.values()) {
+            resolve(undefined);
+          }
+          shellRequests.clear();
+        }
         shellEvent("shell.init", { theme: themeKind(), logs: logs.snapshot(), commands: knownCommands, folder, host: hostState, contributes, keybindings, platform: process.platform, settings: flatSettings() });
+      }
+      if (message.name === "shell.edit") {
+        const contents = mainWindow?.webContents;
+        const action = message.params?.action;
+        if (contents && (action === "cut" || action === "copy" || action === "paste" || action === "selectAll")) {
+          const run = { cut: () => contents.cut(), copy: () => contents.copy(), paste: () => contents.paste(), selectAll: () => contents.selectAll() };
+          run[action as keyof typeof run]();
+        }
+        return;
+      }
+      if (message.name === "webview.state") {
+        const entry = panels.get(message.params?.id);
+        if (entry) {
+          entry.state = message.params.state;
+        }
       }
       if (FORWARDED_FROM_SHELL.has(message.name)) {
         if (message.name === "webview.closed") {
@@ -487,7 +552,43 @@ async function boot(): Promise<void> {
       }
     }
   }
+  // The tray: Show, how many sessions need you, Quit.
+  const iconFile = path.join(extensionRoot, "media", "icon.png");
+  let tray: Tray | undefined;
+  const showWindow = () => {
+    const win = parent();
+    if (win) {
+      if (win.isMinimized()) {
+        win.restore();
+      }
+      win.show();
+      win.focus();
+    }
+  };
+  refreshTray = () => {
+    if (!tray || tray.isDestroyed()) {
+      return;
+    }
+    const count = attentionCount(statusItems.values());
+    tray.setToolTip(trayTooltip(count));
+    tray.setContextMenu(
+      Menu.buildFromTemplate(
+        trayMenu(count).map((item) => ({ label: item.label, type: item.type, enabled: item.enabled, click: item.action === "show" ? showWindow : item.action === "quit" ? () => app.quit() : undefined }))
+      )
+    );
+  };
+  if (fs.existsSync(iconFile)) {
+    try {
+      tray = new Tray(nativeImage.createFromPath(iconFile).resize({ width: 16, height: 16 }));
+      tray.on("click", showWindow);
+      refreshTray();
+    } catch (error) {
+      appLog(`No tray icon: ${(error as Error).message}\n`);
+    }
+  }
+  trayState = { count: () => attentionCount(statusItems.values()), tray: () => tray };
   app.once("will-quit", () => {
+    tray?.destroy();
     clearTimeout(settingsTimer);
     watchers.forEach((watcher) => watcher.close());
   });
@@ -500,6 +601,7 @@ async function boot(): Promise<void> {
     settings: settings.read(),
     globalState: globalState.all(),
     workspaceState: workspaceState.all(),
+    layout,
     focused: true,
     themeKind: themeKind() === "light" ? 1 : 2
   });
@@ -514,6 +616,10 @@ async function boot(): Promise<void> {
 }
 
 let quitting = false;
+let shellReadyCount = 0;
+// What tests read through the main process (app.evaluate cannot see module scope).
+let trayState: { count(): number; tray(): Tray | undefined } | undefined;
+(globalThis as Record<string, unknown>).__argusDesktopTray = () => ({ count: trayState?.count() ?? 0, exists: Boolean(trayState?.tray() && !trayState.tray()!.isDestroyed()), tooltip: trayState?.count() === undefined ? "" : trayTooltip(trayState.count()), closeToTray: closeToTray() });
 app.on("before-quit", (event) => {
   if (quitting) {
     return;

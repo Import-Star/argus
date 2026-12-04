@@ -10,6 +10,8 @@ export interface PanelEntry {
   html: string;
   seq: number;
   roots: string[];
+  // The webview's latest setState value; the page starts with it when the window page was reloaded (a crash).
+  state?: unknown;
 }
 
 export interface ServedResponse {
@@ -58,8 +60,8 @@ function safeJson(value: unknown): string {
 // shell's messages to the page as ordinary window "message" events, applies the theme, and tells the shell when
 // the page has loaded. Plain ES5-ish JavaScript: it is inserted before the page's own CSP <meta>, so it needs no
 // nonce.
-export function bootstrapScript(options: { id: string; seq: number; theme: ThemeKind }): string {
-  const config = safeJson({ id: options.id, seq: options.seq, kind: options.theme, vars: themeVariables(options.theme) });
+export function bootstrapScript(options: { id: string; seq: number; theme: ThemeKind; state?: unknown }): string {
+  const config = safeJson({ id: options.id, seq: options.seq, kind: options.theme, vars: themeVariables(options.theme), state: options.state });
   return `(function () {
   var config = ${config};
   var parentWindow = window.parent;
@@ -82,8 +84,8 @@ export function bootstrapScript(options: { id: string; seq: number; theme: Theme
   applyTheme(config.kind, config.vars);
   document.addEventListener("DOMContentLoaded", function () { applyTheme(config.kind, config.vars); });
   var stateKey = "argus.webviewState";
-  var state;
-  try { var saved = sessionStorage.getItem(stateKey); state = saved ? JSON.parse(saved) : undefined; } catch (e) {}
+  var state = config.state;
+  try { var saved = sessionStorage.getItem(stateKey); if (saved) { state = JSON.parse(saved); } } catch (e) {}
   var acquired = false;
   window.acquireVsCodeApi = function () {
     if (acquired) { throw new Error("An instance of the VS Code API has already been acquired"); }
@@ -110,13 +112,35 @@ export function bootstrapScript(options: { id: string; seq: number; theme: Theme
       window.dispatchEvent(new MessageEvent("message", { data: data.message }));
     }
   });
+  // Right-click: data-vscode-context of the element and its ancestors, merged (the nearest wins), goes to the shell,
+  // which shows the webview/context menu and the editing items.
+  document.addEventListener("contextmenu", function (event) {
+    var chain = [];
+    for (var node = event.target; node && node.nodeType === 1; node = node.parentElement) { chain.unshift(node); }
+    var context = {};
+    chain.forEach(function (element) {
+      var raw = element.getAttribute("data-vscode-context");
+      if (!raw) { return; }
+      try {
+        var parsed = JSON.parse(raw);
+        for (var key in parsed) { context[key] = parsed[key]; }
+      } catch (e) {}
+    });
+    var target = event.target;
+    var editable = !!target && (target.isContentEditable || /^(input|textarea)$/i.test(target.tagName || ""));
+    var selected = false;
+    try { selected = String(window.getSelection()).length > 0; } catch (e) {}
+    if (!selected && target && typeof target.selectionStart === "number") { selected = target.selectionStart !== target.selectionEnd; }
+    event.preventDefault();
+    send("contextmenu", { x: event.clientX, y: event.clientY, context: context, editable: editable, selected: selected });
+  }, true);
   window.addEventListener("load", function () { send("loaded", { seq: config.seq }); });
 })();`;
 }
 
 // The script goes first inside <head>, before any <meta http-equiv="Content-Security-Policy">: a CSP given by a
 // <meta> only governs what comes after it.
-export function injectBootstrap(html: string, options: { id: string; seq: number; theme: ThemeKind }): string {
+export function injectBootstrap(html: string, options: { id: string; seq: number; theme: ThemeKind; state?: unknown }): string {
   const tag = `<script>${bootstrapScript(options)}</script>`;
   const head = /<head(\s[^>]*)?>/i.exec(html);
   if (head) {
@@ -150,7 +174,7 @@ export function serveWebviewRequest(url: string, lookup: PanelLookup, platform: 
     return plain(404, "No such panel");
   }
   if (parsed.pathname === "/" || parsed.pathname === "") {
-    return { status: 200, contentType: MIME[".html"], body: injectBootstrap(panel.html, { id: parsed.hostname, seq: panel.seq, theme: lookup.theme() }) };
+    return { status: 200, contentType: MIME[".html"], body: injectBootstrap(panel.html, { id: parsed.hostname, seq: panel.seq, theme: lookup.theme(), state: panel.state }) };
   }
   const file = fileForWebviewPath(parsed.pathname);
   if (!file) {

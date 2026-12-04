@@ -8,6 +8,7 @@ import type { Transport } from "./bridge.ts";
 import { buildContext } from "./context.ts";
 import { desktopDaemonLaunch } from "./daemonLaunch.ts";
 import { installVscodeHook } from "./moduleHook.ts";
+import { mergeDesktopPackage } from "../shared/desktopPackage.ts";
 import { createShim } from "../shim/index.ts";
 import type { Shim } from "../shim/index.ts";
 import type { ShimInit } from "../shim/runtime.ts";
@@ -43,6 +44,9 @@ export function startExtensionHost(options: ExtensionHostOptions): ExtensionHost
     activated: undefined as unknown as Promise<void>,
     async dispose() {
       try {
+        // The layout first: deactivate and the subscriptions close every chat panel, and a layout saved after that
+        // would be empty.
+        await host.shim?.window.webviews.saveLayout().catch((error) => log(`saving the layout: ${error}`));
         await extensionModule?.deactivate?.();
         for (const subscription of [...(context?.subscriptions ?? [])].reverse()) {
           try {
@@ -64,7 +68,15 @@ export function startExtensionHost(options: ExtensionHostOptions): ExtensionHost
     const subscription = bridge.on("init", (params: Omit<ShimInit, "packageJSON">) => {
       subscription.dispose();
       try {
-        const packageJSON = JSON.parse(fs.readFileSync(path.join(params.extensionRoot, "package.json"), "utf8"));
+        const base = JSON.parse(fs.readFileSync(path.join(params.extensionRoot, "package.json"), "utf8"));
+        // Settings only the desktop app has (close to tray, ...) join the extension's, so the Settings tab lists them.
+        let desktopPackage: unknown;
+        try {
+          desktopPackage = JSON.parse(fs.readFileSync(path.join(params.extensionRoot, "desktop", "package.desktop.json"), "utf8"));
+        } catch {
+          // not shipped with this build
+        }
+        const packageJSON = mergeDesktopPackage(base, desktopPackage as Parameters<typeof mergeDesktopPackage>[1], process.platform);
         const init: ShimInit = { ...params, packageJSON };
         // 1. The shim, and the hook that serves it, before anything of the extension is required.
         const shim = createShim(bridge, init);

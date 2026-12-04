@@ -1,0 +1,16 @@
+{
+  "_comment": "Settings only the desktop app has. They are merged into the extension's contributes.configuration when the desktop extension host starts (desktop/shared/desktopPackage.ts), so the Settings tab shows them only there. defaultByPlatform overrides default for a Node platform name.",
+  "contributes": {
+    "configuration": {
+      "title": "Argus Desktop",
+      "properties": {
+        "argus.desktop.closeToTray": {
+          "type": "boolean",
+          "default": true,
+          "defaultByPlatform": { "darwin": false },
+          "description": "Closing the window hides it to the tray (menu bar on macOS) and keeps chats and the extension running; use Quit in the tray menu to stop. Off: closing the window quits the app. Default: on for Windows and Linux, off on macOS."
+        }
+      }
+    }
+  }
+}
