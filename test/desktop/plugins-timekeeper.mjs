@@ -65,6 +65,9 @@ await sandbox.run(async ({ userData, work }) => {
     await win.keyboard.press("Control+End");
     await win.keyboard.type("typed text");
     await win.waitForTimeout(500);
+    // Save so the script ends with no dirty tab (a dirty tab makes quitting ask).
+    await win.keyboard.press(`${mod}+S`);
+    await page.waitFor(() => fs.readFileSync(file, "utf8").includes("typed text"), "notes.txt was not saved", 10000);
 
     // 3. The menu from the status bar item; "Set what I'm doing" closes the block and posts it to the fake Hub.
     await item("FakeCo").first().click();

@@ -11,6 +11,45 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { _electron as electron } from "playwright";
 
+// Closes the app without ever hanging: quitting asks about unsaved tabs, so answer "Don't Save" to any dialog,
+// and if the app still has not exited after 15 s, kill its whole process tree.
+async function closeApp(app) {
+  if (!app) return;
+  let pid;
+  try {
+    pid = app.process().pid;
+  } catch {
+    return; // the app never launched, so there is nothing to stop
+  }
+  await app
+    .evaluate(({ dialog }) => {
+      dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
+      dialog.showMessageBoxSync = () => 1;
+    })
+    .catch(() => {});
+  let timer;
+  const timedOut = Symbol("timeout");
+  const result = await Promise.race([
+    app.close().then(() => "closed", () => "closed"),
+    new Promise((resolve) => {
+      timer = setTimeout(() => resolve(timedOut), 15000);
+    }),
+  ]);
+  clearTimeout(timer);
+  if (result === timedOut) {
+    console.error(`app.close() did not finish in 15s; killing process tree ${pid}`);
+    if (process.platform === "win32") {
+      spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" });
+    } else {
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch {
+        // already gone
+      }
+    }
+  }
+}
+
 export const root = path.resolve(import.meta.dirname, "..", "..");
 
 export function createSandbox(name, { titles, stopLast = false, deadlineMs = 100000, extraSessions = [], noSettingsFile = false, vscodeSettings } = {}) {
@@ -105,7 +144,7 @@ export function createSandbox(name, { titles, stopLast = false, deadlineMs = 100
         console.error(error);
       } finally {
         clearTimeout(timer);
-        await sandbox.app?.close().catch(() => {});
+        await closeApp(sandbox.app);
         // The daemon is built to outlive the window, so stop the one on our private socket.
         const info = path.join(home, ".claude", "argus", "chat-daemon.json");
         // The daemon may still be writing its info file if we failed right after opening a chat.
