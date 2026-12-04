@@ -194,9 +194,9 @@ It is not released yet, so there is no `changes/` entry.
   `argus.desktop.*` prefix so the Settings tab groups them under "Desktop" and settings import/`argus.*` handling work
   unchanged.
 - **Saved layout and lazy restore** (`shared/layout.ts`, `main/layoutStore.ts`, `shim/webviews.ts`). Per window (one file
-  per folder, `<userData>/layouts/<sha-of-folder>.json`): `{ "version": 1, "active": 0, "tabs": [{ "viewType", "title", "state", "index" }] }`,
+  per folder, `<userData>/layouts/<sha-of-folder>.json` (the hash is of the case-folded folder path, so the same folder spelled with a different drive letter case is one workspace; File > New Window opens an extra no-folder window with its own numbered state, `blank-N`)): `{ "version": 1, "active": 0, "tabs": [{ "viewType", "title", "state", "index" }] }`,
   `state` being the webview's latest `setState` value (the page sends it as a `state` frame message, main keeps the latest
-  in the panel's entry and the host in its record). It is written 1s after any change, and finally when the window closes:
+  in the panel's entry and the host in its record). It is written 1s after any change (an event the window handles without a reply, so a hard kill or a shutdown that skips `before-quit` loses at most the last second; `test/desktop/restore.mjs` kills the app to check), and finally when the window closes:
   `ExtensionHost.dispose` calls `saveLayout()` BEFORE `deactivate()` and the `context.subscriptions` (ChatManager.dispose
   closes every panel); that save freezes the store in the host and in main, so the disposal that follows cannot write an
   empty layout. On launch main passes the layout in `init`; the shim creates one real `Tab` per saved tab straight away
