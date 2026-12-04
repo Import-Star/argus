@@ -284,7 +284,8 @@ Code. It updates itself (`argus.desktop.updates.auto`) and asks before it restar
 The installers are **not signed yet**, so your system warns:
 
 - Windows SmartScreen: choose **More info**, then **Run anyway**.
-- macOS (not notarised): right-click the app and choose **Open**, then **Open** again. An unsigned Mac app also can't
+- macOS (not notarised): open the app once, then go to System Settings > Privacy & Security and choose **Open Anyway**
+  (on macOS 14 and earlier, right-click > **Open** also works). An unsigned Mac app also can't
   update itself; it links to the release page instead.
 - Linux: `chmod +x` the AppImage before running it.
 

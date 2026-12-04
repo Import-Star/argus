@@ -56,10 +56,10 @@ jobs:
       - name: Build the unpacked desktop app
         run: node scripts/desktop-dist.mjs --dir --no-compile
 
-      # Starts that unpacked build on a temp home (board, a chat and its daemon, hooks, a terminal). Not on macOS: this is untested there
-      # (an unsigned Apple silicon build may not start); the manual check covers it.
+      # Starts that unpacked build on a temp home (board, a chat and its daemon, hooks, a terminal). On macOS the --dir build is
+      # ad-hoc signed so that it starts on Apple silicon; a failure here is the signal that the Mac app no longer launches.
       - name: Smoke-test the unpacked desktop app
-        if: runner.os == 'Windows'
+        if: runner.os != 'Linux'
         run: npm run test:desktop:packaged
 
       - name: Smoke-test the unpacked desktop app (Linux, under xvfb)

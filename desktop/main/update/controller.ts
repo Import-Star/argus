@@ -49,6 +49,10 @@ export interface UpdateDeps {
   ui: UpdateUi;
   // Run instead of quitAndInstall (the test run); undefined installs for real.
   recordInstall?: () => void;
+  // Runs the app's own quit checks (unsaved editor tabs, window shutdown) before the installer starts, because on
+  // Windows quitAndInstall spawns the installer first and the installer then kills the app. False = the user
+  // cancelled: nothing is installed and Restart to update stays usable.
+  prepareQuit?: () => Promise<boolean>;
   // The name shown in messages (defined in desktop/electron-builder.yml).
   productName?: string;
   initialDelayMs?: number;
@@ -189,7 +193,7 @@ export class UpdateController {
     }
     const plan = installPlan(await this.deps.daemonStatus());
     if (plan.kind === "install") {
-      this.install();
+      await this.install();
       return;
     }
     const { message, detail } = askText(plan);
@@ -201,7 +205,7 @@ export class UpdateController {
       return;
     }
     if (buttons[choice] === "Install now") {
-      this.install();
+      await this.install();
     } else {
       this.waitForIdle();
     }
@@ -217,7 +221,7 @@ export class UpdateController {
       const plan = installPlan(await this.deps.daemonStatus());
       // "unknown" (an old daemon) cannot become idle by waiting: ask once more rather than loop for ever.
       if (plan.kind === "install" || plan.reason !== "busy") {
-        this.install();
+        await this.install();
         return;
       }
       this.idleTimer = setTimeout(() => void poll(), this.deps.idlePollMs ?? 10_000);
@@ -225,7 +229,11 @@ export class UpdateController {
     void poll();
   }
 
-  private install(): void {
+  private async install(): Promise<void> {
+    if (this.deps.prepareQuit && !(await this.deps.prepareQuit())) {
+      this.deps.ui.log("install cancelled: unsaved changes kept");
+      return;
+    }
     this.deps.ui.log(`installing ${this.state.kind === "ready" ? this.state.version : "update"}`);
     if (this.deps.recordInstall) {
       this.deps.recordInstall();

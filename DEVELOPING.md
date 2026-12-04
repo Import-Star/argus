@@ -503,7 +503,9 @@ daemon which chats are busy (`queryDaemonStatus`) and decides with `installPlan`
 | --------------------------------------------------- | ------------------------------------------------------------------------- |
 | not running (no info file, nothing listening)       | install                                                                   |
 | running, no chat busy, on system Node               | install                                                                   |
-| running, no chat busy, on the app's own binary      | ask: Install now / Cancel (installing stops the daemon and its chats)     |
+| running on the app's own binary, chats open         | ask: Install now / Cancel (installing stops the daemon and its chats)     |
+| running on the app's own binary, no chats (hello.sessions empty) | install                                      |
+| running on the app's own binary, chat count unknown | ask: Install now / Cancel                                                 |
 | running, chats busy                                 | ask: Install when chats are idle (polls every 10 s, then installs) / Install now / Cancel |
 | running but older (no `busy` request) or no answer  | ask: Install now / Cancel (it cannot say when it would be idle)           |
 

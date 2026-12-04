@@ -29,9 +29,9 @@ Argus Desktop is released unsigned for now, so your system warns about it. The f
 built; check the release page for the version you expect.
 
 - **Windows**: SmartScreen says "Windows protected your PC". Choose **More info**, then **Run anyway**.
-- **macOS**: Gatekeeper says the app can't be opened because the developer can't be verified. Right-click the app,
-  choose **Open**, then **Open** again. If macOS still refuses, open System Settings > Privacy & Security and choose
-  **Open Anyway** at the bottom. The app is not notarised.
+- **macOS**: Gatekeeper says the app can't be opened because the developer can't be verified. Open the app once, then open System
+  Settings > Privacy & Security and choose **Open Anyway** at the bottom (on macOS 14 and earlier, right-click > **Open**
+  also works). The app is not notarised.
 - **Linux**: nothing is blocked. An AppImage needs `chmod +x Argus-Desktop-*.AppImage` first.
 
 ## Updates
@@ -47,8 +47,8 @@ Chats are not cut off by an update. Before restarting, Argus asks the chat backg
 - A chat is busy: choose **Install when chats are idle** (Argus checks every 10 seconds and installs when all are idle),
   **Install now**, or cancel.
 - The background process is an older version that can't say: **Install now** or cancel.
-- The background process runs on the app's own program because Node 24 was missing, even when no chat is busy:
-  **Install now** stops it and restarts its chats, so Argus asks first.
+- The background process runs on the app's own program (Node 24 was missing) and still holds chats: **Install now**
+  stops it and restarts those chats, so Argus asks first. With no chat open it installs straight away.
 
 Normally the background process runs on your system Node from `~/.claude/argus/daemon`, not from the app, so VS Code
 windows keep their chats while the app updates.

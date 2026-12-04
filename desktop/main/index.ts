@@ -125,6 +125,20 @@ url: ${JSON.stringify(feed)}
     },
     isSigned: macSigned,
     daemonStatus: () => queryDaemonStatus(),
+    prepareQuit: async () => {
+      const live = [...windows.values()];
+      for (const window of live) {
+        if (window.isAlive() && !(await window.confirmUnsaved())) {
+          return false;
+        }
+      }
+      if (dryInstall(app.isPackaged)) {
+        return true; // the test run records the install and keeps running
+      }
+      quitting = true;
+      await Promise.all([...live.map((window) => window.shutdown()), ...closing]).catch(() => {});
+      return true;
+    },
     recordInstall: dryInstall(app.isPackaged) ? () => void installs.push(new Date().toISOString()) : undefined,
     initialDelayMs: Number(process.env.ARGUS_DESKTOP_UPDATE_DELAY_MS) || undefined,
     ui: {

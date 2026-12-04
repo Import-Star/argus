@@ -3,9 +3,9 @@
 // electron-builder with desktop/electron-builder.yml. `--publish never` always: publishing is the release workflow's job.
 //
 // Signing is off unless its secrets exist, and a missing secret never fails the build. It is read from the environment:
-//   Windows  AZURE_TRUSTED_SIGNING_ENDPOINT, AZURE_TRUSTED_SIGNING_ACCOUNT, AZURE_TRUSTED_SIGNING_PROFILE
-//            (plus AZURE_TENANT_ID / AZURE_CLIENT_ID / AZURE_CLIENT_SECRET, which Azure's SDK reads), or
-//            AZURE_TRUSTED_SIGNING_PUBLISHER (the certificate subject), or WIN_CSC_LINK (+ WIN_CSC_KEY_PASSWORD) for a certificate.
+//   Windows  AZURE_TRUSTED_SIGNING_ENDPOINT, AZURE_TRUSTED_SIGNING_ACCOUNT, AZURE_TRUSTED_SIGNING_PROFILE and
+//            AZURE_TRUSTED_SIGNING_PUBLISHER (the certificate subject), all four required
+//            (plus AZURE_TENANT_ID / AZURE_CLIENT_ID / AZURE_CLIENT_SECRET, which Azure's SDK reads), or WIN_CSC_LINK (+ WIN_CSC_KEY_PASSWORD) for a certificate.
 //            CSC_LINK is the macOS certificate and is never used for Windows.
 //   macOS    CSC_LINK (+ CSC_KEY_PASSWORD) or CSC_NAME for the Developer ID Application certificate; notarisation with
 //            APPLE_API_KEY, APPLE_API_KEY_ID, APPLE_API_ISSUER, or APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID.
@@ -52,7 +52,7 @@ export function signingPlan(platform, environment) {
       // Never pick up whatever identity the build machine's keychain happens to have. "-" signs ad hoc: the fuses are
       // flipped in the Electron binary, and an arm64 app with a broken (or no) signature does not launch at all.
       overrides.push("-c.mac.identity=-", "-c.mac.notarize=false");
-      notes.push("macOS: UNSIGNED and not notarised (no CSC_LINK / CSC_NAME); Gatekeeper blocks it until the user opens it with right-click > Open, and auto-update will not install");
+      notes.push("macOS: UNSIGNED and not notarised (no CSC_LINK / CSC_NAME); Gatekeeper blocks it until the user opens it once and allows it in System Settings > Privacy & Security > Open Anyway (macOS 14 and earlier: right-click > Open), and auto-update will not install");
     }
   } else {
     notes.push("Linux: packages are not signed");
