@@ -128,11 +128,15 @@ export function bootstrapScript(options: { id: string; seq: number; theme: Theme
     });
     var target = event.target;
     var editable = !!target && (target.isContentEditable || /^(input|textarea)$/i.test(target.tagName || ""));
-    var selected = false;
-    try { selected = String(window.getSelection()).length > 0; } catch (e) {}
-    if (!selected && target && typeof target.selectionStart === "number") { selected = target.selectionStart !== target.selectionEnd; }
     event.preventDefault();
-    send("contextmenu", { x: event.clientX, y: event.clientY, context: context, editable: editable, selected: selected });
+    var x = event.clientX, y = event.clientY;
+    // After the page's own handlers (a chat selects a link it was right-clicked on, so Copy is enabled).
+    setTimeout(function () {
+      var selected = false;
+      try { selected = String(window.getSelection()).length > 0; } catch (e) {}
+      if (!selected && target && typeof target.selectionStart === "number") { selected = target.selectionStart !== target.selectionEnd; }
+      send("contextmenu", { x: x, y: y, context: context, editable: editable, selected: selected });
+    }, 0);
   }, true);
   window.addEventListener("load", function () { send("loaded", { seq: config.seq }); });
 })();`;

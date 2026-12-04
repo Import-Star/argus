@@ -61,8 +61,8 @@ await sandbox.run(async ({ userData }) => {
   await win.frameLocator("iframe.frame:not(.hidden)").locator("textarea, [contenteditable='true']").first().waitFor({ timeout: 30000 });
   assert.deepEqual(restoring().map((line) => /restoring (\w+)/.exec(line)?.[1]), ["argusControlCenter", "argusChat"]);
   assert.ok(restoring()[1].includes(titles[1]), restoring()[1]);
-  // (The Control Center is not kept alive while hidden, so only the chat's page is in the window now.)
-  assert.equal(await win.locator("iframe[data-panel]").count(), 1);
+  // The restored Control Center keeps its page while hidden (retainContextWhenHidden survives the restart): two pages.
+  assert.equal(await win.locator("iframe[data-panel]").count(), 2);
   console.log("clicking a tab restored only that chat, and its composer renders");
 
   // A second click on the same tab, and on the board, restores nothing more.

@@ -32,6 +32,8 @@ interface PanelRecord {
   state: unknown;
   // The tab's title (a saved tab has no panel to ask).
   title: string;
+  // Panel options that outlive a restart (VS Code keeps them for a revived panel).
+  panelOptions: { retainContextWhenHidden?: boolean; enableFindWidget?: boolean };
   // Set on a saved tab until it is restored. `wanted`: it was shown, but its serializer has not registered yet.
   saved?: { wanted: boolean };
   // Sends the panel to a (re)loaded window page again.
@@ -113,7 +115,7 @@ export function createWebviews(runtime: Runtime, deps: WebviewsDeps) {
     const byTab = new Map([...records.values()].map((record) => [record.tab, record]));
     const tabs = (group.tabs as unknown[]).map((tab, index) => {
       const record = byTab.get(tab)!;
-      return { viewType: record.viewType, title: record.title, state: record.state, index };
+      return { viewType: record.viewType, title: record.title, state: record.state, index, options: record.panelOptions };
     });
     return { version: 1, active: group.activeTab ? (group.tabs as unknown[]).indexOf(group.activeTab) : -1, tabs };
   };
@@ -142,7 +144,7 @@ export function createWebviews(runtime: Runtime, deps: WebviewsDeps) {
       return;
     }
     record.saved = undefined;
-    const panel = populate(record, { options: {}, shown: { viewColumn: 1, preserveFocus: false }, restored: true });
+    const panel = populate(record, { options: { ...record.panelOptions }, shown: { viewColumn: 1, preserveFocus: false }, restored: true });
     runtime.log(`restoring ${record.viewType} tab "${record.title}"`);
     Promise.resolve()
       .then(() => serializer.deserializeWebviewPanel(panel, record.state))
@@ -168,7 +170,7 @@ export function createWebviews(runtime: Runtime, deps: WebviewsDeps) {
   function loadLayout(layout: SavedLayout | undefined): void {
     for (const saved of layout?.tabs ?? []) {
       const id = `panel-${randomBytes(8).toString("hex")}`;
-      const record = { id, viewType: saved.viewType, panel: undefined, state: saved.state, title: saved.title, saved: { wanted: false } } as unknown as PanelRecord;
+      const record = { id, viewType: saved.viewType, panel: undefined, state: saved.state, title: saved.title, panelOptions: { ...saved.options }, saved: { wanted: false } } as unknown as PanelRecord;
       record.tab = { label: saved.title, input: new TabInputWebview(saved.viewType), group, isActive: false, isDirty: false, isPinned: false, isPreview: false };
       record.events = {
         loaded() {},
@@ -225,6 +227,9 @@ export function createWebviews(runtime: Runtime, deps: WebviewsDeps) {
     let loaded = false;
     let disposed = false;
     let currentOptions: WebviewOptionsInput = { ...options };
+    // Panel-level: webview.options = ... never changes it (WebviewOptions has no such field).
+    const retain = Boolean(options.retainContextWhenHidden);
+    record.panelOptions = { retainContextWhenHidden: retain, enableFindWidget: options.enableFindWidget };
     let queued: unknown[] = [];
     const replayHtml = () => {
       loaded = false;
@@ -236,7 +241,7 @@ export function createWebviews(runtime: Runtime, deps: WebviewsDeps) {
     const wireOptions = () => ({
       enableScripts: Boolean(currentOptions.enableScripts),
       enableForms: currentOptions.enableForms ?? Boolean(currentOptions.enableScripts),
-      retainContextWhenHidden: Boolean(currentOptions.retainContextWhenHidden),
+      retainContextWhenHidden: retain,
       localResourceRoots: (currentOptions.localResourceRoots ? [...currentOptions.localResourceRoots].map((root) => root.fsPath) : deps.defaultRoots())
     });
 
@@ -297,7 +302,7 @@ export function createWebviews(runtime: Runtime, deps: WebviewsDeps) {
         runtime.notify("webview.icon", { id, icon: iconToWire(value) }, { ui: true });
       },
       get options() {
-        return { enableFindWidget: options.enableFindWidget, retainContextWhenHidden: currentOptions.retainContextWhenHidden };
+        return { enableFindWidget: options.enableFindWidget, retainContextWhenHidden: retain };
       },
       viewColumn: shown.viewColumn,
       active: true,

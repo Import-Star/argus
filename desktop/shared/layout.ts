@@ -8,6 +8,8 @@ export interface SavedTab {
   state?: unknown;
   // Position in the tab strip, 0-based. The list is stored in this order.
   index: number;
+  // Panel options VS Code keeps for a revived panel.
+  options?: { retainContextWhenHidden?: boolean; enableFindWidget?: boolean };
 }
 
 export interface SavedLayout {
@@ -29,7 +31,7 @@ export function parseLayout(raw: unknown): SavedLayout {
   value.tabs.forEach((entry, original) => {
     const tab = entry as Partial<SavedTab> | undefined;
     if (tab && typeof tab.viewType === "string" && tab.viewType && typeof tab.title === "string") {
-      kept.push({ tab: { viewType: tab.viewType, title: tab.title, state: tab.state, index: 0 }, original });
+      kept.push({ tab: { viewType: tab.viewType, title: tab.title, state: tab.state, index: 0, options: parseOptions(tab.options) }, original });
     }
   });
   const tabs = kept.map(({ tab }, index) => ({ ...tab, index }));
@@ -40,4 +42,12 @@ export function parseLayout(raw: unknown): SavedLayout {
 // The file for a window's layout: one per folder (and one for "no folder").
 export function layoutFileName(workspaceKey: string): string {
   return `${workspaceKey}.json`;
+}
+
+function parseOptions(raw: unknown): SavedTab["options"] {
+  const value = raw as { retainContextWhenHidden?: unknown; enableFindWidget?: unknown } | undefined;
+  if (!value || typeof value !== "object") {
+    return {};
+  }
+  return { retainContextWhenHidden: value.retainContextWhenHidden === true, enableFindWidget: value.enableFindWidget === true };
 }

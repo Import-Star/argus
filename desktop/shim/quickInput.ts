@@ -313,7 +313,13 @@ export function createQuickInput(runtime: Runtime, folders: () => ReadonlyArray<
           api.activeItems = picked.slice(0, 1);
         }
       };
-      api.onDidAccept(() => finish(api.canSelectMany ? [...api.selectedItems] : api.selectedItems[0]));
+      api.onDidAccept(() => {
+        // Enter with nothing to pick (the filter matches nothing) does not close a single pick, as in VS Code.
+        if (!api.canSelectMany && api.selectedItems.length === 0) {
+          return;
+        }
+        finish(api.canSelectMany ? [...api.selectedItems] : api.selectedItems[0]);
+      });
       api.onDidHide(() => finish(undefined));
       if (typeof options.onDidSelectItem === "function") {
         api.onDidChangeActive((items: RawItem[]) => items[0] && options.onDidSelectItem(items[0]));
