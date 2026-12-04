@@ -38,7 +38,23 @@ export function createShim(runtime: Runtime, init: ShimInit): Shim {
 
   const commands = createCommands(runtime);
   const workspace = createWorkspace(runtime, init);
-  const window = createWindow(runtime, init, { defaultRoots: () => [init.extensionRoot, ...workspace.folderPaths()] });
+  const window = createWindow(
+    runtime,
+    init,
+    { defaultRoots: () => [init.extensionRoot, ...workspace.folderPaths()] },
+    {
+      run: (command, args) => runCommand(command, args),
+      workspaceFolders: () => workspace.workspace.workspaceFolders as ReadonlyArray<{ name: string; uri: { fsPath: string } }> | undefined
+    }
+  );
+  // A command started by the window page (palette, menu, status bar): a failure is shown, not just logged.
+  function runCommand(command: string, args: unknown[]): void {
+    commands.executeCommand(command, ...args).catch((error) => {
+      const message = error instanceof Error ? error.message : String(error);
+      runtime.log(`command ${command}: ${message}`);
+      void (window.window.showErrorMessage as (message: string) => Promise<unknown>)(`Argus: ${message}`);
+    });
+  }
   const env = createEnv(runtime, init);
   const global = createMemento(runtime, "global", init.globalState);
   const local = createMemento(runtime, "workspace", init.workspaceState);
@@ -50,8 +66,12 @@ export function createShim(runtime: Runtime, init: ShimInit): Shim {
     runtime.on("folders.changed", (params: { folders: string[] }) => workspace.applyFolders(params.folders)),
     runtime.on("state.changed", (params: { scope: "global" | "workspace"; key: string; value: unknown }) => (params.scope === "global" ? global : local).applyRemote(params.key, params.value)),
     runtime.on("uri.open", (params: { uri: string }) => window.deliverUri(params.uri)),
-    runtime.on("command.run", (params: { command: string; args?: unknown[] }) => {
-      void commands.executeCommand(params.command, ...(params.args ?? [])).catch((error) => runtime.log(`command ${params.command}: ${error instanceof Error ? error.message : String(error)}`));
+    runtime.on("command.run", (params: { command: string; args?: unknown[] }) => runCommand(params.command, params.args ?? [])),
+    runtime.on("shell.ready", () => {
+      window.resend();
+      for (const [key, value] of Object.entries(commands.contextKeys())) {
+        runtime.notify("context.set", { key, value }, { ui: true });
+      }
     })
   ];
 

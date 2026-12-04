@@ -8,6 +8,8 @@ export interface CommandRegistry {
   getCommands(filterInternal?: boolean): Promise<string[]>;
   // Not part of the vscode API: the host asks which commands exist (for the command palette).
   registeredCommands(): string[];
+  // Not part of the vscode API: context keys set with executeCommand("setContext", key, value).
+  contextKeys(): Record<string, unknown>;
 }
 
 // Commands registered in this extension host run here. Anything else (VS Code's own commands such as
@@ -15,6 +17,7 @@ export interface CommandRegistry {
 // VS Code does.
 export function createCommands(runtime: Runtime): CommandRegistry {
   const handlers = new Map<string, (...args: any[]) => unknown>();
+  const context = new Map<string, unknown>();
   const registerCommand = (command: string, callback: (...args: any[]) => unknown, thisArg?: unknown) => {
     if (handlers.has(command)) {
       throw new Error(`command '${command}' already exists`);
@@ -30,6 +33,13 @@ export function createCommands(runtime: Runtime): CommandRegistry {
     registerCommand,
     registerTextEditorCommand: registerCommand,
     async executeCommand<T>(command: string, ...rest: unknown[]): Promise<T> {
+      // The one built-in command that is answered here: it only feeds the `when` clauses of the window page.
+      if (command === "setContext") {
+        const [key, value] = rest as [string, unknown];
+        context.set(key, value);
+        runtime.notify("context.set", { key, value }, { ui: true });
+        return undefined as T;
+      }
       const handler = handlers.get(command);
       if (handler) {
         return (await handler(...rest)) as T;
@@ -39,6 +49,7 @@ export function createCommands(runtime: Runtime): CommandRegistry {
     async getCommands() {
       return [...handlers.keys()];
     },
-    registeredCommands: () => [...handlers.keys()]
+    registeredCommands: () => [...handlers.keys()],
+    contextKeys: () => Object.fromEntries(context)
   };
 }

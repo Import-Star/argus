@@ -3,6 +3,10 @@ import { Disposable, EventEmitter, Uri } from "./types.ts";
 import type { UriType } from "./types.ts";
 import { createWebviews } from "./webviews.ts";
 import type { WebviewsDeps } from "./webviews.ts";
+import { createProgress } from "./progress.ts";
+import { createQuickInput } from "./quickInput.ts";
+import { createStatusBar } from "./statusBar.ts";
+import { createTrees } from "./tree.ts";
 
 type Severity = "info" | "warning" | "error";
 
@@ -60,12 +64,20 @@ export interface WindowHandle {
   applyFocus(focused: boolean): void;
   deliverUri(uri: string): void;
   webviews: ReturnType<typeof createWebviews>;
+  // The window page (re)loaded: send what it should show again.
+  resend(): void;
   dispose(): void;
 }
 
 // UI that arrives in later desktop phases is stubbed here: it never throws, says so in the log, and where a
 // person would expect something to happen, shows a toast.
-export function createWindow(runtime: Runtime, init: { focused: boolean; themeKind: number }, webviewDeps: WebviewsDeps): WindowHandle {
+export interface WindowDeps {
+  // Runs a command in this host (a status bar click, a menu button), reporting a failure as an error message.
+  run(command: string, args: unknown[]): void;
+  workspaceFolders(): ReadonlyArray<{ name: string; uri: { fsPath: string } }> | undefined;
+}
+
+export function createWindow(runtime: Runtime, init: { focused: boolean; themeKind: number }, webviewDeps: WebviewsDeps, deps: WindowDeps): WindowHandle {
   const logStub = (() => {
     const seen = new Set<string>();
     return (name: string) => {
@@ -84,12 +96,10 @@ export function createWindow(runtime: Runtime, init: { focused: boolean; themeKi
   const webviews = createWebviews(runtime, webviewDeps);
   let uriHandler: { handleUri(uri: UriType): unknown } | undefined;
 
-  const hiddenEmitters: EventEmitter<unknown>[] = [];
-  const stubEvent = () => {
-    const emitter = new EventEmitter<unknown>();
-    hiddenEmitters.push(emitter);
-    return emitter;
-  };
+  const statusBar = createStatusBar(runtime, deps.run);
+  const trees = createTrees(runtime, deps.run);
+  const quickInput = createQuickInput(runtime, deps.workspaceFolders);
+  const withProgress = createProgress(runtime);
 
   const window: Record<string, unknown> = {
     get state() {
@@ -125,93 +135,16 @@ export function createWindow(runtime: Runtime, init: { focused: boolean; themeKi
       return picked ? Uri.file(picked) : undefined;
     },
 
-    // Placeholders, replaced in later phases (see desktop/shim/implemented.json "stubbed").
-    createStatusBarItem() {
-      logStub("createStatusBarItem");
-      const item = { alignment: 1, priority: undefined, text: "", tooltip: undefined, command: undefined, backgroundColor: undefined, color: undefined, name: undefined, accessibilityInformation: undefined, id: "stub" };
-      return { ...item, show() {}, hide() {}, dispose() {} };
-    },
-    createTreeView() {
-      logStub("createTreeView");
-      const emitters = { expand: stubEvent(), collapse: stubEvent(), selection: stubEvent(), visibility: stubEvent(), checkbox: stubEvent() };
-      return {
-        selection: [],
-        visible: false,
-        badge: undefined,
-        title: undefined,
-        description: undefined,
-        message: undefined,
-        onDidExpandElement: emitters.expand.event,
-        onDidCollapseElement: emitters.collapse.event,
-        onDidChangeSelection: emitters.selection.event,
-        onDidChangeVisibility: emitters.visibility.event,
-        onDidChangeCheckboxState: emitters.checkbox.event,
-        async reveal() {},
-        dispose() {}
-      };
-    },
-    async showQuickPick() {
-      logStub("showQuickPick");
-      return undefined;
-    },
-    async showInputBox() {
-      logStub("showInputBox");
-      return undefined;
-    },
-    createQuickPick() {
-      logStub("createQuickPick");
-      const accept = new EventEmitter<void>();
-      const hide = new EventEmitter<void>();
-      const triggerButton = new EventEmitter<unknown>();
-      const change = new EventEmitter<string>();
-      const changeSelection = new EventEmitter<unknown[]>();
-      const changeActive = new EventEmitter<unknown[]>();
-      const pick: Record<string, unknown> = {
-        value: "",
-        placeholder: undefined,
-        title: undefined,
-        step: undefined,
-        totalSteps: undefined,
-        enabled: true,
-        busy: false,
-        ignoreFocusOut: false,
-        canSelectMany: false,
-        matchOnDescription: false,
-        matchOnDetail: false,
-        items: [],
-        activeItems: [],
-        selectedItems: [],
-        buttons: [],
-        onDidAccept: accept.event,
-        onDidHide: hide.event,
-        onDidTriggerButton: triggerButton.event,
-        onDidChangeValue: change.event,
-        onDidChangeSelection: changeSelection.event,
-        onDidChangeActive: changeActive.event,
-        // Whoever waits on the picker is released straight away, as if it was cancelled.
-        show() {
-          setTimeout(() => hide.fire(), 0);
-        },
-        hide() {
-          hide.fire();
-        },
-        dispose() {
-          for (const emitter of [accept, hide, triggerButton, change, changeSelection, changeActive]) {
-            emitter.dispose();
-          }
-        }
-      };
-      return pick;
-    },
-    async showWorkspaceFolderPick() {
-      logStub("showWorkspaceFolderPick");
-      return undefined;
-    },
-    async withProgress<T>(_options: unknown, task: (progress: { report(value: unknown): void }, token: unknown) => T | PromiseLike<T>): Promise<T> {
-      logStub("withProgress");
-      const token = { isCancellationRequested: false, onCancellationRequested: stubEvent().event };
-      return task({ report() {} }, token);
-    },
+    createStatusBarItem: statusBar.createStatusBarItem,
+    createTreeView: trees.createTreeView,
+    registerTreeDataProvider: trees.registerTreeDataProvider,
+    showQuickPick: quickInput.showQuickPick,
+    createQuickPick: quickInput.createQuickPick,
+    showInputBox: quickInput.showInputBox,
+    showWorkspaceFolderPick: quickInput.showWorkspaceFolderPick,
+    withProgress,
+
+    // Placeholders, replaced in a later phase (see desktop/shim/implemented.json "stubbed").
     async showTextDocument(documentOrUri: { uri?: UriType } | UriType) {
       logStub("showTextDocument");
       const uri = "fsPath" in documentOrUri ? documentOrUri : documentOrUri.uri;
@@ -259,9 +192,20 @@ export function createWindow(runtime: Runtime, init: { focused: boolean; themeKi
       }
       void Promise.resolve(uriHandler.handleUri(uri)).catch((error) => runtime.log(`uri handler: ${error}`));
     },
+    resend() {
+      for (const item of statusBar.snapshot()) {
+        runtime.notify("statusbar.set", item, { ui: true });
+      }
+      for (const view of trees.snapshot()) {
+        runtime.notify("tree.register", view, { ui: true });
+      }
+    },
     dispose() {
       webviews.dispose();
-      for (const emitter of [focusEmitter, closeTerminal, themeEmitter, ...hiddenEmitters]) {
+      statusBar.dispose();
+      trees.dispose();
+      quickInput.dispose();
+      for (const emitter of [focusEmitter, closeTerminal, themeEmitter]) {
         emitter.dispose();
       }
     }

@@ -335,21 +335,8 @@ describe("shim object", () => {
     assert.equal(await panel.webview.postMessage({}), false);
   });
 
-  it("never throws from its placeholders", async () => {
+  it("never throws from its placeholders (editor, terminal, findFiles)", async () => {
     const { vscode } = createShim(fakeRuntime().runtime, init()) as { vscode: Record<string, any> };
-    assert.equal(await vscode.window.showQuickPick(["a"]), undefined);
-    assert.equal(await vscode.window.showInputBox(), undefined);
-    const bar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 1);
-    bar.text = "x";
-    bar.show();
-    bar.dispose();
-    const view = vscode.window.createTreeView("v", { treeDataProvider: {} });
-    view.badge = { value: 1, tooltip: "" };
-    view.dispose();
-    const pick = vscode.window.createQuickPick();
-    const hidden = new Promise((resolve) => pick.onDidHide(resolve));
-    pick.show();
-    await hidden;
     vscode.window.createTerminal({ name: "t" }).show();
     assert.deepEqual(await vscode.workspace.findFiles("**"), []);
     assert.equal(await vscode.window.withProgress({ location: 15 }, async () => 5), 5);
