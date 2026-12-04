@@ -357,7 +357,7 @@ describe("shim object", () => {
 });
 
 describe("bridge", () => {
-  it("answers requests both ways, holds window calls until ready, and fails pending calls on close", async () => {
+  it("answers requests both ways, holds window calls until ready, and drops pending calls on close", async () => {
     const [a, b] = transportPair();
     const left = new Bridge(a);
     const right = new Bridge(b);
@@ -380,9 +380,13 @@ describe("bridge", () => {
     assert.deepEqual(seen, ["direct", "early"]);
 
     right.handle("never", () => new Promise(() => {}));
-    const hung = left.call("never");
+    let settled = false;
+    const markSettled = () => (settled = true);
+    left.call("never").then(markSettled, markSettled);
     left.close();
-    await assert.rejects(hung, /shutting down/);
+    left.call("late").then(markSettled, markSettled);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(settled, false, "calls pending at close, or made after it, never settle (as in VS Code)");
     right.close();
   });
 });

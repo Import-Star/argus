@@ -37,8 +37,9 @@ export class Bridge implements Runtime {
   call<T = unknown>(method: string, params?: unknown, options?: CallOptions): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const send = () => {
+        // After close the call never settles, as in VS Code when its extension host stops. Rejecting would turn
+        // every un-awaited UI call in the core (void window.showInformationMessage(...)) into an unhandled rejection.
         if (this.closed) {
-          reject(new Error("The extension host is shutting down."));
           return;
         }
         const id = this.nextId++;
@@ -90,9 +91,7 @@ export class Bridge implements Runtime {
   close(): void {
     this.closed = true;
     this.stop();
-    for (const entry of this.pending.values()) {
-      entry.reject(new Error("The extension host is shutting down."));
-    }
+    // Calls still waiting for an answer are dropped without settling (see call()).
     this.pending.clear();
     this.waiting = [];
   }
