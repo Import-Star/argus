@@ -11,6 +11,31 @@ import { createSandbox, windowLog } from "./harness.mjs";
 const titles = ["Fix the login bug", "Write the release notes", "Tidy the build scripts"];
 const sandbox = createSandbox("restore", { titles, deadlineMs: Number(process.env.SMOKE_DEADLINE_MS) || 100000 });
 
+// Waits for the window's periodic save (about 1 s after each change) to put a layout on disk that passes `ok`.
+// Polling instead of a fixed sleep keeps the checks true on a slow or busy machine.
+async function savedLayout(layoutDir, ok, timeoutMs = 20000) {
+  const deadline = Date.now() + timeoutMs;
+  let last;
+  for (;;) {
+    try {
+      const files = fs.readdirSync(layoutDir).filter((file) => file.endsWith(".json"));
+      if (files.length === 1) {
+        last = JSON.parse(fs.readFileSync(path.join(layoutDir, files[0]), "utf8"));
+        if (ok(last)) {
+          return last;
+        }
+      }
+    } catch {
+      // Not written yet, or caught between the temp file and the rename.
+    }
+    if (Date.now() > deadline) {
+      throw new Error(`timed out waiting for the saved layout; last seen: ${JSON.stringify(last?.tabs?.map((tab) => [tab.viewType, tab.title]))}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+}
+const chatsHaveState = (layout) => layout.tabs.filter((tab) => tab.viewType === "argusChat").length === titles.length && layout.tabs.filter((tab) => tab.viewType === "argusChat").every((tab) => Array.isArray(tab.state?.sessionIds));
+
 await sandbox.run(async ({ userData }) => {
   const restoring = () => windowLog(userData).split(/\r?\n/).filter((line) => line.includes("restoring "));
   const labels = (win) => win.locator(".tabs .tab .label").allTextContents();
@@ -27,13 +52,15 @@ await sandbox.run(async ({ userData }) => {
   console.log("three chat tabs are open");
   // Leave the Control Center in front, as the active tab to restore.
   await win.locator(".tabs .tab", { hasText: "Control Center" }).first().click();
-  await win.waitForTimeout(300);
+  const layoutDir = path.join(userData, "layouts");
+  // Each chat page saves its state (setState) once it has loaded; wait until the periodic save has all of it, with
+  // the Control Center in front, so the quit below is tested on a layout that is complete.
+  await savedLayout(layoutDir, (layout) => chatsHaveState(layout) && layout.tabs[layout.active]?.viewType === "argusControlCenter");
   const before = (await labels(win)).filter((label) => label !== "Logs");
   assert.equal(restoring().length, 0, "a first run must not restore anything");
 
   await sandbox.app.close();
   sandbox.app = undefined;
-  const layoutDir = path.join(userData, "layouts");
   const files = fs.readdirSync(layoutDir).filter((file) => file.endsWith(".json"));
   assert.equal(files.length, 1, `layout files: ${files}`);
   const layout = JSON.parse(fs.readFileSync(path.join(layoutDir, files[0]), "utf8"));
@@ -75,7 +102,8 @@ await sandbox.run(async ({ userData }) => {
   // A hard kill (a shutdown, a crash) must not lose the layout: the periodic save has to reach the disk by itself.
   fs.rmSync(layoutDir, { recursive: true, force: true });
   await win.locator(".tabs .tab", { hasText: titles[0] }).first().click();
-  await win.waitForTimeout(2500);
+  // The periodic save alone (no quit) has to bring the layout back to disk before the kill.
+  await savedLayout(layoutDir, (layout) => layout.tabs.length >= 4);
   const pid = sandbox.app.process().pid;
   sandbox.app = undefined;
   if (process.platform === "win32") {
