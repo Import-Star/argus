@@ -14,7 +14,7 @@ import { createSettingsTab } from "./providers/SettingsTab";
 import { ComposeMonitor } from "./services/ComposeMonitor";
 import { ArchiveCleanupRegistry, archiveWithCleanup, deleteWorktree } from "./services/archiveSession";
 import { GhPrSyncService } from "./services/GhPrSyncService";
-import { findNode, installHooks, removeHooks } from "./services/HookInstaller";
+import { findNode, hostIdFor, installHooks, registerHost, removeHooks } from "./services/HookInstaller";
 import { TrackingMonitor } from "./services/TrackingMonitor";
 import { KeepAwake } from "./services/KeepAwake";
 import { chooseKeepAwakeMode } from "./services/keepAwakeMode";
@@ -46,6 +46,12 @@ function cardOf(arg: unknown): SessionCard | undefined {
 }
 
 export function activate(context: vscode.ExtensionContext): ArgusApi {
+  // Lets uninstall in another Argus app (or this one) know the Claude Code hooks are still in use.
+  try {
+    registerHost({ id: hostIdFor(context.extensionPath), label: vscode.env.appName, version: String(context.extension.packageJSON.version), installPath: context.extensionPath });
+  } catch {
+    // A read-only home mustn't stop Argus loading.
+  }
   const prSync = new GhPrSyncService();
   const sessions = new SessionStore(prSync);
   const search = new SearchRegistry(
