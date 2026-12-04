@@ -1,0 +1,108 @@
+// The extension host: runs the unchanged compiled extension (out/extension.js) on the vscode shim. Lives in an
+// Electron utilityProcess (one per window) but only needs a Transport, so tests run it in plain node.
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { Bridge } from "./bridge.ts";
+import type { Transport } from "./bridge.ts";
+import { buildContext } from "./context.ts";
+import { desktopDaemonLaunch } from "./daemonLaunch.ts";
+import { installVscodeHook } from "./moduleHook.ts";
+import { createShim } from "../shim/index.ts";
+import type { Shim } from "../shim/index.ts";
+import type { ShimInit } from "../shim/runtime.ts";
+
+// Same key as src/desktopHost.ts (the core must not import desktop/, so the string is the contract).
+export const DESKTOP_HOST_KEY = Symbol.for("argus.desktopHost");
+
+export interface ExtensionHostOptions {
+  transport: Transport;
+  // Called with each diagnostic line (default: stderr).
+  log?: (line: string) => void;
+}
+
+export interface ExtensionHost {
+  bridge: Bridge;
+  // Resolves once activate() has returned (rejects if it threw).
+  activated: Promise<void>;
+  shim: Shim | undefined;
+  // deactivate(), dispose subscriptions, undo the global hooks.
+  dispose(): Promise<void>;
+}
+
+// The main process starts the host by sending "init" (a ShimInit minus packageJSON, which is read here).
+export function startExtensionHost(options: ExtensionHostOptions): ExtensionHost {
+  const log = options.log ?? ((line: string) => process.stderr.write(`[argus exthost] ${line}\n`));
+  const bridge = new Bridge(options.transport, log);
+  let removeHook: (() => void) | undefined;
+  let context: ReturnType<typeof buildContext> | undefined;
+  let extensionModule: { deactivate?: () => unknown } | undefined;
+  const host: ExtensionHost = {
+    bridge,
+    shim: undefined,
+    activated: undefined as unknown as Promise<void>,
+    async dispose() {
+      try {
+        await extensionModule?.deactivate?.();
+        for (const subscription of [...(context?.subscriptions ?? [])].reverse()) {
+          try {
+            subscription.dispose();
+          } catch (error) {
+            log(`dispose: ${error}`);
+          }
+        }
+      } finally {
+        delete (globalThis as Record<symbol, unknown>)[DESKTOP_HOST_KEY];
+        host.shim?.dispose();
+        removeHook?.();
+        bridge.close();
+      }
+    }
+  };
+
+  host.activated = new Promise<void>((resolve, reject) => {
+    const subscription = bridge.on("init", (params: Omit<ShimInit, "packageJSON">) => {
+      subscription.dispose();
+      try {
+        const packageJSON = JSON.parse(fs.readFileSync(path.join(params.extensionRoot, "package.json"), "utf8"));
+        const init: ShimInit = { ...params, packageJSON };
+        // 1. The shim, and the hook that serves it, before anything of the extension is required.
+        const shim = createShim(bridge, init);
+        host.shim = shim;
+        removeHook = installVscodeHook(shim.vscode);
+        bridge.on("shell.ready", () => bridge.setShellReady());
+        // 2. What the core may ask of the desktop app.
+        context = buildContext(shim, init, shim.vscode);
+        const desktopHost = {
+          hostId: "desktop",
+          hostLabel: "Argus Desktop",
+          daemonLaunch: desktopDaemonLaunch(init.extensionRoot),
+          pickFolder: () => bridge.call<string | undefined>("dialog.pickFolder", undefined, { ui: true })
+        };
+        (globalThis as Record<symbol, unknown>)[DESKTOP_HOST_KEY] = desktopHost;
+        // 3. The extension itself.
+        const load = createRequire(path.join(init.extensionRoot, "package.json"));
+        extensionModule = load(path.join(init.extensionRoot, init.packageJSON.main ?? "out/extension.js"));
+        const activate = (extensionModule as unknown as { activate(context: unknown): unknown }).activate;
+        Promise.resolve(activate(context)).then(
+          (exports) => {
+            context!.extension.exports = exports;
+            bridge.notify("exthost.activated", { commands: shim.commands.registeredCommands() });
+            resolve();
+          },
+          (error) => {
+            bridge.notify("exthost.failed", { error: String(error?.stack ?? error) });
+            reject(error);
+          }
+        );
+      } catch (error) {
+        bridge.notify("exthost.failed", { error: String((error as Error)?.stack ?? error) });
+        reject(error);
+      }
+    });
+  });
+  // An unobserved rejection must not kill the process; the failure is reported over the bridge.
+  host.activated.catch(() => {});
+  bridge.handle("shutdown", () => host.dispose());
+  return host;
+}

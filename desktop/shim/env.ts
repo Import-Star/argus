@@ -1,0 +1,36 @@
+import { randomUUID } from "node:crypto";
+import type { Runtime } from "./runtime.ts";
+import { EventEmitter } from "./types.ts";
+import type { UriType } from "./types.ts";
+
+export function createEnv(runtime: Runtime, init: { extensionRoot: string }) {
+  const shellEmitter = new EventEmitter<string>();
+  const sessionId = randomUUID();
+  return {
+    env: {
+      appName: "Argus Desktop",
+      appRoot: init.extensionRoot,
+      appHost: "desktop",
+      uriScheme: "argus",
+      language: "en",
+      machineId: "argus-desktop",
+      sessionId,
+      isNewAppInstall: false,
+      isTelemetryEnabled: false,
+      remoteName: undefined,
+      shell: process.env.SHELL ?? process.env.ComSpec ?? "",
+      onDidChangeShell: shellEmitter.event,
+      clipboard: {
+        readText: () => runtime.call<string>("clipboard.read", undefined, { ui: true }),
+        writeText: async (text: string) => {
+          await runtime.call("clipboard.write", { text });
+        }
+      },
+      async openExternal(target: UriType) {
+        return runtime.call<boolean>("shell.openExternal", { url: target.toString() });
+      },
+      asExternalUri: async (uri: UriType) => uri
+    },
+    dispose: () => shellEmitter.dispose()
+  };
+}
