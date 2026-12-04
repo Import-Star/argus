@@ -10,6 +10,7 @@ interface Info {
   token?: string;
   protocol?: number;
   electron?: boolean;
+  executable?: string;
 }
 
 export function readDaemonInfo(file = daemonPaths().info): Info | undefined {
@@ -57,7 +58,24 @@ function request(socketPath: string, frames: Array<Record<string, unknown>>, tim
   });
 }
 
-export async function queryDaemonStatus(timeoutMs = 3000): Promise<DaemonStatus> {
+function real(file: string): string {
+  try {
+    return fs.realpathSync(file);
+  } catch {
+    return file;
+  }
+}
+
+// True only when this app's own binary runs the daemon: any Electron host (VS Code's too) sets "electron".
+export function daemonRunsFromApp(info: Info, execPath = process.execPath): boolean {
+  if (info.electron !== true || !info.executable) {
+    return false;
+  }
+  const [a, b] = [real(info.executable), real(execPath)];
+  return process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+
+export async function queryDaemonStatus(timeoutMs = 3000, execPath = process.execPath): Promise<DaemonStatus> {
   const info = readDaemonInfo();
   if (!info?.token) {
     return { running: false };
@@ -66,13 +84,13 @@ export async function queryDaemonStatus(timeoutMs = 3000): Promise<DaemonStatus>
   const hello = { op: "hello", token: info.token, protocol: DAEMON_PROTOCOL, build: "argus-desktop-updater", builtAt: 0, script: "" };
   try {
     const [, busy] = await request(paths.socket, [hello, { op: "busy" }], timeoutMs);
-    return { running: true, busy: Array.isArray(busy) ? (busy as string[]) : undefined, onApp: info.electron === true };
+    return { running: true, busy: Array.isArray(busy) ? (busy as string[]) : undefined, onApp: daemonRunsFromApp(info, execPath) };
   } catch (error) {
     // Nothing listens (a stale info file): no daemon. An older daemon answers "Unknown op busy": it is there but can't tell.
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ENOENT" || code === "ECONNREFUSED") {
       return { running: false };
     }
-    return { running: true, busy: undefined, onApp: info.electron === true };
+    return { running: true, busy: undefined, onApp: daemonRunsFromApp(info, execPath) };
   }
 }

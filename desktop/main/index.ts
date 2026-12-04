@@ -117,6 +117,7 @@ url: ${JSON.stringify(feed)}
   updates = new UpdateController({
     updater: autoUpdater as never,
     currentVersion: app.getVersion(),
+    productName: PRODUCT,
     platform: process.platform,
     autoEnabled: () => {
       const user = settings.readUser()[UPDATE_SETTING];
@@ -194,10 +195,23 @@ async function openNotices(): Promise<void> {
 // Help > Check for Updates: says what it found.
 async function checkForUpdatesNow(): Promise<void> {
   if (!updates) {
+    await dialog.showMessageBox({ type: "info", message: "Updates are not available in this run.", detail: "Updates are checked only in an installed app." });
     return;
   }
   const state = await updates.check(true);
-  if (state.kind === "idle") {
+  if (state.kind === "ready") {
+    const choice = await dialog.showMessageBox({ type: "info", message: `Version ${state.version} is ready to install.`, buttons: ["Restart to update", "Later"], defaultId: 0, cancelId: 1 });
+    if (choice.response === 0) {
+      void updates.restart();
+    }
+  } else if (state.kind === "manual") {
+    const choice = await dialog.showMessageBox({ type: "info", message: `A new version is available: ${state.version}`, detail: "This build cannot update itself. The release page has the download.", buttons: ["Open the release page", "Later"], defaultId: 0, cancelId: 1 });
+    if (choice.response === 0) {
+      void shell.openExternal(state.url);
+    }
+  } else if (state.kind === "checking") {
+    await dialog.showMessageBox({ type: "info", message: "Already checking for updates." });
+  } else if (state.kind === "idle") {
     await dialog.showMessageBox({ type: "info", message: `${PRODUCT} is up to date.`, detail: `Version ${app.getVersion()}` });
   } else if (state.kind === "error") {
     await dialog.showMessageBox({ type: "warning", message: "Could not check for updates.", detail: state.message });
@@ -319,6 +333,7 @@ async function start(): Promise<void> {
   };
 
   services = {
+    productName: PRODUCT,
     userData,
     extensionRoot,
     contributes,
@@ -451,7 +466,7 @@ async function start(): Promise<void> {
       return;
     }
     const count = total();
-    tray.setToolTip(trayTooltip(count));
+    tray.setToolTip(trayTooltip(count, PRODUCT));
     tray.setContextMenu(
       Menu.buildFromTemplate(trayMenu(count, updateLabel()).map((item) => ({ label: item.label, type: item.type, enabled: item.enabled, click: item.action === "show" ? showAll : item.action === "quit" ? () => app.quit() : item.action === "update" ? () => void updates?.restart() : undefined })))
     );
@@ -475,7 +490,7 @@ async function start(): Promise<void> {
 
   // What tests read through the main process (app.evaluate cannot see module scope).
   const hooks = globalThis as Record<string, unknown>;
-  hooks.__argusDesktopTray = () => ({ count: total(), exists: Boolean(tray && !tray.isDestroyed()), tooltip: trayTooltip(total()), closeToTray: closeToTray() });
+  hooks.__argusDesktopTray = () => ({ count: total(), exists: Boolean(tray && !tray.isDestroyed()), tooltip: trayTooltip(total(), PRODUCT), closeToTray: closeToTray() });
   hooks.__argusDesktopWindows = () => [...windows.values()].filter((window) => window.isAlive()).map((window) => ({ id: window.id, folder: window.folder ?? null, visible: window.window.isVisible() }));
   hooks.__argusDesktopNewWindow = () => void openFolder(undefined, { blank: true }); // File > New Window
   // Which window a link would go to, without delivering it (delivering one starts a chat).

@@ -45,6 +45,8 @@ const FORWARDED_TO_SHELL = new Set([
 export const workspaceKeyOf = (folder: string | undefined) => createHash("sha256").update(folder ? folderKey(folder) : "").digest("hex").slice(0, 16);
 
 export interface AppServices {
+  // The product name (desktop/electron-builder.yml), for window titles.
+  productName: string;
   userData: string;
   extensionRoot: string;
   contributes: Contributes;
@@ -219,7 +221,7 @@ export class AppWindow {
       width: fitted?.width ?? 1280,
       height: fitted?.height ?? 820,
       ...position,
-      title: this.folder ? `${path.basename(this.folder)} - Argus Desktop` : "Argus Desktop",
+      title: this.folder ? `${path.basename(this.folder)} - ${services.productName}` : services.productName,
       backgroundColor: services.themeKind() === "dark" ? "#1f1f1f" : "#ffffff",
       show: false,
       webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false }

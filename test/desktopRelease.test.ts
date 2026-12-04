@@ -9,7 +9,7 @@ import { osIntegrationAllowed } from "../desktop/main/osIntegration.ts";
 import { aboutText, CREDITS } from "../desktop/shared/credits.ts";
 import { configScalar } from "../desktop/shared/product.ts";
 // @ts-expect-error a plain .mjs script with no types
-import { builderArgs, signingPlan } from "../scripts/desktop-dist.mjs";
+import { builderArgs, builderEnv, signingPlan } from "../scripts/desktop-dist.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const config = fs.readFileSync(path.join(root, "desktop", "electron-builder.yml"), "utf8");
@@ -46,17 +46,24 @@ describe("signing is off without its secrets and never fails the build", () => {
   it("Windows: unsigned, Azure Trusted Signing, or a certificate", () => {
     assert.deepEqual(signingPlan("win32", {}).overrides, []);
     assert.match(signingPlan("win32", {}).notes[0], /UNSIGNED/);
-    const azure = signingPlan("win32", { AZURE_TRUSTED_SIGNING_ENDPOINT: "https://eus.codesigning.azure.net", AZURE_TRUSTED_SIGNING_ACCOUNT: "acct", AZURE_TRUSTED_SIGNING_PROFILE: "prof" });
-    assert.equal(azure.overrides.length, 3);
+    const azure = signingPlan("win32", { AZURE_TRUSTED_SIGNING_ENDPOINT: "https://eus.codesigning.azure.net", AZURE_TRUSTED_SIGNING_ACCOUNT: "acct", AZURE_TRUSTED_SIGNING_PROFILE: "prof", AZURE_TRUSTED_SIGNING_PUBLISHER: "CN=Import Star" });
+    assert.equal(azure.overrides.length, 4);
+    assert.ok(azure.overrides.includes("-c.win.azureSignOptions.publisherName=CN=Import Star"));
+    // electron-builder requires the publisher name: without it the build stays unsigned instead of failing validation.
+    assert.match(signingPlan("win32", { AZURE_TRUSTED_SIGNING_ENDPOINT: "e", AZURE_TRUSTED_SIGNING_ACCOUNT: "a", AZURE_TRUSTED_SIGNING_PROFILE: "p" }).notes[0], /UNSIGNED/);
     assert.match(azure.notes[0], /Azure/);
     // A partial Azure setup is not enough.
     assert.match(signingPlan("win32", { AZURE_TRUSTED_SIGNING_ENDPOINT: "x" }).notes[0], /UNSIGNED/);
-    assert.match(signingPlan("win32", { CSC_LINK: "file.pfx" }).notes[0], /certificate/);
+    assert.match(signingPlan("win32", { WIN_CSC_LINK: "file.pfx" }).notes[0], /certificate/);
+    // CSC_LINK is the Mac certificate: Windows neither reports it nor passes it on.
+    assert.match(signingPlan("win32", { CSC_LINK: "mac.p12" }).notes[0], /UNSIGNED/);
+    assert.deepEqual(builderEnv("win32", { CSC_LINK: "mac.p12", CSC_KEY_PASSWORD: "x", WIN_CSC_LINK: "w.pfx", PATH: "p" }), { WIN_CSC_LINK: "w.pfx", PATH: "p" });
+    assert.equal(builderEnv("darwin", { CSC_LINK: "mac.p12" }).CSC_LINK, "mac.p12");
   });
 
   it("macOS: ignores the keychain without CSC_LINK, signs with it, notarises only with credentials", () => {
     const none = signingPlan("darwin", {});
-    assert.deepEqual(none.overrides, ["-c.mac.identity=null", "-c.mac.notarize=false"]);
+    assert.deepEqual(none.overrides, ["-c.mac.identity=-", "-c.mac.notarize=false"]);
     assert.match(none.notes[0], /UNSIGNED/);
     assert.deepEqual(signingPlan("darwin", { CSC_LINK: "x" }).overrides, ["-c.mac.notarize=false"]);
     assert.deepEqual(signingPlan("darwin", { CSC_LINK: "x", APPLE_ID: "a", APPLE_APP_SPECIFIC_PASSWORD: "b", APPLE_TEAM_ID: "c" }).overrides, ["-c.mac.notarize=true"]);

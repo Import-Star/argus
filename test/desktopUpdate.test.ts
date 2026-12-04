@@ -6,7 +6,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { UpdateController } from "../desktop/main/update/controller.ts";
 import type { UpdateDeps, UpdaterLike, UpdateState } from "../desktop/main/update/controller.ts";
-import { queryDaemonStatus } from "../desktop/main/update/daemonStatus.ts";
+import { daemonRunsFromApp, queryDaemonStatus } from "../desktop/main/update/daemonStatus.ts";
 import { askText, canSelfUpdate, dryInstall, feedOverride, installPlan, isDeveloperIdSigned, isNewerVersion, releasePageUrl, updatesAllowed } from "../desktop/main/update/policy.ts";
 import type { DaemonStatus } from "../desktop/main/update/policy.ts";
 import { DAEMON_PROTOCOL, encodeFrame, frameReader } from "../src/chat/daemonProtocol.ts";
@@ -122,7 +122,8 @@ describe("daemon status", () => {
   it("lists the busy chats of a daemon that knows the request", async () => {
     const server = await fakeDaemon(["s1"]);
     try {
-      assert.deepEqual(await status({ token: "tok", electron: true }), { running: true, busy: ["s1"], onApp: true });
+      assert.deepEqual(await status({ token: "tok", electron: true, executable: process.execPath }), { running: true, busy: ["s1"], onApp: true });
+      assert.deepEqual(await status({ token: "tok", electron: true, executable: "elsewhere/Code.exe" }), { running: true, busy: ["s1"], onApp: false });
       assert.deepEqual(await status({ token: "tok" }), { running: true, busy: ["s1"], onApp: false });
     } finally {
       server.close();
@@ -172,12 +173,13 @@ interface Harness {
   auto: { value: boolean };
 }
 
-function harness(options: { platform?: string; signed?: boolean; status?: DaemonStatus } = {}): Harness {
+function harness(options: { product?: string; platform?: string; signed?: boolean; status?: DaemonStatus } = {}): Harness {
   const updater = new FakeUpdater();
   const h: Harness = { updater, toasts: [], asked: [], opened: [], states: [], status: { value: options.status ?? { running: false } }, answers: { toast: undefined, ask: undefined }, auto: { value: true }, controller: undefined as never };
   const deps: UpdateDeps = {
     updater,
     currentVersion: "1.0.0",
+    productName: options.product,
     platform: options.platform ?? "win32",
     autoEnabled: () => h.auto.value,
     isSigned: async () => options.signed ?? false,
@@ -205,7 +207,55 @@ function harness(options: { platform?: string; signed?: boolean; status?: Daemon
 
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 20));
 
+describe("the daemon runs from this app", () => {
+  it("only when the daemon's own executable is this app's binary", () => {
+    assert.equal(daemonRunsFromApp({ electron: true, executable: process.execPath }, process.execPath), true);
+    // VS Code's Electron also sets electron: true.
+    assert.equal(daemonRunsFromApp({ electron: true, executable: path.join(os.tmpdir(), "Code.exe") }, process.execPath), false);
+    assert.equal(daemonRunsFromApp({ electron: true }, process.execPath), false);
+    assert.equal(daemonRunsFromApp({ executable: process.execPath }, process.execPath), false);
+  });
+});
+
 describe("update controller", () => {
+  it("a failed download is an error, and the next check starts again", async () => {
+    const h = harness();
+    await h.controller.start();
+    await h.controller.check(false);
+    h.updater.emit("update-available", { version: "1.1.0" });
+    assert.equal(h.controller.state.kind, "downloading");
+    h.updater.emit("error", new Error("net::ERR_CONTENT_LENGTH_MISMATCH"));
+    assert.equal(h.controller.state.kind, "error");
+    await h.controller.check(true);
+    assert.equal(h.updater.checks, 2);
+    h.controller.stop();
+  });
+
+  it("an unsigned Mac is told about a version once, however many checks find it", async () => {
+    const h = harness({ platform: "darwin", signed: false });
+    await h.controller.start();
+    for (let i = 0; i < 3; i++) {
+      await h.controller.check(false);
+      h.updater.emit("update-available", { version: "1.1.0" });
+      await tick();
+    }
+    assert.equal(h.toasts.length, 1);
+    assert.equal(h.controller.state.kind, "manual");
+    h.updater.emit("update-available", { version: "1.2.0" });
+    await tick();
+    assert.equal(h.toasts.length, 2);
+    h.controller.stop();
+  });
+
+  it("names the product from the deps in its messages", async () => {
+    const h = harness({ product: "Argus Studio" });
+    await h.controller.start();
+    h.updater.emit("update-downloaded", { version: "1.1.0" });
+    await tick();
+    assert.match(h.toasts[0].message, /^Argus Studio 1.1.0 is ready/);
+    h.controller.stop();
+  });
+
   it("downloads in the background and offers Restart to update", async () => {
     const h = harness();
     await h.controller.start();

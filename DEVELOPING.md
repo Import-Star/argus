@@ -446,13 +446,19 @@ when it already ran. `productName` and `appId` are defined only in that file (pl
   `grantFileProtocolExtraPrivileges` is off: the app serves its pages from its own protocols.
 - **Signing** reads only the environment, and a build with none of it is unsigned and says `[signing] ... UNSIGNED` in its log; it
   never fails for a missing secret (the script drops empty variables, which is what a missing GitHub secret becomes).
-  Windows: `AZURE_TRUSTED_SIGNING_ENDPOINT`, `_ACCOUNT`, `_PROFILE` plus the Azure client variables (`AZURE_TENANT_ID`,
-  `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`), or a certificate in `WIN_CSC_LINK` or `CSC_LINK` with its password. macOS: `CSC_LINK`
+  Windows: `AZURE_TRUSTED_SIGNING_ENDPOINT`, `_ACCOUNT`, `_PROFILE`, `_PUBLISHER` (the certificate subject; electron-builder's schema requires it, so without it the build stays unsigned) plus the Azure client variables (`AZURE_TENANT_ID`,
+  `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`), or a certificate in `WIN_CSC_LINK` with `WIN_CSC_KEY_PASSWORD` (`CSC_LINK` is the Mac certificate: the script drops it on Windows, and the workflow passes it to the macOS runners only). macOS: `CSC_LINK`
   (or `CSC_NAME`) and `CSC_KEY_PASSWORD` for the Developer ID Application certificate, and notarisation with `APPLE_API_KEY`,
   `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` or `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`. Hardened runtime and
-  `desktop/build/entitlements.mac.plist` are already set. In the publish workflow the secrets are `AZURE_TRUSTED_SIGNING_*`,
+  `desktop/build/entitlements.mac.plist` are already set. In the publish workflow the secrets are `AZURE_TRUSTED_SIGNING_*` (including `_PUBLISHER`),
   `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD`, `MAC_CSC_LINK`,
   `MAC_CSC_KEY_PASSWORD` and the `APPLE_*` ones; none exists yet, and they are to be created through `infra/github`.
+- **Unsigned macOS** builds are signed ad hoc (`-c.mac.identity=-`): the fuses are flipped inside the Electron binary, and an arm64 app
+  whose signature no longer matches does not launch. Ad hoc is still not Developer ID, so Gatekeeper warns and auto-update falls back
+  to the release page. Unverified until CI builds it on macOS: open the arm64 build from a `dry_run` of publish.yml.
+- **Product name**: `productName` in `desktop/electron-builder.yml` is the one definition; the window titles, tray tooltip, update messages
+  and About take it from there. Still literal "Argus Desktop": the extension host label (`desktop/exthost/host.ts`), the log channel name
+  and the secret-store error text. Change those with a rename.
 - **Third-party notices**: `THIRD_PARTY_NOTICES.txt` is generated from the packages in the bundles' source maps, and Help > About
   credits (`desktop/shared/credits.ts`) are checked against each package's `license` field by `test/desktopRelease.test.ts`.
   Codicons (CC-BY-4.0) must stay credited.

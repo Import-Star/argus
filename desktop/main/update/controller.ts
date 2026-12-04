@@ -49,6 +49,8 @@ export interface UpdateDeps {
   ui: UpdateUi;
   // Run instead of quitAndInstall (the test run); undefined installs for real.
   recordInstall?: () => void;
+  // The name shown in messages (defined in desktop/electron-builder.yml).
+  productName?: string;
   initialDelayMs?: number;
   intervalMs?: number;
   idlePollMs?: number;
@@ -66,8 +68,13 @@ export class UpdateController {
   private checking = false;
   private selfUpdate = true;
   private stopped = false;
+  private announced: string | undefined;
 
   private readonly deps: UpdateDeps;
+
+  private get product(): string {
+    return this.deps.productName ?? "Argus Desktop";
+  }
 
   constructor(deps: UpdateDeps) {
     this.deps = deps;
@@ -130,11 +137,13 @@ export class UpdateController {
       return;
     }
     const url = releasePageUrl(version);
-    if (this.state.kind === "manual" && this.state.version === version) {
+    this.set({ kind: "manual", version, url });
+    // Every check finds it again: say it once per version.
+    if (this.announced === version) {
       return;
     }
-    this.set({ kind: "manual", version, url });
-    void this.deps.ui.toast(`A new version of Argus Desktop is available: ${version}`, [{ handle: OPEN_PAGE, title: "Open the release page" }, { handle: LATER, title: "Later" }]).then((choice) => {
+    this.announced = version;
+    void this.deps.ui.toast(`A new version of ${this.product} is available: ${version}`, [{ handle: OPEN_PAGE, title: "Open the release page" }, { handle: LATER, title: "Later" }]).then((choice) => {
       if (choice === OPEN_PAGE) {
         this.deps.ui.openExternal(url);
       }
@@ -143,7 +152,7 @@ export class UpdateController {
 
   private onDownloaded(version: string): void {
     this.set({ kind: "ready", version });
-    void this.deps.ui.toast(`Argus Desktop ${version} is ready \u2014 Restart to update`, [{ handle: RESTART, title: "Restart to update" }, { handle: LATER, title: "Later" }]).then((choice) => {
+    void this.deps.ui.toast(`${this.product} ${version} is ready \u2014 Restart to update`, [{ handle: RESTART, title: "Restart to update" }, { handle: LATER, title: "Later" }]).then((choice) => {
       if (choice === RESTART) {
         void this.restart();
       }
@@ -153,7 +162,8 @@ export class UpdateController {
   private onError(error: Error): void {
     this.deps.ui.log(`update check failed: ${error?.message ?? error}`);
     // A failed background check is not shown to the user; the next one tries again.
-    this.set(this.state.kind === "checking" ? { kind: "error", message: error?.message ?? String(error) } : this.state);
+    // A failed download is an error too, so the next check starts again instead of waiting for a download that is gone.
+    this.set(this.state.kind === "checking" || this.state.kind === "downloading" ? { kind: "error", message: error?.message ?? String(error) } : this.state);
   }
 
   private set(state: UpdateState): void {

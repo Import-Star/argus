@@ -472,7 +472,7 @@
     "test:desktop:import": "node test/desktop/import.mjs",
     "test:desktop:editor": "node test/desktop/editor.mjs",
     "test:desktop:terminal": "node test/desktop/terminal.mjs",
-    "test:desktop:plugins": "node test/desktop/plugins-memory.mjs && node test/desktop/plugins-docker.mjs && node test/desktop/plugins-timekeeper.mjs && node test/desktop/updater.mjs",
+    "test:desktop:plugins": "node test/desktop/plugins-memory.mjs && node test/desktop/plugins-docker.mjs && node test/desktop/plugins-timekeeper.mjs",
     "test:desktop:commands": "node test/desktop/commands.mjs",
     "test:desktop:updater": "node test/desktop/updater.mjs",
     "test:desktop:packaged": "node test/desktop/packaged.mjs",

@@ -20,8 +20,8 @@ export function attentionCount(items: Iterable<StatusItemLike>): number {
   return 0;
 }
 
-export function trayTooltip(count: number): string {
-  return count > 0 ? `Argus Desktop - ${count} need you` : "Argus Desktop";
+export function trayTooltip(count: number, product = "Argus Desktop"): string {
+  return count > 0 ? `${product} - ${count} need you` : product;
 }
 
 export interface TrayMenuItem {
