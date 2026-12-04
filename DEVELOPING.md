@@ -514,7 +514,7 @@ app's own binary (the fallback in `desktop/exthost/daemonLaunch.ts` when no syst
 says `electron: true`) the question adds that installing stops the daemon and the chats it holds. Normally the daemon
 runs on system Node from `~/.claude/argus/daemon/<sha>.js`, not from the app, so the installer can replace the app while VS
 Code windows keep using it, and the new app version starts or reuses that daemon by the usual build order.
-Unsaved editor tabs are asked about by the normal quit flow.
+Restart to update first runs `prepareQuit` (`desktop/main/index.ts`): each window's unsaved-tab prompt (Cancel installs nothing and Restart to update stays usable), then the windows shut down, then `quitAndInstall`. On Windows `quitAndInstall` spawns the installer before `app.quit()` and the installer kills the app about 1.3 s later, so the normal before-quit prompt would be too late. If the install then fails without quitting (on Linux a cancelled pkexec prompt, a wrong password or a held dpkg lock makes the updater emit `error`), the `installFailed` hook relaunches the app, because its windows are already shut down.
 
 **The daemon request.** `{ op: "busy" }` in `src/chat/daemonProtocol.ts` returns the busy session ids. `DAEMON_PROTOCOL` stays 2: it
 is a new op, not a changed frame, so older clients and daemons keep working. The updater's hello sends `builtAt: 0` and no

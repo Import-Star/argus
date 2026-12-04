@@ -53,6 +53,10 @@ export interface UpdateDeps {
   // Windows quitAndInstall spawns the installer first and the installer then kills the app. False = the user
   // cancelled: nothing is installed and Restart to update stays usable.
   prepareQuit?: () => Promise<boolean>;
+  // prepareQuit has shut the windows down, then the install failed (a cancelled or failed pkexec/dpkg step on Linux
+  // makes quitAndInstall emit "error" and return without quitting). The app is left without extension hosts, so
+  // this should restart it.
+  installFailed?: (message: string) => void;
   // The name shown in messages (defined in desktop/electron-builder.yml).
   productName?: string;
   initialDelayMs?: number;
@@ -170,8 +174,15 @@ export class UpdateController {
     });
   }
 
+  private installing = false;
+
   private onError(error: Error): void {
     this.deps.ui.log(`update check failed: ${error?.message ?? error}`);
+    if (this.installing) {
+      this.installing = false;
+      this.deps.installFailed?.(error?.message ?? String(error));
+      return;
+    }
     // A failed background check is not shown to the user; the next one tries again.
     // A failed download is an error too, so the next check starts again instead of waiting for a download that is gone.
     this.set(this.state.kind === "checking" || this.state.kind === "downloading" ? { kind: "error", message: error?.message ?? String(error) } : this.state);
@@ -239,6 +250,12 @@ export class UpdateController {
       this.deps.recordInstall();
       return;
     }
-    this.deps.updater.quitAndInstall(false, true);
+    this.installing = true;
+    try {
+      this.deps.updater.quitAndInstall(false, true);
+    } catch (error) {
+      this.installing = false;
+      this.deps.installFailed?.(error instanceof Error ? error.message : String(error));
+    }
   }
 }

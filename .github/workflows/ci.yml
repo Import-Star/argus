@@ -51,7 +51,7 @@ jobs:
         if: runner.os == 'Linux'
         run: xvfb-run -a npm run test:desktop
 
-      # Builds the unpacked app for this OS (no installer, no signing), so a packaging break shows up on the pull request.
+      # Builds the unpacked app for this OS (no installer; macOS gets an ad-hoc signature, no Developer ID), so a packaging break shows up on the pull request.
       # compile already ran above, so the build skips it.
       - name: Build the unpacked desktop app
         run: node scripts/desktop-dist.mjs --dir --no-compile

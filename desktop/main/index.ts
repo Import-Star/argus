@@ -139,6 +139,12 @@ url: ${JSON.stringify(feed)}
       await Promise.all([...live.map((window) => window.shutdown()), ...closing]).catch(() => {});
       return true;
     },
+    installFailed: (message) => {
+      // prepareQuit already shut every window's extension host down, so the app cannot carry on: start it again.
+      note(`install failed, restarting: ${message}`);
+      app.relaunch();
+      app.exit(0);
+    },
     recordInstall: dryInstall(app.isPackaged) ? () => void installs.push(new Date().toISOString()) : undefined,
     initialDelayMs: Number(process.env.ARGUS_DESKTOP_UPDATE_DELAY_MS) || undefined,
     ui: {

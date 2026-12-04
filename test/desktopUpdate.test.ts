@@ -178,7 +178,7 @@ interface Harness {
   auto: { value: boolean };
 }
 
-function harness(options: { prepareQuit?: () => Promise<boolean>; product?: string; platform?: string; signed?: boolean; status?: DaemonStatus } = {}): Harness {
+function harness(options: { prepareQuit?: () => Promise<boolean>; installFailed?: (message: string) => void; product?: string; platform?: string; signed?: boolean; status?: DaemonStatus } = {}): Harness {
   const updater = new FakeUpdater();
   const h: Harness = { updater, toasts: [], asked: [], opened: [], states: [], status: { value: options.status ?? { running: false } }, answers: { toast: undefined, ask: undefined }, auto: { value: true }, controller: undefined as never };
   const deps: UpdateDeps = {
@@ -188,6 +188,7 @@ function harness(options: { prepareQuit?: () => Promise<boolean>; product?: stri
     platform: options.platform ?? "win32",
     autoEnabled: () => h.auto.value,
     prepareQuit: options.prepareQuit,
+    installFailed: options.installFailed,
     isSigned: async () => options.signed ?? false,
     daemonStatus: async () => h.status.value,
     initialDelayMs: 3_600_000,
@@ -403,6 +404,17 @@ describe("update controller", () => {
     allow = true;
     await h.controller.restart();
     assert.deepEqual(order, ["prepare", "prepare", "install"], "a later Restart to update still works");
+    h.controller.stop();
+  });
+
+  it("calls the recovery hook when the install fails after the windows were shut down", async () => {
+    const failures: string[] = [];
+    const h = harness({ prepareQuit: async () => true, installFailed: (message) => void failures.push(message) });
+    h.updater.quitAndInstall = () => void h.updater.emit("error", new Error("pkexec exited with code 126"));
+    await h.controller.start();
+    h.updater.emit("update-downloaded", { version: "1.1.0" });
+    await h.controller.restart();
+    assert.deepEqual(failures, ["pkexec exited with code 126"]);
     h.controller.stop();
   });
 
