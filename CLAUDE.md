@@ -96,3 +96,6 @@ and are listed in `plugins/marketplace.json`; each builds on its own and isn't p
   after changing settings or commands in `package.json`. Images live in `docs/assets/`, shared with the README.
 - Windows, macOS and Linux must all work: use `path`, `os.homedir()` and `execFile` with argument arrays, never
   shell strings.
+- A new use of a VS Code API needs a shim entry in the same PR: `npm run compile` fails until the member is in
+  `desktop/shim/` and `desktop/shim/implemented.json` (see DEVELOPING.md, "Desktop app"). `desktop/` must not be
+  imported by core code; `src/desktopHost.ts` (which reads a global symbol) is the only bridge.

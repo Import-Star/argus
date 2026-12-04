@@ -95,6 +95,43 @@ The VS Code extension uses the defaults; these exist so another host (the deskto
   `src/uninstall.ts` computes the same id (from the extensions folder), unregisters, and removes the Claude Code hooks
   only when `otherLiveHosts` finds no other host whose install folder still exists. A development host (F5) does not register, since its folder is a source checkout that never goes away.
 
+## Desktop app
+
+Argus can also run as a standalone Electron app that loads the same compiled extension (`out/extension.js`,
+`out/chat/host.js`) on its own implementation of the `vscode` API. Everything lives under `desktop/`; the core must
+not import from it (the one exception is the vscode-free `src/desktopHost.ts`, which reads a global symbol the
+desktop extension host sets, so the core can pass the desktop's daemon launch and folder picker into `ChatDeps`).
+It is not released yet, so there is no `changes/` entry.
+
+- `desktop/shim/` is the `vscode` module, one file per namespace (`window.ts`, `workspace.ts`, `commands.ts`,
+  `config.ts`, `storage.ts`, `env.ts`, `webviews.ts`) plus `types.ts` (`EventEmitter`, `Uri` from `vscode-uri`,
+  `Range`, ...). `index.ts` builds the single `vscode` object. Every namespace is a Proxy: a function the shim lacks
+  throws "vscode.window.x is not available in Argus Desktop" and logs it, a missing `onDid*` event never fires,
+  and every class and enum `@types/vscode` declares exists (classes the shim lacks throw when constructed).
+  `vscodeApi.json` is generated from `@types/vscode` by `node scripts/check-desktop-api.mjs --write-api`;
+  a test fails when it is out of date.
+- `desktop/shim/implemented.json` lists the `@types/vscode` symbols the shim `implemented` and the ones that are
+  `stubbed` (present but a placeholder, never throwing, until a later phase).
+- `desktop/exthost/` runs in an Electron utility process, one per window. `host.ts` installs the `require("vscode")`
+  hook, builds the `ExtensionContext`, requires `out/extension.js` and calls `activate()`. It only needs a
+  `Transport` (`bridge.ts`), so `test/desktopExthost.test.ts` runs the real compiled extension in plain node against a
+  fake main process. Calls for the window page (`{ ui: true }`) wait until the page sends `shell.ready`;
+  `webview.postMessage` waits until the panel's page has loaded.
+- Values the core reads synchronously (`window.state.focused`, panel `active`/`visible`, settings,
+  `workspaceFolders`, the `globalState`/`workspaceState` mementos) are local copies, updated before the matching
+  event fires. The main process owns the shared state and settings, and answers `state.update`, `settings.update`,
+  `secrets.*`, `ui.showMessage`, `dialog.*`, `shell.openExternal` and `command.execute` requests.
+- `node scripts/build-desktop.mjs` bundles the desktop code to `out/desktop/` (part of `npm run compile`).
+
+**Adding a shim member.** `npm run compile` runs `scripts/check-desktop-api.mjs`, which lists every `@types/vscode`
+symbol used in `src/`, `chat/host/` and `plugins/*/src` (including members of returned objects such as
+`webview.options`) and fails when one is missing from `implemented.json`. Implement it in the right file of
+`desktop/shim/`, add its fully qualified name (`window.createWebviewPanel`, `QuickPick.busy`) to `implemented` (or
+`stubbed` for a placeholder), and add a test when it holds logic. `node scripts/check-desktop-api.mjs --plugin <dir>`
+checks an outside plugin's TypeScript sources the same way. The files under `desktop/shim/` and `desktop/exthost/`
+use erasable TypeScript only (no `enum`, `namespace` or constructor parameter properties) because tests run them
+with node's type stripping.
+
 ## Architecture
 
 ```
