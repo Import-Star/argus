@@ -26,7 +26,12 @@ describe("isNewerBuild", () => {
   it("falls back to build time for equal or missing versions", () => {
     assert.equal(isNewerBuild({ version: "0.24.0", builtAt: 2 }, { version: "0.24.0", builtAt: 1 }), true);
     assert.equal(isNewerBuild({ version: "0.24.0", builtAt: 1 }, { version: "0.24.0", builtAt: 1 }), false);
-    assert.equal(isNewerBuild({ version: "0.1.0", builtAt: 2 }, { builtAt: 1 }), true);
+    assert.equal(isNewerBuild({ builtAt: 2 }, { builtAt: 1 }), true);
+    assert.equal(isNewerBuild({ builtAt: 1 }, { builtAt: 2 }), false);
+  });
+  it("treats a versioned build as newer than an unversioned one whatever the build times", () => {
+    assert.equal(isNewerBuild({ version: "0.1.0", builtAt: 1 }, { builtAt: 2 }), true);
+    assert.equal(isNewerBuild({ builtAt: 2 }, { version: "0.25.0", builtAt: 1 }), false);
     assert.equal(isNewerBuild({ builtAt: 1 }, { version: "9.0.0", builtAt: 2 }), false);
   });
 });

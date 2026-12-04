@@ -61,8 +61,14 @@ export function compareVersions(a: string | undefined, b: string | undefined): n
 }
 
 // True when candidate is a newer build than current: by version when both have one, then by time. An older
-// version installed later (newer mtime) is not newer.
+// version installed later (newer mtime) is not newer. A build with a version is newer than one without: every
+// Argus released before versions were stamped lacks one, and every bundle built since carries one.
 export function isNewerBuild(candidate: BuildStamp, current: BuildStamp): boolean {
+  const candidateHas = parseSemver(candidate.version) !== undefined;
+  const currentHas = parseSemver(current.version) !== undefined;
+  if (candidateHas !== currentHas) {
+    return candidateHas;
+  }
   const byVersion = compareVersions(candidate.version, current.version);
   if (byVersion !== undefined && byVersion !== 0) {
     return byVersion > 0;
