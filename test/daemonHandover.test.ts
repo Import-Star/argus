@@ -60,7 +60,15 @@ describe("daemon build order", { skip: !fs.existsSync(script) && "out/chat/daemo
       env: { ...process.env, HOME: home, USERPROFILE: home, ARGUS_CHAT_SOCKET: socketPath }
     });
     child.once("exit", () => (exited = true));
-    await until("the daemon's info file", () => (fs.existsSync(path.join(home, ".claude", "argus", "chat-daemon.json")) ? true : undefined));
+    // The daemon writes the file in place, so wait until it holds the whole token, not just until it exists.
+    await until("the daemon's info file", () => {
+      try {
+        const info = JSON.parse(fs.readFileSync(path.join(home, ".claude", "argus", "chat-daemon.json"), "utf8")) as { token?: unknown };
+        return typeof info.token === "string" ? true : undefined;
+      } catch {
+        return undefined;
+      }
+    });
   });
 
   after(() => {
