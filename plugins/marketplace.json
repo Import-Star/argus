@@ -1,3 +1,13 @@
 {
-  "plugins": []
+  "plugins": [
+    {
+      "id": "memory",
+      "name": "Memory",
+      "description": "Memory tab for Argus: browse, edit and delete Claude Code's auto memory, and check its MEMORY.md index.",
+      "version": "0.1.0",
+      "url": "https://github.com/Import-Star/argus/releases/download/memory-v0.1.0/memory-0.1.0.tar.gz",
+      "sha256": "7ee4791170a3eab4bde05e97599bcec4074110d135655f589c768cff64b732e9",
+      "homepage": "https://github.com/Import-Star/argus/tree/main/plugins/memory"
+    }
+  ]
 }
