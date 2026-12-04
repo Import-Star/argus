@@ -1,0 +1,86 @@
+# Weekly: Claude fixes open code-scanning alerts and opens one pull request per fix. Dependabot handles vulnerable
+# dependencies itself (security updates are on in infra/github), so this covers what it can't: CodeQL findings.
+# PRs made with GITHUB_TOKEN don't start other workflows, so the last step starts CI and the Claude review on each.
+# Needs the CLAUDE_CODE_OAUTH_TOKEN secret. Merging stays with the maintainer.
+name: Weekly security fixes
+
+on:
+  schedule:
+    - cron: "0 6 * * 1" # Mondays 06:00 UTC
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: security-fix
+  cancel-in-progress: false
+
+jobs:
+  fix:
+    name: Fix code-scanning alerts
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+      security-events: read
+      actions: write
+      id-token: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - run: npm ci
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          echo "PR_LIST=$RUNNER_TEMP/security-prs.txt" >> "$GITHUB_ENV"
+
+      - uses: anthropics/claude-code-action@6d5ae526d25ce88daa2200be073e1a373167f064 # v1.0.265
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            REPO: ${{ github.repository }}
+
+            Fix this repository's open code-scanning alerts. Read CLAUDE.md first and follow its rules.
+
+            1. List open alerts: `gh api "repos/${{ github.repository }}/code-scanning/alerts?state=open&per_page=100"`.
+            2. Skip any alert that already has an open PR: `gh pr list --state open --search "head:claude/security-"`
+               and check each PR body for "Fixes code-scanning alert #<number>".
+            3. Open at most 5 PRs this run. Alerts from the same rule in the same file may share one PR.
+            4. For each fix, starting from an up-to-date main:
+               - `git switch main`, then `git switch -c claude/security-<alert numbers joined by ->`
+               - Make the smallest change that removes the vulnerability. Don't refactor or restyle around it.
+               - `npm run compile` and `npm test` must pass. If they fail and you can't fix it, abandon the branch.
+               - Commit with a conventional message (`fix(security): ...`) and `git push -u origin HEAD`.
+               - `gh pr create --base main --title "fix(security): ..." --body ...`. The body says what the alert
+                 was, why the change fixes it, and has one line "Fixes code-scanning alert #<number>" per alert.
+               - Append a line "<PR number> <branch>" to the file named in the PR_LIST environment variable
+                 (`echo "<n> <branch>" >> "$PR_LIST"`).
+            5. Never dismiss an alert or edit CodeQL configuration to silence it. If an alert looks like a false
+               positive or the right fix is unclear, don't open a PR; say so in your final summary instead.
+
+            Finish with a short summary: PRs opened, and alerts skipped with the reason.
+          claude_args: >-
+            --max-turns 150
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash(gh api repos/${{ github.repository }}/code-scanning/alerts:*),Bash(gh pr list:*),Bash(gh pr create:*),Bash(git switch:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(npm run compile:*),Bash(npm test:*),Bash(echo:*)"
+
+      # GITHUB_TOKEN pushes and PRs don't trigger workflows, so start the required CI checks and the review here.
+      - name: Start CI and Claude review on new PRs
+        if: always()
+        run: |
+          if [ ! -s "$PR_LIST" ]; then echo "No PRs opened."; exit 0; fi
+          while read -r pr branch; do
+            [ -n "$pr" ] || continue
+            gh workflow run ci.yml --ref "$branch"
+            gh workflow run claude-review.yml --ref main -f pr="$pr"
+          done < "$PR_LIST"
