@@ -55,7 +55,9 @@ describe("update policy", () => {
   it("decides whether to ask before installing", () => {
     assert.deepEqual(installPlan({ running: false }), { kind: "install" });
     assert.deepEqual(installPlan({ running: true, busy: [], onApp: false }), { kind: "install" });
+    assert.deepEqual(installPlan({ running: true, busy: [], onApp: true, open: 2 }), { kind: "ask", reason: "daemon", busy: [], warnDaemon: true });
     assert.deepEqual(installPlan({ running: true, busy: [], onApp: true }), { kind: "ask", reason: "daemon", busy: [], warnDaemon: true });
+    assert.deepEqual(installPlan({ running: true, busy: [], onApp: true, open: 0 }), { kind: "install" });
     assert.deepEqual(installPlan({ running: true, busy: ["a", "b"], onApp: false }), { kind: "ask", reason: "busy", busy: ["a", "b"], warnDaemon: false });
     assert.deepEqual(installPlan({ running: true, busy: undefined, onApp: true }), { kind: "ask", reason: "unknown", busy: [], warnDaemon: true });
     const text = askText({ kind: "ask", reason: "busy", busy: ["a"], warnDaemon: true });
@@ -81,7 +83,7 @@ describe("daemon status", () => {
           if (frame.op === "hello") {
             assert.equal(frame.token, "tok");
             assert.equal(frame.protocol, DAEMON_PROTOCOL);
-            socket.write(encodeFrame({ id: frame.id, ok: true, result: { protocol: DAEMON_PROTOCOL, build: "x", builtAt: 1, sessions: [] } }));
+            socket.write(encodeFrame({ id: frame.id, ok: true, result: { protocol: DAEMON_PROTOCOL, build: "x", builtAt: 1, sessions: busy === "old" ? [] : ["s1"] } }));
           } else if (frame.op === "busy" && busy !== "old") {
             socket.write(encodeFrame({ id: frame.id, ok: true, result: busy }));
           } else {
@@ -123,9 +125,9 @@ describe("daemon status", () => {
   it("lists the busy chats of a daemon that knows the request", async () => {
     const server = await fakeDaemon(["s1"]);
     try {
-      assert.deepEqual(await status({ token: "tok", electron: true, executable: process.execPath }), { running: true, busy: ["s1"], onApp: true });
-      assert.deepEqual(await status({ token: "tok", electron: true, executable: "elsewhere/Code.exe" }), { running: true, busy: ["s1"], onApp: false });
-      assert.deepEqual(await status({ token: "tok" }), { running: true, busy: ["s1"], onApp: false });
+      assert.deepEqual(await status({ token: "tok", electron: true, executable: process.execPath }), { running: true, busy: ["s1"], onApp: true, open: 1 });
+      assert.deepEqual(await status({ token: "tok", electron: true, executable: "elsewhere/Code.exe" }), { running: true, busy: ["s1"], onApp: false, open: 1 });
+      assert.deepEqual(await status({ token: "tok" }), { running: true, busy: ["s1"], onApp: false, open: 1 });
     } finally {
       server.close();
     }
@@ -262,7 +264,7 @@ describe("update controller", () => {
   });
 
   it("asks before installing when the daemon runs on the app and no chat is busy", async () => {
-    const h = harness({ status: { running: true, busy: [], onApp: true } });
+    const h = harness({ status: { running: true, busy: [], onApp: true, open: 1 } });
     await h.controller.start();
     h.updater.emit("update-downloaded", { version: "1.1.0" });
     await h.controller.restart();
@@ -428,7 +430,7 @@ describe("the built daemon's busy request", { skip: !fs.existsSync(daemonScript)
         }
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
-      assert.deepEqual(result, { running: true, busy: [], onApp: false });
+      assert.deepEqual(result, { running: true, busy: [], onApp: false, open: 0 });
     } finally {
       for (const [key, value] of [["ARGUS_CHAT_SOCKET", saved.socket], ["HOME", saved.home], ["USERPROFILE", saved.profile]] as const) {
         value === undefined ? delete process.env[key] : (process.env[key] = value);

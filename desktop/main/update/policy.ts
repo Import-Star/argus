@@ -50,7 +50,8 @@ export function isDeveloperIdSigned(codesignOutput: string): boolean {
 export type DaemonStatus =
   | { running: false }
   // busy undefined: the daemon is older than the "busy" request, or did not answer.
-  | { running: true; busy: string[] | undefined; onApp: boolean };
+  // open: how many live chats the daemon holds (from its hello answer); undefined if it did not say.
+  | { running: true; busy: string[] | undefined; onApp: boolean; open?: number };
 
 export type InstallPlan =
   | { kind: "install" }
@@ -68,8 +69,9 @@ export function installPlan(status: DaemonStatus): InstallPlan {
   if (status.busy.length > 0) {
     return { kind: "ask", reason: "busy", busy: status.busy, warnDaemon: status.onApp };
   }
-  // Idle chats, but the daemon runs on this app's own binary: installing stops it, so say so first.
-  if (status.onApp) {
+  // Idle chats, but the daemon runs on this app's own binary and still holds chats: installing stops it, so say so
+  // first. With no chat open there is nothing to lose (the daemon may only be kept up by a connected window).
+  if (status.onApp && status.open !== 0) {
     return { kind: "ask", reason: "daemon", busy: [], warnDaemon: true };
   }
   return { kind: "install" };

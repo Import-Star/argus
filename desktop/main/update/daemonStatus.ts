@@ -75,6 +75,11 @@ export function daemonRunsFromApp(info: Info, execPath = process.execPath): bool
   return process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
 }
 
+function openChats(hello: unknown): number | undefined {
+  const sessions = (hello as { sessions?: unknown } | undefined)?.sessions;
+  return Array.isArray(sessions) ? sessions.length : undefined;
+}
+
 export async function queryDaemonStatus(timeoutMs = 3000, execPath = process.execPath): Promise<DaemonStatus> {
   const info = readDaemonInfo();
   if (!info?.token) {
@@ -83,8 +88,8 @@ export async function queryDaemonStatus(timeoutMs = 3000, execPath = process.exe
   const paths = daemonPaths();
   const hello = { op: "hello", token: info.token, protocol: DAEMON_PROTOCOL, build: "argus-desktop-updater", builtAt: 0, script: "" };
   try {
-    const [, busy] = await request(paths.socket, [hello, { op: "busy" }], timeoutMs);
-    return { running: true, busy: Array.isArray(busy) ? (busy as string[]) : undefined, onApp: daemonRunsFromApp(info, execPath) };
+    const [helloResult, busy] = await request(paths.socket, [hello, { op: "busy" }], timeoutMs);
+    return { running: true, busy: Array.isArray(busy) ? (busy as string[]) : undefined, onApp: daemonRunsFromApp(info, execPath), open: openChats(helloResult) };
   } catch (error) {
     // Nothing listens (a stale info file): no daemon. An older daemon answers "Unknown op busy": it is there but can't tell.
     const code = (error as NodeJS.ErrnoException).code;
