@@ -44,7 +44,9 @@ export function createShim(runtime: Runtime, init: ShimInit): Shim {
     { defaultRoots: () => [init.extensionRoot, ...workspace.folderPaths()] },
     {
       run: (command, args) => runCommand(command, args),
-      workspaceFolders: () => workspace.workspace.workspaceFolders as ReadonlyArray<{ name: string; uri: { fsPath: string } }> | undefined
+      workspaceFolders: () => workspace.workspace.workspaceFolders as ReadonlyArray<{ name: string; uri: { fsPath: string } }> | undefined,
+      // Packaged apps are read-only to the person (an installed app's own files); source runs can edit the repo.
+      readOnlyRoot: init.unpackaged ? undefined : init.extensionRoot
     }
   );
   // A command started by the window page (palette, menu, status bar): a failure is shown, not just logged.
@@ -55,6 +57,8 @@ export function createShim(runtime: Runtime, init: ShimInit): Shim {
       void (window.window.showErrorMessage as (message: string) => Promise<unknown>)(`Argus: ${message}`);
     });
   }
+  // The document events and openTextDocument belong with the editors; getters (textDocuments) stay getters.
+  Object.defineProperties(workspace.workspace, Object.getOwnPropertyDescriptors(window.editors.workspace));
   const env = createEnv(runtime, init);
   const global = createMemento(runtime, "global", init.globalState);
   const local = createMemento(runtime, "workspace", init.workspaceState);

@@ -130,6 +130,16 @@ function registerDesktopCommands(shim: Shim, bridge: Bridge): void {
       await shim.commands.executeCommand("vscode.openFolder", folder);
     }
   });
+  shim.commands.registerCommand("argus.desktop.openFile", async () => {
+    const picked = await vscode.window.showOpenDialog({ canSelectFiles: true, canSelectFolders: false, canSelectMany: true, title: "Open File", openLabel: "Open" });
+    for (const uri of picked ?? []) {
+      await vscode.window.showTextDocument(uri);
+    }
+  });
+  // Not in the palette: other commands (and main, for workbench.action.openSettingsJson) open a path in the editor.
+  shim.commands.registerCommand("argus.desktop.openInEditor", async (file: unknown) => {
+    await vscode.window.showTextDocument(vscode.Uri.file(String(file)));
+  });
   shim.commands.registerCommand("argus.desktop.openRecent", async () => {
     const recent = await bridge.call<string[]>("recent.list");
     if (recent.length === 0) {

@@ -258,6 +258,14 @@ export class TabInputWebview {
   }
 }
 
+export class TabInputText {
+  readonly uri: URI;
+
+  constructor(uri: URI) {
+    this.uri = uri;
+  }
+}
+
 export class CancellationTokenSource {
   private readonly emitter = new EventEmitter<void>();
   private cancelled = false;
@@ -299,5 +307,6 @@ export const implementedClasses = {
   TreeItem,
   RelativePattern,
   TabInputWebview,
+  TabInputText,
   CancellationTokenSource
 };

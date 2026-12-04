@@ -10,7 +10,12 @@ export interface SavedTab {
   index: number;
   // Panel options VS Code keeps for a revived panel.
   options?: { retainContextWhenHidden?: boolean; enableFindWidget?: boolean };
+  // "editor": a text file (viewType is EDITOR_VIEW_TYPE, uri the file path). Absent: a webview panel.
+  kind?: "editor";
+  uri?: string;
 }
+
+export const EDITOR_VIEW_TYPE = "argus.editor";
 
 export interface SavedLayout {
   version: 1;
@@ -30,7 +35,11 @@ export function parseLayout(raw: unknown): SavedLayout {
   const kept: Array<{ tab: SavedTab; original: number }> = [];
   value.tabs.forEach((entry, original) => {
     const tab = entry as Partial<SavedTab> | undefined;
-    if (tab && typeof tab.viewType === "string" && tab.viewType && typeof tab.title === "string") {
+    if (tab && tab.kind === "editor") {
+      if (typeof tab.uri === "string" && tab.uri && typeof tab.title === "string") {
+        kept.push({ tab: { kind: "editor", viewType: EDITOR_VIEW_TYPE, title: tab.title, uri: tab.uri, index: 0 }, original });
+      }
+    } else if (tab && typeof tab.viewType === "string" && tab.viewType && typeof tab.title === "string") {
       kept.push({ tab: { viewType: tab.viewType, title: tab.title, state: tab.state, index: 0, options: parseOptions(tab.options) }, original });
     }
   });

@@ -3,6 +3,8 @@ import path from "node:path";
 import { createConfiguration, defaultsFrom } from "./config.ts";
 import type { Configuration } from "./config.ts";
 import type { Runtime, ShimInit } from "./runtime.ts";
+import { findFilePaths } from "./findFiles.ts";
+import type { GlobInput } from "./findFiles.ts";
 import { EventEmitter, Uri } from "./types.ts";
 import type { UriType } from "./types.ts";
 
@@ -24,7 +26,6 @@ export interface WorkspaceHandle {
 export function createWorkspace(runtime: Runtime, init: Pick<ShimInit, "folders" | "packageJSON" | "settings">): WorkspaceHandle {
   let folders: WorkspaceFolder[] = [];
   const foldersEmitter = new EventEmitter<{ added: WorkspaceFolder[]; removed: WorkspaceFolder[] }>();
-  const saveEmitter = new EventEmitter<unknown>();
   const toFolders = (paths: string[]) => paths.map((folder, index) => ({ uri: Uri.file(folder), name: path.basename(folder), index }));
   folders = toFolders(init.folders);
   const configuration = createConfiguration(runtime, defaultsFrom(init.packageJSON), init.settings, () => folders.length > 0);
@@ -54,7 +55,6 @@ export function createWorkspace(runtime: Runtime, init: Pick<ShimInit, "folders"
     onDidChangeWorkspaceFolders: foldersEmitter.event,
     getConfiguration: configuration.getConfiguration,
     onDidChangeConfiguration: configuration.onDidChangeConfiguration,
-    onDidSaveTextDocument: saveEmitter.event,
     fs: {
       async writeFile(uri: UriType, content: Uint8Array) {
         await fs.mkdir(path.dirname(uri.fsPath), { recursive: true });
@@ -71,16 +71,16 @@ export function createWorkspace(runtime: Runtime, init: Pick<ShimInit, "folders"
       }
     },
 
-    // Placeholders until the editor and file search arrive (see implemented.json "stubbed").
-    async findFiles() {
-      runtime.log("vscode.workspace.findFiles is a placeholder in this version of Argus Desktop (returns no files)");
-      return [];
-    },
-    async openTextDocument(uriOrPath: UriType | string) {
-      runtime.log("vscode.workspace.openTextDocument is a placeholder in this version of Argus Desktop (reads the file only)");
-      const uri = typeof uriOrPath === "string" ? Uri.file(uriOrPath) : uriOrPath;
-      const text = await fs.readFile(uri.fsPath, "utf8");
-      return { uri, fileName: uri.fsPath, languageId: "plaintext", isDirty: false, isClosed: false, version: 1, getText: () => text, lineCount: text.split("\n").length };
+    async findFiles(include: GlobInput, exclude?: GlobInput | null, maxResults?: number, token?: { isCancellationRequested: boolean }) {
+      const found = await findFilePaths({
+        folders: folders.map((folder) => folder.uri.fsPath),
+        include,
+        exclude,
+        maxResults,
+        isCancelled: () => Boolean(token?.isCancellationRequested),
+        onSource: (root, source) => runtime.log(`findFiles in ${root}: ${source}`)
+      });
+      return found.map((file) => Uri.file(file));
     }
   };
 
@@ -101,7 +101,6 @@ export function createWorkspace(runtime: Runtime, init: Pick<ShimInit, "folders"
     dispose() {
       configuration.dispose();
       foldersEmitter.dispose();
-      saveEmitter.dispose();
     }
   };
 }

@@ -3,6 +3,8 @@ import type { Runtime } from "./runtime.ts";
 import { rewriteArgusUri } from "../shared/argusUri.ts";
 import { Disposable, EventEmitter, Uri } from "./types.ts";
 import type { UriType } from "./types.ts";
+import { createEditors } from "./editors.ts";
+import { createTabs } from "./tabs.ts";
 import { createWebviews } from "./webviews.ts";
 import type { WebviewsDeps } from "./webviews.ts";
 import { createProgress } from "./progress.ts";
@@ -66,6 +68,7 @@ export interface WindowHandle {
   applyFocus(focused: boolean): void;
   deliverUri(uri: string): void;
   webviews: ReturnType<typeof createWebviews>;
+  editors: ReturnType<typeof createEditors>;
   // The window page (re)loaded: send what it should show again.
   resend(): void;
   dispose(): void;
@@ -77,6 +80,8 @@ export interface WindowDeps {
   // Runs a command in this host (a status bar click, a menu button), reporting a failure as an error message.
   run(command: string, args: unknown[]): void;
   workspaceFolders(): ReadonlyArray<{ name: string; uri: { fsPath: string } }> | undefined;
+  // Files under this folder (the installed app) open read-only; undefined while running from source.
+  readOnlyRoot?: string;
 }
 
 export function createWindow(runtime: Runtime, init: { focused: boolean; themeKind: number; layout?: SavedLayout }, webviewDeps: WebviewsDeps, deps: WindowDeps): WindowHandle {
@@ -95,8 +100,17 @@ export function createWindow(runtime: Runtime, init: { focused: boolean; themeKi
   const themeEmitter = new EventEmitter<unknown>();
   const state: WindowState = { focused: init.focused, active: init.focused };
   const activeColorTheme = { kind: init.themeKind };
-  const webviews = createWebviews(runtime, webviewDeps);
-  webviews.loadLayout(init.layout);
+  const tabs = createTabs(runtime);
+  const webviews = createWebviews(runtime, webviewDeps, tabs);
+  const editors = createEditors(runtime, tabs, {
+    readOnlyRoot: deps.readOnlyRoot,
+    workspaceFolders: () => (deps.workspaceFolders() ?? []).map((folder) => folder.uri.fsPath),
+    showError: (message) => void showMessage(runtime, "error", message, []).catch(() => {})
+  });
+  // The tabs of the last run, in their saved order, whatever they are.
+  tabs.load(init.layout, (saved) => (saved.kind === "editor" ? editors.restoreTab(saved) : webviews.restoreTab(saved)));
+  webviews.startPruning();
+  void editors.loadRestored();
   let uriHandler: { handleUri(uri: UriType): unknown } | undefined;
 
   const statusBar = createStatusBar(runtime, deps.run);
@@ -114,7 +128,7 @@ export function createWindow(runtime: Runtime, init: { focused: boolean; themeKi
     },
     onDidChangeActiveColorTheme: themeEmitter.event,
     onDidCloseTerminal: closeTerminal.event,
-    tabGroups: webviews.tabGroups,
+    tabGroups: tabs.tabGroups,
     createWebviewPanel: webviews.createWebviewPanel,
     registerWebviewPanelSerializer: webviews.registerWebviewPanelSerializer,
     showInformationMessage: (message: string, ...rest: unknown[]) => showMessage(runtime, "info", message, rest),
@@ -148,12 +162,6 @@ export function createWindow(runtime: Runtime, init: { focused: boolean; themeKi
     withProgress,
 
     // Placeholders, replaced in a later phase (see desktop/shim/implemented.json "stubbed").
-    async showTextDocument(documentOrUri: { uri?: UriType } | UriType) {
-      logStub("showTextDocument");
-      const uri = "fsPath" in documentOrUri ? documentOrUri : documentOrUri.uri;
-      toast(`The editor is not available yet in Argus Desktop. ${uri?.fsPath ?? ""}`.trim());
-      return undefined;
-    },
     createTerminal(options?: { name?: string } | string) {
       logStub("createTerminal");
       toast("Terminals are not available yet in Argus Desktop.");
@@ -172,9 +180,13 @@ export function createWindow(runtime: Runtime, init: { focused: boolean; themeKi
     }
   };
 
+  // Getters (activeTextEditor, ...) must stay getters.
+  Object.defineProperties(window, Object.getOwnPropertyDescriptors(editors.window));
+
   return {
     window,
     webviews,
+    editors,
     applyFocus(focused) {
       if (state.focused === focused) {
         return;
@@ -199,9 +211,10 @@ export function createWindow(runtime: Runtime, init: { focused: boolean; themeKi
       for (const view of trees.snapshot()) {
         runtime.notify("tree.register", view, { ui: true });
       }
-      webviews.replay();
+      tabs.replay();
     },
     dispose() {
+      editors.dispose();
       webviews.dispose();
       statusBar.dispose();
       trees.dispose();

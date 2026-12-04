@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
-import type { SavedLayout } from "../shared/layout.ts";
+import type { SavedLayout, SavedTab } from "../shared/layout.ts";
 import type { Runtime } from "./runtime.ts";
+import { createTabs } from "./tabs.ts";
+import type { Tabs } from "./tabs.ts";
 import { Disposable, EventEmitter, TabInputWebview } from "./types.ts";
 import type { UriType } from "./types.ts";
 import { panelOrigin, toWebviewUri } from "./webviewUri.ts";
@@ -42,8 +44,6 @@ interface PanelRecord {
 
 type Serializer = { deserializeWebviewPanel(panel: unknown, state: unknown): unknown };
 
-// How long after a change the layout is written to disk (it is also written when the window closes).
-const SAVE_DELAY_MS = 1000;
 // A saved tab whose serializer never registers (a plugin was removed, or the panel was never restorable, like the
 // Welcome page) is closed after this long; plugins load asynchronously, so it waits for them first.
 const SERIALIZER_WAIT_MS = 30000;
@@ -63,73 +63,23 @@ function iconToWire(icon: unknown): unknown {
   return asString(icon);
 }
 
-export function createWebviews(runtime: Runtime, deps: WebviewsDeps) {
+export function createWebviews(runtime: Runtime, deps: WebviewsDeps, tabs: Tabs = createTabs(runtime)) {
   const records = new Map<string, PanelRecord>();
   const serializers = new Map<string, Serializer>();
-  const tabsChanged = new EventEmitter<{ opened: any[]; closed: any[]; changed: any[] }>();
-  const groupsChanged = new EventEmitter<{ opened: any[]; closed: any[]; changed: any[] }>();
-  const group: any = { viewColumn: 1, isActive: true, activeTab: undefined, tabs: [] };
-  const tabGroups = {
-    get all() {
-      return [group];
-    },
-    get activeTabGroup() {
-      return group;
-    },
-    onDidChangeTabs: tabsChanged.event,
-    onDidChangeTabGroups: groupsChanged.event,
-    async close() {
-      return false;
-    }
-  };
+  const { group, tabsChanged, tabGroups, scheduleSave } = tabs;
 
-  const setActive = (record: PanelRecord | undefined) => {
-    const previous = group.activeTab;
-    const changed = [previous, record?.tab].filter((tab, index, all) => tab && all.indexOf(tab) === index);
-    for (const entry of records.values()) {
-      entry.tab.isActive = entry === record;
-    }
-    group.activeTab = record?.tab;
-    return changed;
+  // The tab entry a record registers: what the layout keeps of it, and how to send it to the page again.
+  const entryOf = (record: PanelRecord) => ({
+    saved: () => ({ viewType: record.viewType, title: record.title, state: record.state, options: record.panelOptions }),
+    replay: () => record.replay()
+  });
+  const track = (record: PanelRecord) => tabs.track(record.tab, entryOf(record));
+  const untrack = (record: PanelRecord) => tabs.untrack(record.tab);
+  // The tab became the active one: listeners hear of it and of the tab it replaced.
+  const makeActive = (record: PanelRecord) => {
+    const previous = tabs.setActive(record.tab).filter((tab) => tab !== record.tab);
+    tabsChanged.fire({ opened: [], closed: [], changed: [record.tab, ...previous] });
   };
-
-  const track = (record: PanelRecord) => {
-    group.tabs.push(record.tab);
-    const changed = setActive(record).filter((tab) => tab !== record.tab);
-    tabsChanged.fire({ opened: [record.tab], closed: [], changed });
-  };
-
-  const untrack = (record: PanelRecord) => {
-    group.tabs = group.tabs.filter((tab: unknown) => tab !== record.tab);
-    if (group.activeTab === record.tab) {
-      group.activeTab = group.tabs[group.tabs.length - 1];
-      if (group.activeTab) {
-        group.activeTab.isActive = true;
-      }
-    }
-    tabsChanged.fire({ opened: [], closed: [record.tab], changed: group.activeTab ? [group.activeTab] : [] });
-  };
-
-  // The layout written to disk: every tab in order, the saved ones as they were saved.
-  const snapshot = (): SavedLayout => {
-    const byTab = new Map([...records.values()].map((record) => [record.tab, record]));
-    const tabs = (group.tabs as unknown[]).map((tab, index) => {
-      const record = byTab.get(tab)!;
-      return { viewType: record.viewType, title: record.title, state: record.state, index, options: record.panelOptions };
-    });
-    return { version: 1, active: group.activeTab ? (group.tabs as unknown[]).indexOf(group.activeTab) : -1, tabs };
-  };
-  let frozen = false;
-  let saveTimer: ReturnType<typeof setTimeout> | undefined;
-  const scheduleSave = () => {
-    if (frozen) {
-      return;
-    }
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => runtime.notify("layout.save", { layout: snapshot() }), SAVE_DELAY_MS);
-    saveTimer.unref?.();
-  };
-  tabsChanged.event(scheduleSave);
 
   // A saved tab is restored (its serializer asked to rebuild it) only when it is first shown, as VS Code does:
   // restoring a chat starts a Claude process. A serializer that registers late (plugins load asynchronously) is
@@ -165,10 +115,10 @@ export function createWebviews(runtime: Runtime, deps: WebviewsDeps) {
     }
   }
 
-  // Saved tabs from the last run: real Tab objects in tabGroups.all straight away (the same objects on every read),
-  // shown as tabs by the window page, but nothing is restored yet.
-  function loadLayout(layout: SavedLayout | undefined): void {
-    for (const saved of layout?.tabs ?? []) {
+  // A saved tab from the last run: a real Tab object in tabGroups.all straight away (the same one on every read),
+  // shown as a tab by the window page, but nothing is restored yet.
+  function restoreTab(saved: SavedTab): { tab: any; entry: ReturnType<typeof entryOf> } {
+    {
       const id = `panel-${randomBytes(8).toString("hex")}`;
       const record = { id, viewType: saved.viewType, panel: undefined, state: saved.state, title: saved.title, panelOptions: { ...saved.options }, saved: { wanted: false } } as unknown as PanelRecord;
       record.tab = { label: saved.title, input: new TabInputWebview(saved.viewType), group, isActive: false, isDirty: false, isPinned: false, isPreview: false };
@@ -178,8 +128,7 @@ export function createWebviews(runtime: Runtime, deps: WebviewsDeps) {
         state() {},
         viewState(state) {
           if (state.active) {
-            const previous = setActive(record).filter((tab) => tab !== record.tab);
-            tabsChanged.fire({ opened: [], closed: [], changed: [record.tab, ...previous] });
+            makeActive(record);
             restore(record);
           }
         },
@@ -190,21 +139,22 @@ export function createWebviews(runtime: Runtime, deps: WebviewsDeps) {
       };
       record.replay = () => runtime.notify("webview.create", { id, viewType: record.viewType, title: record.title, placeholder: true, replay: true, active: record.tab.isActive }, { ui: true });
       records.set(id, record);
-      group.tabs.push(record.tab);
+      return { tab: record.tab, entry: entryOf(record) };
     }
-    // The active tab is shown first by the window page, which is its first showing: it is restored then.
-    const active = layout && layout.active >= 0 ? (group.tabs as unknown[])[layout.active] : undefined;
-    if (active) {
-      for (const record of records.values()) {
-        record.tab.isActive = record.tab === active;
-      }
-      group.activeTab = active;
-    }
-    // The window page gets them in replay(), when it says it is ready.
+  }
+
+  // The active tab is shown first by the window page, which is its first showing: it is restored then. The page
+  // gets the tabs in replay(), when it says it is ready.
+  function startPruning(): void {
     if (records.size > 0) {
       pruneTimer = setTimeout(pruneUnrestorable, SERIALIZER_WAIT_MS);
       pruneTimer.unref?.();
     }
+  }
+
+  function loadLayout(layout: SavedLayout | undefined): void {
+    tabs.load(layout, (saved) => (saved.kind === "editor" ? undefined : restoreTab(saved)));
+    startPruning();
   }
 
   function createWebviewPanel(viewType: string, title: string, showOptions: ShowOptions, options: WebviewOptionsInput & { enableFindWidget?: boolean } = {}) {
@@ -364,8 +314,7 @@ export function createWebviews(runtime: Runtime, deps: WebviewsDeps) {
         panel.active = state.active;
         panel.visible = state.visible;
         if (state.active) {
-          const previous = setActive(record).filter((tab) => tab !== record.tab);
-          tabsChanged.fire({ opened: [], closed: [], changed: [record.tab, ...previous] });
+          makeActive(record);
         }
         if (changed) {
           viewStateEmitter.fire({ webviewPanel: panel });
@@ -416,35 +365,23 @@ export function createWebviews(runtime: Runtime, deps: WebviewsDeps) {
       return new Disposable(() => serializers.delete(viewType));
     },
     loadLayout,
-    // The window page was (re)loaded: send every tab again, in order.
-    replay() {
-      for (const tab of group.tabs as unknown[]) {
-        [...records.values()].find((record) => record.tab === tab)?.replay();
-      }
-    },
-    layoutSnapshot: snapshot,
-    // Writes the layout now and ignores every later change (the panels are about to be disposed).
-    async saveLayout(): Promise<void> {
-      if (frozen) {
-        return;
-      }
-      clearTimeout(saveTimer);
-      frozen = true;
-      await runtime.call("layout.save", { layout: snapshot(), final: true });
-    },
+    restoreTab,
+    startPruning,
+    tabs,
+    replay: () => tabs.replay(),
+    layoutSnapshot: tabs.snapshot,
+    saveLayout: tabs.saveLayout,
     tabGroups,
     // Not part of the vscode API: the layout restore asks for these.
     serializerFor: (viewType: string) => serializers.get(viewType),
     panelIds: () => [...records.keys()],
     pruneUnrestorable,
     dispose() {
-      clearTimeout(saveTimer);
       clearTimeout(pruneTimer);
       for (const subscription of subscriptions) {
         subscription.dispose();
       }
-      tabsChanged.dispose();
-      groupsChanged.dispose();
+      tabs.dispose();
     }
   };
 }
