@@ -286,6 +286,8 @@ async function handle(client: Client, frame: ClientFrame): Promise<unknown> {
     }
     case "list":
       return [...entries.keys()];
+    case "busy":
+      return [...entries.values()].filter((entry) => !entry.session.stoppable).map((entry) => entry.session.sessionId);
     default:
       throw new Error(`Unknown op ${String((frame as { op?: unknown }).op)}`);
   }
@@ -376,7 +378,7 @@ export async function startDaemon(): Promise<void> {
     if (process.platform !== "win32") {
       fs.chmodSync(paths.socket, 0o600);
     }
-    fs.writeFileSync(paths.info, JSON.stringify({ pid: process.pid, token, build, protocol: DAEMON_PROTOCOL }), { mode: 0o600 });
+    fs.writeFileSync(paths.info, JSON.stringify({ pid: process.pid, token, build, protocol: DAEMON_PROTOCOL, executable: process.execPath, electron: Boolean(process.versions.electron) }), { mode: 0o600 });
     log(`listening pid=${process.pid} build=${build}`);
     checkExit();
   });

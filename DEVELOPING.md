@@ -89,7 +89,8 @@ The VS Code extension uses the defaults; these exist so another host (the deskto
   carries `executable`, and an older daemon hands over by starting `script` with it (default: its own `process.execPath`).
 - **Build order** is by `version` (injected from `package.json` by `scripts/build-chat.mjs`) and only then by file
   mtime (`src/chat/buildOrder.ts`), so an older version installed later never replaces a newer daemon. `version` is
-  in the hello frame and result; `DAEMON_PROTOCOL` stays 2 because the new fields are optional.
+  in the hello frame and result; `DAEMON_PROTOCOL` stays 2 because the new fields are optional. The `busy` op (which
+  sessions are working) was added the same way; the desktop updater uses it (see Auto-update).
 - **`ChatDeps.pickFolder`** asks for a folder when a new chat starts with no workspace folder open; `undefined`
   cancels. Without it the chat starts in the home folder.
 - **Host markers**: each Argus host writes `~/.claude/argus/hosts/<id>.json` (`registerHost` in `HookInstaller.ts`).
@@ -415,6 +416,66 @@ symbol used in `src/`, `chat/host/` and `plugins/*/src` (including members of re
 checks an outside plugin's TypeScript sources the same way. The files under `desktop/shim/` and `desktop/exthost/`
 use erasable TypeScript only (no `enum`, `namespace` or constructor parameter properties) because tests run them
 with node's type stripping.
+
+### Auto-update
+
+Code: `desktop/main/update/` (`policy.ts` pure decisions, `daemonStatus.ts` the daemon query, `controller.ts` the flow
+with everything injected) and `startUpdates` in `desktop/main/index.ts`, which wires in `electron-updater` (a
+devDependency, bundled into `out/desktop/main.js` by esbuild like the other packages). Releases come from the GitHub
+Releases of `Import-Star/argus` (`publish:` in `desktop/electron-builder.yml`; electron-builder writes `app-update.yml`
+and `latest*.yml` from it).
+
+**When it runs.** Only when `osIntegrationAllowed(app.isPackaged)`: an installed app without
+`ARGUS_DESKTOP_NO_OS_INTEGRATION=1`. A first check comes 60 s after start (`ARGUS_DESKTOP_UPDATE_DELAY_MS` changes it, for
+tests), then every 4 hours, only while `argus.desktop.updates.auto` (default true, `desktop/package.desktop.json`) is
+on; it is re-read before every check. Help > Check for Updates always looks, whatever the setting.
+
+**Flow.** `update-available` with a newer semver (`compareVersions` from `src/chat/buildOrder.ts`) starts the background
+download (`autoDownload`; `autoInstallOnAppQuit` is off so nothing installs behind the user's back). When it finishes a
+toast in the front window says "Argus Desktop X.Y.Z is ready - Restart to update" (Restart to update / Later), and
+"Restart to Update (X.Y.Z)" appears in the Help menu (the app menu on macOS) and the tray menu. Restart to update asks the chat
+daemon which chats are busy (`queryDaemonStatus`) and decides with `installPlan`:
+
+| Daemon                                              | What happens                                                              |
+| --------------------------------------------------- | ------------------------------------------------------------------------- |
+| not running (no info file, nothing listening)       | install                                                                   |
+| running, no chat busy                               | install                                                                   |
+| running, chats busy                                 | ask: Install when chats are idle (polls every 10 s, then installs) / Install now / Cancel |
+| running but older (no `busy` request) or no answer  | ask: Install now / Cancel (it cannot say when it would be idle)           |
+
+"Busy" is the daemon's own rule, `!session.stoppable`: a turn is running or background tasks are. When the daemon runs on the
+app's own binary (the fallback in `desktop/exthost/daemonLaunch.ts` when no system Node 24 exists; the daemon's info file
+says `electron: true`) the question adds that installing stops the daemon and the chats it holds. Normally the daemon
+runs on system Node from `~/.claude/argus/daemon/<sha>.js`, not from the app, so the installer can replace the app while VS
+Code windows keep using it, and the new app version starts or reuses that daemon by the usual build order.
+Unsaved editor tabs are asked about by the normal quit flow.
+
+**The daemon request.** `{ op: "busy" }` in `src/chat/daemonProtocol.ts` returns the busy session ids. `DAEMON_PROTOCOL` stays 2: it
+is a new op, not a changed frame, so older clients and daemons keep working. The updater's hello sends `builtAt: 0` and no
+`version`, so it is never newer than a running daemon and cannot cause a hand-over. An older daemon answers `Unknown op busy`,
+which the updater treats as "can't tell". The info file (`chat-daemon.json`) also gained `executable` and `electron`.
+
+**What the user sees without signing.** Windows: an unsigned NSIS update installs; the installer is unsigned so SmartScreen
+may warn, and with no `publisherName` set nothing verifies the publisher. macOS: Squirrel.Mac only installs into a Developer
+ID signed app, so when `codesign -dvv` shows no Developer ID authority (unsigned or ad-hoc) the app does not download. It
+shows "A new version of Argus Desktop is available: X.Y.Z" with "Open the release page", and a "Version X.Y.Z Available..."
+menu item, which opens `releases/tag/vX.Y.Z`. Linux: an AppImage replaces itself; a deb goes through electron-updater's DebUpdater, which asks for administrator rights (neither is tested here).
+
+**Testing without GitHub.**
+- `npm test` -> `test/desktopUpdate.test.ts`: version checks, the install decision, `codesign` parsing, the unsigned-macOS
+  fallback, the controller with a fake updater and UI (busy / idle / old daemon / cancel / wait-until-idle), and
+  `queryDaemonStatus` against a fake daemon and the built one.
+- `npm run test:desktop:updater` (also part of `test:desktop`; Windows only, it skips elsewhere): starts the real app (not
+  packaged) with `ARGUS_DESKTOP_UPDATE_URL=http://127.0.0.1:<random port>/` pointed at a local server that serves a
+  generic-provider `latest.yml` and a fake `Argus-Desktop-Setup-99.0.0.exe`, waits for the toast, checks the menu, clicks
+  Restart to update and checks that the install was recorded. `ARGUS_DESKTOP_UPDATE_DRY_INSTALL=1` records
+  `quitAndInstall` instead of running it. Both variables work only in an unpackaged run (`feedOverride` and
+  `dryInstall` return nothing when `app.isPackaged`), so an installed app can never be pointed at another server. The run
+  writes a `dev-app-update.yml` under the temp userData folder for electron-updater, which otherwise looks for one next to
+  the app. The hooks `__argusDesktopUpdate`, `__argusDesktopUpdateCheck` and `__argusDesktopUpdateRestart` are for tests.
+
+Not covered here (manual, needs a real GitHub pre-release and an installed build): the NSIS update with a chat open, the Linux
+AppImage update and the macOS paths on a real Mac.
 
 ## Architecture
 

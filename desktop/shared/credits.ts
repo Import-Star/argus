@@ -17,7 +17,8 @@ export const CREDITS: readonly Credit[] = [
   { name: "picomatch", package: "picomatch", license: "MIT" },
   { name: "jsonc-parser", package: "jsonc-parser", license: "MIT" },
   { name: "vscode-uri", package: "vscode-uri", license: "MIT" },
-  { name: "Preact", package: "preact", license: "MIT" }
+  { name: "Preact", package: "preact", license: "MIT" },
+  { name: "electron-updater", package: "electron-updater", license: "MIT" }
 ];
 
 export interface AboutInput {

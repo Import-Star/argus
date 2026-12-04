@@ -107,7 +107,10 @@ export type ClientRequest =
   | { op: "query"; sessionId: string; method: string; args: unknown[] }
   | { op: "shell"; sessionId: string; method: "run" | "act"; args: unknown[] }
   // Result: string[] of live session ids.
-  | { op: "list" };
+  | { op: "list" }
+  // Result: string[] of the sessions that are working or have background tasks (not stoppable). Added without a
+  // protocol bump: an older daemon answers "Unknown op busy", which a client must treat as "can't tell".
+  | { op: "busy" };
 
 export type ClientFrame = { id: number } & ClientRequest;
 

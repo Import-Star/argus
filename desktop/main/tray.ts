@@ -28,13 +28,15 @@ export interface TrayMenuItem {
   label?: string;
   type?: "separator";
   enabled?: boolean;
-  action?: "show" | "quit";
+  action?: "show" | "quit" | "update";
 }
 
-export function trayMenu(count: number): TrayMenuItem[] {
+// updateLabel: the "Restart to Update" item, only while an update is waiting.
+export function trayMenu(count: number, updateLabel?: string): TrayMenuItem[] {
   return [
     { label: "Show Argus", action: "show" },
     { label: count > 0 ? `${count} need you` : "Nothing needs you", enabled: false },
+    ...(updateLabel ? [{ label: updateLabel, action: "update" } as TrayMenuItem] : []),
     { type: "separator" },
     { label: "Quit", action: "quit" }
   ];

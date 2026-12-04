@@ -12,6 +12,11 @@
           },
           "description": "Closing the window hides it to the tray (menu bar on macOS) and keeps chats and the extension running; use Quit in the tray menu to stop. Off: closing the window quits the app. Default: on for Windows and Linux, off on macOS."
         },
+        "argus.desktop.updates.auto": {
+          "type": "boolean",
+          "default": true,
+          "description": "Check for a new version of Argus Desktop a minute after start and every few hours, and download it in the background. You are told when it is ready and choose when to restart; it is never installed while a chat is working unless you say so. Off: only Help > Check for Updates looks. Only an installed app updates itself."
+        },
         "argus.desktop.terminal.shell": {
           "type": "string",
           "default": "",

@@ -1,6 +1,7 @@
 // Electron main process of Argus Desktop. One process, any number of windows: each window has its own extension host
 // (a utility process) scoped to its folder; this process owns what they share (globalState, user settings, secrets),
 // tells every host when another changes them, routes argus:// links, and keeps the tray, the menu and the recent list.
+import { execFile } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -26,6 +27,10 @@ import { SecretStore } from "./secretStore.ts";
 import { SettingsStore } from "./settingsStore.ts";
 import { IMPORT_ANSWER_KEY, mergeImports, vscodeSettingsPaths } from "./settingsImport.ts";
 import { attentionCount, trayMenu, trayTooltip } from "./tray.ts";
+import { UpdateController } from "./update/controller.ts";
+import type { UpdateState } from "./update/controller.ts";
+import { queryDaemonStatus } from "./update/daemonStatus.ts";
+import { dryInstall, feedOverride, isDeveloperIdSigned, UPDATE_SETTING, updatesAllowed } from "./update/policy.ts";
 
 registerPrivilegedSchemes();
 
@@ -64,6 +69,92 @@ let refreshTray: () => void = () => {};
 let refreshMenu: () => void = () => {};
 let closeToTray: () => boolean = () => false;
 let tray: Tray | undefined;
+let updates: UpdateController | undefined;
+let updateState: UpdateState = { kind: "idle" };
+
+// "Restart to Update (1.2.3)", or the link to the release page for an unsigned Mac build; undefined when nothing waits.
+function updateLabel(): string | undefined {
+  return updateState.kind === "ready" ? `Restart to Update (${updateState.version})` : updateState.kind === "manual" ? `Version ${updateState.version} Available...` : undefined;
+}
+
+// Whether the installed app has a Developer ID signature (macOS only; an unsigned build cannot install updates).
+function macSigned(): Promise<boolean> {
+  return new Promise((resolve) => {
+    const bundle = path.resolve(process.execPath, "..", "..", "..");
+    execFile("codesign", ["-dvv", bundle], (_error, _stdout, stderr) => resolve(isDeveloperIdSigned(stderr)));
+  });
+}
+
+// Starts the auto-updater when this run may update itself (an installed app, or a test run with a feed override).
+async function startUpdates(settings: SettingsStore, defaultOn: boolean): Promise<void> {
+  if (!updatesAllowed(app.isPackaged)) {
+    return;
+  }
+  const { autoUpdater } = await import("electron-updater");
+  const feed = feedOverride(app.isPackaged);
+  if (feed) {
+    // An unpackaged app has no app-update.yml; the updater reads a dev one from the app folder at download time, so
+    // point it at one written here (the feed is only ever the override, never GitHub).
+    const devConfig = path.join(app.getPath("userData"), "dev-app-update.yml");
+    fs.writeFileSync(devConfig, `provider: generic
+url: ${JSON.stringify(feed)}
+`);
+    autoUpdater.updateConfigPath = devConfig;
+    autoUpdater.forceDevUpdateConfig = true;
+    autoUpdater.setFeedURL({ provider: "generic", url: feed });
+  }
+  const installs: string[] = [];
+  const logLines: string[] = [];
+  const note = (line: string) => {
+    logLines.push(line);
+    logLines.splice(0, Math.max(0, logLines.length - 50));
+    process.stderr.write(`Argus Desktop updates: ${line}
+`);
+  };
+  const logged = (level: string) => (message?: unknown) => note(`${level}: ${typeof message === "string" ? message : message instanceof Error ? message.message : JSON.stringify(message)}`);
+  autoUpdater.logger = { info: logged("info"), warn: logged("warn"), error: logged("error"), debug: () => {} };
+  const front = () => [...windows.values()].find((window) => window.isAlive() && window.window.isVisible()) ?? [...windows.values()].find((window) => window.isAlive());
+  updates = new UpdateController({
+    updater: autoUpdater as never,
+    currentVersion: app.getVersion(),
+    platform: process.platform,
+    autoEnabled: () => {
+      const user = settings.readUser()[UPDATE_SETTING];
+      return typeof user === "boolean" ? user : defaultOn;
+    },
+    isSigned: macSigned,
+    daemonStatus: () => queryDaemonStatus(),
+    recordInstall: dryInstall(app.isPackaged) ? () => void installs.push(new Date().toISOString()) : undefined,
+    initialDelayMs: Number(process.env.ARGUS_DESKTOP_UPDATE_DELAY_MS) || undefined,
+    ui: {
+      toast: async (message, buttons) => {
+        const target = front();
+        if (!target) {
+          return undefined;
+        }
+        return target.askShell<number | undefined>("ui.showMessage", { severity: "info", message, modal: false, items: buttons });
+      },
+      ask: async (message, detail, buttons) => {
+        const focused = BrowserWindow.getFocusedWindow();
+        const options = { type: "question" as const, message, detail, buttons, defaultId: 0, cancelId: buttons.length - 1, noLink: true };
+        const result = focused ? await dialog.showMessageBox(focused, options) : await dialog.showMessageBox(options);
+        return result.response;
+      },
+      openExternal: (url) => void shell.openExternal(url),
+      stateChanged: (state) => {
+        updateState = state;
+        refreshMenu();
+        refreshTray();
+      },
+      log: note
+    }
+  });
+  await updates.start();
+  const hooks = globalThis as Record<string, unknown>;
+  hooks.__argusDesktopUpdate = () => ({ state: updates?.state, installs: installs.length, log: logLines, signedMac: process.platform === "darwin" });
+  hooks.__argusDesktopUpdateCheck = () => updates?.check(true);
+  hooks.__argusDesktopUpdateRestart = () => updates?.restart();
+}
 // Links that arrive before the app is ready (macOS open-url, the launch command line).
 const earlyLinks: string[] = [];
 // Hosts of windows that were closed and are still saving their layout; quitting waits for them.
@@ -97,6 +188,21 @@ async function openNotices(): Promise<void> {
   const file = candidates.find((candidate) => fs.existsSync(candidate));
   if (!file || (await shell.openPath(file)) !== "") {
     await dialog.showMessageBox({ type: "info", message: "The licence notices are generated when the app is built (npm run desktop:notices) and are not in this run." });
+  }
+}
+
+// Help > Check for Updates: says what it found.
+async function checkForUpdatesNow(): Promise<void> {
+  if (!updates) {
+    return;
+  }
+  const state = await updates.check(true);
+  if (state.kind === "idle") {
+    await dialog.showMessageBox({ type: "info", message: `${PRODUCT} is up to date.`, detail: `Version ${app.getVersion()}` });
+  } else if (state.kind === "error") {
+    await dialog.showMessageBox({ type: "warning", message: "Could not check for updates.", detail: state.message });
+  } else if (state.kind === "downloading") {
+    await dialog.showMessageBox({ type: "info", message: `Version ${state.version} is downloading.`, detail: "You will be told when it is ready to install." });
   }
 }
 
@@ -309,6 +415,12 @@ async function start(): Promise<void> {
       submenu: [
         ...(links.homepage ? [{ label: "Argus on GitHub", click: () => void shell.openExternal(links.homepage!) }] : []),
         ...(links.issues ? [{ label: "Report a Problem", click: () => void shell.openExternal(links.issues!) }] : []),
+        ...(osIntegrationAllowed(app.isPackaged) || feedOverride(app.isPackaged)
+          ? [
+              { label: "Check for Updates...", click: () => void checkForUpdatesNow() } as Electron.MenuItemConstructorOptions,
+              ...(updateLabel() ? [{ label: updateLabel()!, click: () => void updates?.restart() } as Electron.MenuItemConstructorOptions] : [])
+            ]
+          : []),
         { label: "Third-Party Licences", click: () => void openNotices() },
         ...(process.platform === "darwin" ? [] : [{ type: "separator" } as Electron.MenuItemConstructorOptions, { label: `About ${PRODUCT}`, click: showAbout }])
       ]
@@ -316,7 +428,7 @@ async function start(): Promise<void> {
     // The macOS app menu is the default one with its About item replaced by ours.
     const appMenu: Electron.MenuItemConstructorOptions = {
       label: PRODUCT,
-      submenu: [{ label: `About ${PRODUCT}`, click: showAbout }, { type: "separator" }, { role: "services" }, { type: "separator" }, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit" }]
+      submenu: [{ label: `About ${PRODUCT}`, click: showAbout }, ...(updateLabel() ? [{ label: updateLabel()!, click: () => void updates?.restart() } as Electron.MenuItemConstructorOptions] : []), { type: "separator" }, { role: "services" }, { type: "separator" }, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit" }]
     };
     const editMenu: Electron.MenuItemConstructorOptions = { label: "Edit", submenu: [{ role: "undo" }, { role: "redo" }, { type: "separator" }, { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }] };
     Menu.setApplicationMenu(Menu.buildFromTemplate([
@@ -341,7 +453,7 @@ async function start(): Promise<void> {
     const count = total();
     tray.setToolTip(trayTooltip(count));
     tray.setContextMenu(
-      Menu.buildFromTemplate(trayMenu(count).map((item) => ({ label: item.label, type: item.type, enabled: item.enabled, click: item.action === "show" ? showAll : item.action === "quit" ? () => app.quit() : undefined })))
+      Menu.buildFromTemplate(trayMenu(count, updateLabel()).map((item) => ({ label: item.label, type: item.type, enabled: item.enabled, click: item.action === "show" ? showAll : item.action === "quit" ? () => app.quit() : item.action === "update" ? () => void updates?.restart() : undefined })))
     );
   };
   const iconFile = path.join(extensionRoot, "media", "icon.png");
@@ -354,7 +466,10 @@ async function start(): Promise<void> {
       process.stderr.write(`No tray icon: ${(error as Error).message}\n`);
     }
   }
-  app.once("will-quit", () => tray?.destroy());
+  app.once("will-quit", () => {
+    tray?.destroy();
+    updates?.stop();
+  });
 
   ipcMain.on(SHELL_CHANNEL, (event, message) => byContents.get(event.sender.id)?.onShellMessage(message));
 
@@ -375,6 +490,8 @@ async function start(): Promise<void> {
   const first = openFolder(options.folder, { cascade: false });
   argusLinksIn(process.argv.slice(1)).forEach(routeLinkToWindow);
   earlyLinks.splice(0).forEach(routeLinkToWindow);
+  void startUpdates(settingsForRead, defaults[UPDATE_SETTING] !== false).catch((error) => process.stderr.write(`Argus Desktop updates did not start: ${error?.stack ?? error}
+`));
   if (first && firstRun && globalState.all()[IMPORT_ANSWER_KEY] === undefined) {
     first.onShellReady(() => void offerSettingsImport(first));
   }
