@@ -3,16 +3,17 @@
 Mission control for [Claude Code](https://claude.com/claude-code) in VS Code. See every Claude Code session at a
 glance, know which ones are waiting on you, and work with them in Argus's own chat.
 
-- **Sessions board**: every session sorted into **Needs you**, **Working**, **Idle**, **PR open** and
+- **Sessions board**: every session sorted into **Needs you**, **Working**, **Scheduled**, **Idle**, **PR open** and
   **Archived**, updating live as Claude works.
 - **Chat**: sessions open in Argus's own chat, with permission prompts, plan approvals, rewind, fork and review.
 - **Notifications**: when a session needs permission, asks a question or finishes, with a button straight to it.
 - **PRs and worktrees**: each card shows the PRs and git worktrees the session made, including PRs its sub-agents
-  and workflow agents open, and archives itself once its PRs are merged.
+  and workflow agents open.
 - **Diff review**: review a worktree's or PR's changes in Argus chat, comment on lines, and send the comments to
   the session.
 - **Plan usage**: your Claude plan usage in the status bar.
-- **Plugins**: add your own Control Center tabs, card chips and archive steps through a plugin API.
+- **Plugins**: install official plugins (such as Memory, which shows Claude Code's saved memories) from the Plugins
+  tab, or add your own Control Center tabs, card chips and archive steps through a plugin API.
 
 ![The Argus Control Center: sessions sorted into Needs you, Working, Idle and PR open](docs/assets/dashboard.png)
 
@@ -29,8 +30,10 @@ glance, know which ones are waiting on you, and work with them in Argus's own ch
   - [Argus chat](#argus-chat)
   - [Search](#search)
   - [Claude plan usage](#claude-plan-usage)
+  - [Start a chat from a link](#start-a-chat-from-a-link)
 - [Plugins](#plugins)
   - [Installing one](#installing-one)
+  - [Installing one by hand](#installing-one-by-hand)
   - [Configuring one](#configuring-one)
   - [Writing one](#writing-one)
 - [Requirements](#requirements)
@@ -58,7 +61,7 @@ glance, know which ones are waiting on you, and work with them in Argus's own ch
 ### Sessions board
 
 A sidebar view (the Argus icon in the activity bar) groups your Claude Code sessions into **Needs you**,
-**Working**, **Idle**, **PR open** and **Archived**. Cards move on their own as session state changes.
+**Working**, **Scheduled**, **Idle**, **PR open** and **Archived**. Cards move on their own as session state changes.
 
 - A session stopped mid-turn (Esc, a crash or a closed tab) shows as **interrupted** in **Needs you**, so you know
   to resume it.
@@ -83,8 +86,8 @@ A sidebar view (the Argus icon in the activity bar) groups your Claude Code sess
 - Keyboard: `/` to search, `j`/`k` to move, `Enter` to open, `e` to archive, `x` to select for bulk actions, `Esc`
   to clear the selection, `n` for a new chat.
 
-**Archiving.** A session archives itself when every PR it created is merged or closed, or when it closes without
-making a PR. You can also archive by hand. When the session has worktrees, archiving offers to remove them, shows
+**Archiving.** You archive a session by hand; nothing archives one for you. A session whose PR was merged or
+closed since your last message stays in **PR open** until you message it again, then moves to **Idle**. When the session has worktrees, archiving offers to remove them, shows
 how many uncommitted files each one has, and offers a force removal that deletes those files. Installed plugins can
 add their own cleanup steps; you are asked first. It also offers to remove Docker Compose projects the session
 started (`docker compose up`, `run` or `create`) or that run from one of its worktrees, with their volumes, unless
@@ -188,7 +191,9 @@ processes and everything they started, such as background commands. Its log is `
   - `/loops` lists the loops saved in the folder and the ones in this chat, and deletes them. `/daemon` shows the
     Claude background service with Stop, Logs and Open config.
   - `/login` signs Claude Code in with your Claude subscription without leaving VS Code (see **Signing in** below).
-    `/logout` and `/plugin` open `claude` in a terminal.
+    `/logout`, `/plugin`, `/feedback` (`/bug`), `/privacy-settings`, `/install-github-app`, `/install-slack-app`,
+    `/web-setup`, `/remote-env`, `/teleport`, `/ultraplan`, `/ultrareview` and `/autofix-pr` open `claude /<command>`
+    in a terminal, since they need Claude Code's own screens.
 
   `/restart`, `/chrome` and `/add-dir` restart the chat's Claude process: they wait for the turn to end, and ask first while
   background tasks are running.
@@ -363,6 +368,7 @@ See [DEVELOPING.md](DEVELOPING.md#writing-a-plugin) for the API, the manifest an
 | `argus.chat.textOnlyDefault` | `false` | Open chats in Text only view (tool calls hidden). Each chat remembers its own toggle. |
 | `argus.chat.hiddenModels` | `[]` | Models to leave out of the chat's model picker, by name (`Haiku 4.5`) or id. A chat's current model stays listed. |
 | `argus.chat.backgroundIdleMinutes` | `60` | How long a chat with no open tab keeps its Claude process after it goes idle. `0` stops it when its turn ends. |
+| `argus.plugins.marketplaceUrl` | `https://raw.githubusercontent.com/Import-Star/argus/main/plugins/marketplace.json` | The marketplace file the Plugins tab reads. |
 | `argus.plugins.config` | `{}` | Settings for locally installed plugins, keyed by plugin id. See [Plugins](#plugins). |
 | `argus.plugins.paths` | `[]` | Extra plugin folders to load, on top of everything in `~/.claude/argus/plugins`. |
 
@@ -379,9 +385,12 @@ See [DEVELOPING.md](DEVELOPING.md#writing-a-plugin) for the API, the manifest an
 - **Argus: Remove Session Tracking** (`argus.sessions.removeHooks`)
 - **Argus: New Chat** (`argus.chat.new`)
 - **Argus: Install or Update Claude Code** (`argus.chat.installClaude`)
+- **Argus: Sign In to Claude** (`argus.chat.signIn`)
+- **Argus: Keep Machine Awake…** (`argus.keepAwake.choose`)
 - **Argus: Open Chats Side by Side** (`argus.chat.openGrid`)
 - **Argus: Show Claude Plan Usage** (`argus.usage.show`)
 - **Argus: Refresh Claude Plan Usage** (`argus.usage.refresh`)
+- **Argus: Browse Plugins** (`argus.plugins.browse`)
 - **Argus: Reload Plugins** (`argus.plugins.reload`)
 - **Argus: Run Plugin Command** (`argus.plugins.runCommand`)
 - **Argus: Open Plugins Folder** (`argus.plugins.openFolder`)
@@ -401,6 +410,7 @@ Argus is local-only. It has no telemetry.
 | `~/.claude/argus/plugins/` | Plugin folders, loaded on startup. Argus also writes `argus.d.ts` and `argus-webview.d.ts` here for plugin authors. |
 | `~/.claude/argus/sessions/<id>.json` | One record per session, written by the hook on SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PermissionRequest, Notification, Stop, SubagentStart, SubagentStop and SessionEnd. It holds prompt snippets, the last assistant message and any pending tool command in plain text. Deleted `argus.sessions.retentionDays` days after the session closes. |
 | `~/.claude/argus/sessions/<id>.prs` | The URLs of PRs that a session's sub-agents and workflow agents opened, one per line. The board shows them on the session's card. Deleted with the record. |
+| `~/.claude/argus/prs.json` | The last synced state of each linked PR, so cards show it on startup before the first `gh` lookup finishes. |
 | `~/.claude/argus/chat.sock` | Local socket the chat background process listens on (macOS and Linux). Windows uses a named pipe instead. |
 | `~/.claude/argus/chat-daemon.json` | Random token that windows send to connect to the chat background process. Readable only by your user. |
 | `~/.claude/argus/chat-daemon.log` | Log of the chat background process. |
@@ -410,7 +420,7 @@ Argus is local-only. It has no telemetry.
 
 Network use: `gh` calls to GitHub for PR state and PR diffs, using your existing `gh` login, and the Claude plan
 usage call above, and a request to `downloads.claude.ai` for the newest Claude Code version at startup and every 4
-hours. Argus chat talks to its background process over a local socket, which makes no network calls. Signing in to Claude opens claude.ai in your browser; Claude Code, not Argus, exchanges the result for a sign-in. A chat widget may load scripts from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com or cdn.tailwindcss.com. The **Plugins** tab fetches the marketplace file (`argus.plugins.marketplaceUrl`, raw.githubusercontent.com by default) when you open it or click **Check for updates**, and downloads a plugin's archive from the URL in that file (GitHub releases for ours) when you install or update it. A plugin may make its own network calls; see its README.
+hours. **Install or Update Claude Code** runs Anthropic's installer (claude.ai) and `claude update` in a terminal you can see, when you ask. Argus chat talks to its background process over a local socket, which makes no network calls. Signing in to Claude opens claude.ai in your browser; Claude Code, not Argus, exchanges the result for a sign-in. A chat widget may load scripts from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com or cdn.tailwindcss.com. The **Plugins** tab fetches the marketplace file (`argus.plugins.marketplaceUrl`, raw.githubusercontent.com by default) when you open it or click **Check for updates**, and downloads a plugin's archive from the URL in that file (GitHub releases for ours) when you install or update it. A plugin may make its own network calls; see its README.
 
 ## Troubleshooting
 
@@ -423,6 +433,8 @@ hours. Argus chat talks to its background process over a local socket, which mak
   which is not a stable public API. If it changes shape, session detection can break until Argus is updated.
 - **Chat says Claude Code isn't installed**: click **Install Claude Code**, or run **Argus: Install or Update Claude Code**.
   If `claude --version` already works in a terminal, set `argus.chat.claudePath` to its path.
+- **Chat says you need to sign in**: click **Sign In** in the warning or run **Argus: Sign In to Claude**. For Console
+  billing or a cloud provider, run `claude /login` in a terminal.
 - **PR status fails**: run `gh auth status`. If `gh` is installed but not found, make sure it is on the PATH VS
   Code was launched with.
 

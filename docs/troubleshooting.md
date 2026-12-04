@@ -14,6 +14,8 @@ nav_order: 9
   which is not a stable public API. If it changes shape, session detection can break until Argus is updated.
 - **Chat says Claude Code isn't installed**: click **Install Claude Code**, or run **Argus: Install or Update Claude Code**.
   If `claude --version` already works in a terminal, set `argus.chat.claudePath` to its path.
+- **Chat says you need to sign in**: click **Sign In** in the warning or run **Argus: Sign In to Claude**. For Console
+  billing or a cloud provider, run `claude /login` in a terminal.
 - **PR status fails**: run `gh auth status`. If `gh` is installed but not found, make sure it is on the PATH VS
   Code was launched with.
 

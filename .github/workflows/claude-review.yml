@@ -66,6 +66,8 @@ jobs:
             - hooks/session-tracker.ts stays fast, synchronous, dependency-free, silent on stdout and never throws.
             - The Claude OAuth token is never logged, stored or sent anywhere.
             - README.md is updated and a changes/*.md entry added when behaviour changes. CHANGELOG.md is only edited by release PRs.
+            - When behaviour changes, the docs match it: search README.md, DEVELOPING.md and docs/ on the default branch
+              for the commands, settings and behaviour the PR changes or removes, and flag any text the PR leaves wrong.
             For a dependency bump, check the release notes for breaking changes that affect this code.
             For a security fix, check it really removes the vulnerability and changes nothing else.
 

@@ -14,7 +14,8 @@ running there warns you first, since two processes would write to one transcript
 - **Argus: New Chat** starts a chat. Opening a card from the board resumes its session in the chat.
 - New chats take their model, effort and permission mode from your Claude Code settings (`model`, `effortLevel`,
   `permissions.defaultMode`); a reopened chat keeps the model and effort last picked in it. Pickers in the message
-  box change them for one chat.
+  box change them for one chat. The permission modes are **Ask before edits**, **Accept edits**, **Plan** and **Auto**.
+  Cmd/Ctrl+Shift+E cycles the effort level.
 - Permission requests, questions and plan approvals appear inline in the chat, and on the chat's
   [board card](control-center.md#sessions-tab).
 - In a typed answer or note to a question, and in **Or tell Claude what to do instead** on a permission request,
@@ -30,16 +31,22 @@ running there warns you first, since two processes would write to one transcript
 
 - **Rewind to here** restores files and the conversation to a message. **Fork from here** starts a new chat from it.
 - Cmd/Ctrl+F searches the transcript, folded tool output included.
-- **Ask aside** (Cmd/Ctrl+;) asks a side question without adding it to the transcript.
-- Queued messages can be edited, reordered or sent now.
+- **Ask aside** (Cmd/Ctrl+;) asks a side question without adding it to the transcript. It's answered from the
+  conversation so far, using only read-only tools (Read, Grep, Glob), and changes nothing.
+- While Claude is working, a message you send is queued. Queued messages can be edited, reordered, removed or sent now
+  (**Send now** interrupts Claude and sends it next). Esc stops the current turn.
+- Start a message with `!` to run a shell command in the chat's folder. Tab completes it from earlier commands, Esc
+  stops it and Ctrl+B moves it to the background. Its output goes to Claude: straight away, or with your next message
+  if Claude Code's `respondToBashCommands` setting is `false`.
+- Type `@` to add files to a message.
 - Each reply shows its turn's cost, and code blocks and replies have copy buttons.
 - Type `/` for the session's slash commands (see [Slash commands](slash-commands.md)), and paste or drop files to
   attach them.
 - Type `#` to pick another session on the board. It's added as `#"<name>"`. For a running session that's the name
   Claude's `SendMessage` and `ListAgents` tools use, so you can tell one agent to message or check on another. A
   stopped session can't be messaged and is added by its title.
-- **Text only** hides tool calls and shows just the conversation. `argus.chat.textOnlyDefault` opens every chat
-  that way; each chat remembers its own toggle.
+- **Text only** (Cmd/Ctrl+Shift+T) hides tool calls and shows just the conversation. `argus.chat.textOnlyDefault`
+  opens every chat that way; each chat remembers its own toggle.
 - ` ```mermaid ` blocks in replies are drawn as diagrams in your theme's colours, with **Show source** to see the
   code. A block that doesn't parse stays as code, with the error above it. Mermaid loads the first time a reply has
   a diagram.

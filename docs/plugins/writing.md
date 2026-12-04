@@ -49,9 +49,12 @@ script of your own:
 }
 ```
 
-- `id` is lowercase letters, digits and dashes, and must be unique across loaded plugins.
+- `id` is lowercase letters, digits and dashes, and must be unique across loaded plugins: a second folder with the
+  same id is skipped and logged.
 - `main` is relative to the folder and may not point outside it.
-- `apiVersion` is the plugin API this needs. Argus skips a plugin that asks for more than it provides.
+- `name` and `version` are optional; `name` is shown instead of `id` where there is one, and `version` is what the
+  Plugins tab compares and the publish workflow reads.
+- `apiVersion` is the plugin API this needs (1 if left out). Argus skips a plugin that asks for more than it provides.
 - `config` holds the default value of each setting. See [Settings](#settings).
 - `commands` is what **Argus: Run Plugin Command** lists. Register each one yourself in `activate()`.
 
@@ -86,7 +89,9 @@ and everything pushed to `context.subscriptions` run when plugins are reloaded o
 
 `context` is an `ArgusPluginContext`, not a `vscode.ExtensionContext`: `pluginId`, `subscriptions`,
 `extensionUri` and `extensionPath` (your folder), `globalStorageUri` (a folder of your own, already created),
-`globalState`, `workspaceState` and `config`.
+`globalState`, `workspaceState`, `config` and `secrets` (VS Code's SecretStorage, scoped to your plugin: keep tokens
+and passwords there, not in config). `secrets` is optional in the types, so check it before use on older Argus
+versions.
 
 `handle.post(message)` sends to your tab's webview script; `handle.setBadge(count)` sets the number on the tab.
 
@@ -151,6 +156,12 @@ await argus.sessions.start({
   cwd: "/path/to/repo"
 });
 ```
+
+## Publishing
+
+An official plugin goes in `plugins/<id>/` in the Argus repo and is released with the **Publish Plugin** workflow;
+see [Getting a plugin into the marketplace](index.md#getting-a-plugin-into-the-marketplace). The folder name must
+match the manifest `id`, and the build must produce `out/`, since that is what gets packed.
 
 ## Developing against a checkout
 

@@ -1,5 +1,5 @@
 ---
-title: Agents (experimental)
+title: Agents
 parent: Features
 nav_order: 6
 ---
@@ -10,8 +10,8 @@ Run several agents on one task, side by side.
 
 ![Several agents working side by side in one grid](../assets/multi-agent.gif)
 
-- **+** in a chat's header, or in a group grid's bar, starts another chat in the same folder (optionally with a
-  first message) and opens the group in a grid. The arrow next to it adds an existing chat to the group instead.
+- **+** in a chat's header, or in a group grid's bar, starts another chat in the same
+  folder and opens the group in a grid. The arrow next to it adds an existing chat to the group instead.
 - Agents in a group share **one Sessions card**: it sits in the column of its most urgent agent, lists each agent
   with its status, and opens them all side by side, in the order they joined, when clicked. Click an agent's
   name on the card to open only that agent in its own tab. Archiving the card archives every agent.

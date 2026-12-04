@@ -32,6 +32,9 @@ documented public API and may change.
 4. To add earlier chats now, run **Argus: Import Existing Claude Chats**. It reads Claude Code's transcripts from
    the last `argus.sessions.retentionDays` days and adds any chat Argus has no record of, as idle or archived.
 
+If Claude Code isn't signed in or its login has expired, Argus shows a **Sign In** warning in the chat; **Argus: Sign In
+to Claude** opens the sign-in page in your browser.
+
 If Claude Code isn't installed, Argus says so at startup and when a chat can't start. **Install Claude Code** runs
 Anthropic's official installer in a terminal (`irm https://claude.ai/install.ps1 | iex` on Windows,
 `curl -fsSL https://claude.ai/install.sh | bash` elsewhere), then opens `claude` once so you can sign in.

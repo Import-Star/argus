@@ -8,8 +8,8 @@ nav_order: 7
 
 ## Claude plan usage
 
-A status bar item shows your Claude plan usage as a percentage (amber at 75%, red at 90%). It is on by default;
-turn it off with `argus.usage.enabled`. **Argus: Show Claude Plan Usage** shows the details and **Argus: Refresh
+A status bar item shows your current 5-hour usage as a percentage, with the time until it resets. It turns amber at 75% and red at 90%, going by whichever limit is highest. It is on by default;
+turn it off with `argus.usage.enabled`. **Argus: Show Claude Plan Usage** (or a click on the item) lists each limit with its reset time, weekly use by product and any extra usage spend, and **Argus: Refresh
 Claude Plan Usage** refreshes it now.
 
 It reads the sign-in that Claude Code stores locally (`~/.claude/.credentials.json`, or the macOS keychain) and
