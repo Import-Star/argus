@@ -14,6 +14,8 @@ export interface PanelState {
   retain: boolean;
   // URL of the page once the extension has set its html.
   src: string | undefined;
+  // A tab saved by the last run that is not restored yet (it is restored when first shown).
+  placeholder?: boolean;
 }
 
 export interface Toast {

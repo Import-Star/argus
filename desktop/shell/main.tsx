@@ -3,11 +3,13 @@ import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { chordMatches } from "../shared/keybinding.ts";
 import { themeVariables } from "../shared/theme.ts";
+import { menuEntries, splitMenu } from "../shared/menus.ts";
+import type { MenuEntry } from "../shared/menus.ts";
 import { evaluateWhen } from "../shared/whenClause.ts";
 import { shellActions } from "./actions.ts";
 import { bridge, sendEvent } from "./bridge.ts";
 import { Codicon } from "./icons.tsx";
-import { PopupMenuView } from "./menu.tsx";
+import { openMenu, PopupMenuView } from "./menu.tsx";
 import { dismiss as dismissQuick, handleQuickEvent, QuickInput, runKeybindingCommand } from "./quickinput.tsx";
 import { StatusBar } from "./statusbar.tsx";
 import { handleTreeEvent, setSidebarVisible, Sidebar } from "./views.tsx";
@@ -140,9 +142,18 @@ function onHostEvent(name: string, params: any): void {
       addToast({ severity: params.severity, message: params.message, items: [] });
       break;
     case "webview.create": {
-      state.panels = [...state.panels, { id: params.id, viewType: params.viewType, title: params.title, retain: Boolean(params.options?.retainContextWhenHidden), src: undefined }];
-      // A panel opened with preserveFocus stays behind unless nothing else is open.
-      if (!params.preserveFocus || !state.panels.some((panel) => panel.id === state.active)) {
+      // Sent again for a saved tab that is being restored, and when this page is rebuilt (replay): it may exist.
+      const existing = state.panels.find((panel) => panel.id === params.id);
+      const entry: PanelState = { id: params.id, viewType: params.viewType, title: params.title, retain: Boolean(params.options?.retainContextWhenHidden), src: existing?.src, placeholder: Boolean(params.placeholder) };
+      state.panels = existing ? state.panels.map((panel) => (panel.id === params.id ? entry : panel)) : [...state.panels, entry];
+      if (params.replay) {
+        if (params.active) {
+          state.active = params.id;
+        }
+      } else if (params.restored) {
+        state.active = params.id;
+      } else if (!params.preserveFocus || !state.panels.some((panel) => panel.id === state.active)) {
+        // A panel opened with preserveFocus stays behind unless nothing else is open.
         state.active = params.id;
       }
       changed();
@@ -269,6 +280,63 @@ window.addEventListener("message", (event) => {
     sendEvent("webview.message", { id, message: data.message });
   } else if (data.kind === "loaded") {
     sendEvent("webview.loaded", { id, seq: data.seq });
+  } else if (data.kind === "state") {
+    sendEvent("webview.state", { id, state: data.state });
+  } else if (data.kind === "contextmenu") {
+    showWebviewMenu(id, data);
+  }
+});
+
+const EDIT_PREFIX = "argus.shell.edit.";
+
+// Cut/Copy/Paste/Select All: Electron has no default context menu, and a webview has none of its own.
+function editEntries(where: { editable: boolean; selected: boolean }): MenuEntry[] {
+  const entry = (action: string, title: string, order: number): MenuEntry => ({ command: EDIT_PREFIX + action, title, group: "9_edit", order });
+  return [
+    ...(where.editable && where.selected ? [entry("cut", "Cut", 1)] : []),
+    ...(where.selected ? [entry("copy", "Copy", 2)] : []),
+    ...(where.editable ? [entry("paste", "Paste", 3)] : []),
+    entry("selectAll", "Select All", 4)
+  ];
+}
+
+// Right-click in a webview: the webview/context menu entries whose `when` passes for the merged data-vscode-context
+// (plus webviewId, the view type), then the editing items. A command gets that merged object as its argument.
+function showWebviewMenu(id: string, data: { x: number; y: number; context: Record<string, unknown>; editable: boolean; selected: boolean }): void {
+  const panel = state.panels.find((entry) => entry.id === id);
+  const frame = frames.get(id);
+  if (!panel || !frame) {
+    return;
+  }
+  const context = data.context ?? {};
+  const entries = menuEntries(state.contributes, "webview/context", contextLookup({ ...context, webviewId: panel.viewType }));
+  const groups = splitMenu(entries, "inline").groups;
+  if (!context.preventDefaultContextMenuItems) {
+    groups.push(editEntries(data));
+  }
+  const box = frame.getBoundingClientRect();
+  openMenu(box.left + data.x, box.top + data.y, groups, (entry) => {
+    if (entry.command.startsWith(EDIT_PREFIX)) {
+      frame.contentWindow?.focus();
+      sendEvent("shell.edit", { action: entry.command.slice(EDIT_PREFIX.length) });
+    } else {
+      sendEvent("command.run", { command: entry.command, args: [{ ...context }] });
+    }
+  });
+}
+
+// Right-click in the page itself (a text field, or selected text): the same editing items.
+document.addEventListener("contextmenu", (event) => {
+  if (event.defaultPrevented) {
+    return;
+  }
+  const target = event.target as HTMLElement | null;
+  const editable = Boolean(target?.matches?.("input, textarea, [contenteditable=''], [contenteditable='true']"));
+  const field = target as HTMLInputElement | null;
+  const selected = String(window.getSelection() ?? "").length > 0 || Boolean(editable && typeof field?.selectionStart === "number" && field.selectionStart !== field.selectionEnd);
+  event.preventDefault();
+  if (editable || selected) {
+    openMenu(event.clientX, event.clientY, [editEntries({ editable, selected })], (entry) => sendEvent("shell.edit", { action: entry.command.slice(EDIT_PREFIX.length) }));
   }
 });
 
@@ -366,6 +434,9 @@ function App() {
       </div>
       <div class="content">
         {state.panels.length === 0 ? <div class="empty">Opening Argus...</div> : null}
+        {state.panels.filter((panel) => panel.placeholder && state.active === panel.id).map((panel) => (
+          <div class="empty" key={`restoring-${panel.id}`}>Opening {panel.title}...</div>
+        ))}
         {state.panels.map((panel) => (
           <Frame key={panel.id} panel={panel} visible={state.active === panel.id} />
         ))}

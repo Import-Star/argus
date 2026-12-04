@@ -27,7 +27,7 @@ export function PopupMenuView() {
   const top = Math.min(menu.y, window.innerHeight - 24 * (menu.groups.flat().length + menu.groups.length) - 16);
   return (
     <div class="menu-backdrop" onMouseDown={closeMenu} onContextMenu={(event) => { event.preventDefault(); closeMenu(); }}>
-      <div class="menu" role="menu" style={{ left: `${Math.max(4, left)}px`, top: `${Math.max(4, top)}px` }} onMouseDown={(event) => event.stopPropagation()}>
+      <div class="menu" role="menu" style={{ left: `${Math.max(4, left)}px`, top: `${Math.max(4, top)}px` }} onMouseDown={(event) => { event.preventDefault(); event.stopPropagation(); }}>
         {menu.groups.map((group, index) => (
           <div class="menu-group" key={index}>
             {group.map((entry) => (
