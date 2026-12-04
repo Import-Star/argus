@@ -454,12 +454,12 @@
     ]
   },
   "scripts": {
-    "compile": "tsc -p ./ && tsc -p tsconfig.hooks.json && node scripts/build-chat.mjs && tsc -p chat/tsconfig.json && node scripts/check-desktop-api.mjs && tsc -p desktop/tsconfig.json && tsc -p desktop/shell/tsconfig.json && node scripts/build-desktop.mjs",
-    "watch": "tsc -watch -p ./",
+    "compile": "node node_modules/typescript/bin/tsc -p ./ && node node_modules/typescript/bin/tsc -p tsconfig.hooks.json && node scripts/build-chat.mjs && node node_modules/typescript/bin/tsc -p chat/tsconfig.json && node scripts/check-desktop-api.mjs && node node_modules/typescript/bin/tsc -p desktop/tsconfig.json && node node_modules/typescript/bin/tsc -p desktop/shell/tsconfig.json && node scripts/build-desktop.mjs",
+    "watch": "node node_modules/typescript/bin/tsc -watch -p ./",
     "vscode:prepublish": "npm run compile",
     "vscode:uninstall": "node ./out/uninstall.js",
     "package:vsix": "npx @vscode/vsce package --no-dependencies",
-    "test": "tsc -p tsconfig.test.json && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test test/*.test.ts",
+    "test": "node node_modules/typescript/bin/tsc -p tsconfig.test.json && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test test/*.test.ts",
     "watch:chat": "node scripts/build-chat.mjs --watch",
     "snapshots": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/snapshots.mjs",
     "snapshots:whats-new": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/snapshots.mjs --whats-new",

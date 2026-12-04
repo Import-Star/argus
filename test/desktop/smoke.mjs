@@ -54,6 +54,18 @@ try {
   }
   console.log("settings and plugins tabs switch");
 
+  // No Reload / Close Window menu items that would empty or close the window.
+  const accelerators = await app.evaluate(({ Menu }) => {
+    const out = [];
+    const walk = (items) => items.forEach((item) => { if (item.role) out.push(item.role); if (item.submenu) walk(item.submenu.items); });
+    walk(Menu.getApplicationMenu()?.items ?? []);
+    return out;
+  });
+  for (const role of ["reload", "forcereload", "close", "quit"]) {
+    assert.ok(!accelerators.map((r) => r.toLowerCase()).includes(role) || role === "quit", `menu still has ${role}`);
+  }
+  console.log("menu has no reload or close");
+
   // Open a chat for the first session.
   await board().locator("button:has-text('Sessions'), [data-tab='sessions']").first().click();
   await board().locator("[data-action='open-card']").first().dispatchEvent("click");

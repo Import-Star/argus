@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { URI } from "vscode-uri";
-import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, safeStorage, session, shell, utilityProcess } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, safeStorage, session, shell, utilityProcess } from "electron";
 import type { UtilityProcess } from "electron";
 import { Bridge } from "../exthost/bridge.ts";
 import { StateFile } from "./jsonFile.ts";
@@ -107,6 +107,15 @@ async function boot(): Promise<void> {
     panel: (id) => panels.get(id),
     theme: themeKind
   });
+
+  // Electron's default menu has Reload (which would empty the window: the extension host still owns the panels)
+  // and Close Window (Ctrl+W). Keep only what text editing needs.
+  const editMenu: Electron.MenuItemConstructorOptions = { label: "Edit", submenu: [{ role: "undo" }, { role: "redo" }, { type: "separator" }, { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }] };
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    ...(process.platform === "darwin" ? [{ role: "appMenu" } as Electron.MenuItemConstructorOptions] : []),
+    editMenu,
+    ...(app.isPackaged ? [] : [{ label: "Developer", submenu: [{ role: "toggleDevTools" }] } as Electron.MenuItemConstructorOptions])
+  ]));
 
   const window = new BrowserWindow({
     width: 1280,
@@ -313,9 +322,10 @@ async function boot(): Promise<void> {
         if (!target) {
           throw new Error("vscode.openFolder needs a folder.");
         }
-        const { spawn } = await import("node:child_process");
-        const launched = spawn(process.execPath, [...process.argv.slice(1).filter((arg, index, all) => arg !== "--folder" && all[index - 1] !== "--folder" && !arg.startsWith("--folder=")), "--folder", target], { detached: true, stdio: "ignore", env: process.env });
-        launched.unref();
+        // Another window would be a second process sharing this profile; it waits for the multi-window work.
+        appLog(`vscode.openFolder is not available yet in Argus Desktop (${target}).
+`);
+        void askShell("ui.showMessage", { severity: "info", message: "Opening another folder in a new window is not available yet in Argus Desktop.", modal: false, items: [] });
         return undefined;
       }
       default:
@@ -345,6 +355,38 @@ async function boot(): Promise<void> {
         bridge.notify(message.name, message.params);
       }
     }
+  });
+
+  // Settings edited outside the app (settings.json, the workspace's .vscode/settings.json).
+  const watchers: fs.FSWatcher[] = [];
+  let settingsTimer: NodeJS.Timeout | undefined;
+  const settingsChanged = () => {
+    clearTimeout(settingsTimer);
+    settingsTimer = setTimeout(() => bridge.notify("settings.changed", settings.read()), 150);
+  };
+  for (const file of [path.join(userData, "settings.json"), settings.workspaceFile]) {
+    if (!file) {
+      continue;
+    }
+    try {
+      // Watch the folder: editors replace the file by renaming, which ends a watch on the file itself.
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      const name = path.basename(file);
+      const watcher = fs.watch(path.dirname(file), (_event, changed) => {
+        if (!changed || changed === name) {
+          settingsChanged();
+        }
+      });
+      watcher.on("error", () => {});
+      watchers.push(watcher);
+    } catch (error) {
+      appLog(`Not watching ${file}: ${(error as Error).message}
+`);
+    }
+  }
+  app.once("will-quit", () => {
+    clearTimeout(settingsTimer);
+    watchers.forEach((watcher) => watcher.close());
   });
 
   bridge.notify("init", {

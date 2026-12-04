@@ -29,6 +29,7 @@ From the repo root:
 ```bash
 npm install
 npm run compile      # tsc for src, the hook's type-check, the chat bundles (scripts/build-chat.mjs)
+                    # scripts call TypeScript 7 as node node_modules/typescript/bin/tsc: the ts-classic alias (TypeScript 5, used only by scripts/check-desktop-api.mjs) also installs a `tsc` bin that would shadow it
 npm test             # node --test over test/*.test.ts
 npm run package:vsix  # npx @vscode/vsce package --no-dependencies
 npm run snapshots    # render the Sessions board, Settings and chat to out/snapshots/*.png (Playwright)
