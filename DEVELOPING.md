@@ -7,7 +7,8 @@ another CI provider, a different status bar item.
 ## Repo layout
 
 ```
-package.json, src/, hooks/, skills/, media/      the core extension (importstar.argus-control-center)
+package.json, src/, chat/, hooks/, skills/, media/  the core extension (importstar.argus-control-center)
+plugins/<id>/, plugins/marketplace.json          official plugins and their marketplace list
 api/index.d.ts                                    the plugin API (extension side)
 api/webview.d.ts                                   the plugin API (webview side)
 ```
@@ -27,9 +28,11 @@ From the repo root:
 
 ```bash
 npm install
-npm run compile      # tsc -p ./ plus the hook's type-check
+npm run compile      # tsc for src, the hook's type-check, the chat bundles (scripts/build-chat.mjs)
 npm test             # node --test over test/*.test.ts
 npm run package:vsix  # npx @vscode/vsce package --no-dependencies
+npm run snapshots    # render the Sessions board, Settings and chat to out/snapshots/*.png (Playwright)
+npm run docs:reference  # regenerate docs/settings.md and docs/commands.md from package.json
 ```
 
 A plugin builds from its own folder with `npm install && npm run build`. It is never packaged.
@@ -87,6 +90,8 @@ src/providers/
   ControlCenter.ts                Control Center webview panel: hosts every registered tab
   WelcomePanel.ts                 Welcome page: session tracking status and setup, how plugins work
   SessionsTab.ts                  the core's own tab (Sessions, larger), built on registerTab
+  WhatsNewPanel.ts                What's New page shown after an update
+  AttentionNotifier.ts            notifications when a session needs you or finishes
   SettingsTab.ts                  the Settings tab: package.json settings in, user-level edits out
   PluginsTab.ts                   the Plugins tab: marketplace and installed plugins, install/update/uninstall
   UsageStatusBar.ts               Claude plan usage status bar item
@@ -117,6 +122,11 @@ chat/host/ChatSession.ts         window-side stand-in for a chat: forwards its c
 chat/host/daemonClient.ts        the window's connection to the daemon: spawn, hello, reconnect
 chat/daemon/AgentSession.ts      the session that runs the Agent SDK query
 chat/daemon/server.ts            socket server, idle rule, restart when idle
+chat/daemon/main.ts              daemon entry point
+chat/webview/                    the chat UI (Preact), bundled by scripts/build-chat.mjs
+src/chat/                        chat pieces the window uses: local slash commands, sign-in (claudeLogin.ts), panels
+src/diffReview/                  diff review
+src/services/claudeSetup.ts      finds, installs and updates Claude Code
 src/chat/daemonProtocol.ts       message format between a window and the daemon
 ```
 
@@ -207,7 +217,8 @@ and everything pushed to `context.subscriptions` run when plugins are reloaded o
 
 `context` is an `ArgusPluginContext`, not a `vscode.ExtensionContext`: `pluginId`, `subscriptions`,
 `extensionUri` and `extensionPath` (your folder), `globalStorageUri` (a folder of your own, already created),
-`globalState`, `workspaceState` and `config`.
+`globalState`, `workspaceState`, `config` and `secrets` (VS Code's SecretStorage, scoped to your plugin; optional
+in the types, so check it before use on older Argus versions).
 
 `handle.post(message)` sends to your tab's webview script; `handle.setBadge(count)` sets the number on the tab.
 
@@ -352,9 +363,7 @@ installed from the Marketplace.
    than the last `v*` tag, publishes with `vsce publish --oidc`, then tags `vX.Y.Z` and creates a GitHub release
    with the `.vsix` attached. If you protect `v*` tags with a ruleset, let GitHub Actions bypass it so the workflow
    can create the tag. Tick `dry_run` to only build the `.vsix`.
-5. Without CI, the old route still works until 2026-12-01, when Azure DevOps global Personal Access Tokens are
-   retired: create a PAT (scope `Marketplace > Manage`), `npx @vscode/vsce login <publisher>`, then
-   `npm run publish:store`. To only build the file, `npm run package:vsix`.
+5. To only build the `.vsix` locally, `npm run package:vsix`.
 6. For Open VSX (VS Code forks such as VSCodium), use `npx ovsx publish` from the same folder.
 
 Before publishing, check the packaged file list with `npx @vscode/vsce ls` — `api/*.d.ts` must be in it, because

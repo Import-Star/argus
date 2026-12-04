@@ -17,13 +17,13 @@ glance, know which ones are waiting on you, and work with them in Argus's own ch
   rewind, fork and review.
 - **[Diff review](features/review.md)**: review a worktree's or PR's changes, comment on lines, and send the
   comments to the session.
-- **[Agents](features/agents.md)** (experimental): several agents on one task, side by side.
+- **[Agents](features/agents.md)**: several agents on one task, side by side.
 - **[Notifications](features/sessions-board.md#notifications)**: when a session needs permission, asks a question
   or finishes, with a button straight to it.
 - **PRs and worktrees**: each card shows the PRs and git worktrees the session made, including PRs its sub-agents
-  and workflow agents open, and archives itself once its PRs are merged.
+  and workflow agents open.
 - **[Plan usage](features/usage-and-keep-awake.md)**: your Claude plan usage in the status bar.
-- **[Plugins](plugins/index.md)**: add your own Control Center tabs, card chips, archive steps and chat extensions.
+- **[Plugins](plugins/index.md)**: install official plugins, such as Memory, from the Plugins tab, or add your own Control Center tabs, card chips, archive steps and chat extensions.
 
 [Get started](getting-started.md){: .btn .btn-primary }
 [Install from the Marketplace](https://marketplace.visualstudio.com/items?itemName=importstar.argus-control-center){: .btn }

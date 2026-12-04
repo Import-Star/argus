@@ -21,9 +21,11 @@ example `Ubuntu`): Argus then runs `wsl.exe -d <distro> -- docker` and maps its 
 | **Needs you** | A permission request, a question, a finished reply you haven't read, or a session stopped mid-turn (shown as **interrupted**). |
 | **Working** | Claude is running a turn. |
 | **Scheduled** | Waiting on a wakeup, a cron job, or a background command, Monitor or agent. Cards show timer badges. Only open sessions, and only timers set since their Claude process started. |
-| **PR open** | The session opened a PR that's still open, or one merged or closed after its last prompt. |
 | **Idle** | Nothing happening. |
+| **PR open** | The session opened a PR that's still open, or one merged or closed after its last prompt. |
 | **Archived** | Done: see [Archiving](#archiving). |
+
+**Scheduled** and **Archived** show as a thin strip until you click them open.
 
 - The activity bar badge counts sessions that need you. A status bar item shows how many there are and the longest
   wait; click it to jump to one (or run **Argus: Sessions Needing You**).
@@ -37,6 +39,11 @@ example `Ubuntu`): Argus then runs `wsl.exe -d <distro> -- docker` and maps its 
   sessions too. Once you rename a card, Argus keeps that name.
 - Cards show open PRs with their checks, review decision and unresolved review comments (`💬 2`). A
   `+ 2 merged · 1 closed` chip shows the merged and closed ones too; click it again to hide them.
+  A PR that was closed as a draft shows as closed, not draft. PRs that a session's sub-agents and workflow agents
+  open with `gh pr create` show on the parent session's card too. For a PR opened some other way, ask Claude to run
+  `node ~/.claude/argus/session-tracker.ts set --pr <url>` (add `--session <id>` outside the session).
+- Sessions that share one Argus chat group (a chat with other agents added to it) show as one card, with a summary like
+  `1 needs you · 2 working`. Opening it shows them side by side.
 - Worktree and [diff review](review.md) links are in the chat's details pane, not on the card.
 
 ## Keyboard
@@ -54,9 +61,10 @@ example `Ubuntu`): Argus then runs `wsl.exe -d <distro> -- docker` and maps its 
 
 ## Archiving
 
-A session archives itself when every PR it created is merged or closed, or when it closes without making a PR. You
-can also archive by hand. When the session has worktrees, archiving offers to remove them, shows how many
-uncommitted files each one has, and offers a force removal that deletes those files. Installed plugins can add their
+Archive a session by hand: the card's **archive** button, `e`, or **Archive** in the sidebar. Nothing archives a
+session for you. A session whose PR was merged or closed since your last message stays in **PR open** until you
+message it again, then moves to **Idle**. When the session has worktrees, archiving offers to remove them, shows how
+many uncommitted files each one has, and offers a force removal that deletes those files. Installed plugins can add their
 own cleanup steps; you are asked first. It also offers to remove Docker Compose projects the session started
 (`docker compose up`, `run` or `create`) or that run from one of its worktrees, with their volumes, unless another
 active session uses them. Archiving closes the session's Argus chat. Sending a new prompt to an archived session
@@ -66,4 +74,10 @@ brings it back.
 
 A warning when a session needs permission or asks a question, and an info message when it finishes. The **Open
 Session** button jumps straight to the session. No popup shows for a session whose chat is already in front of
-you. Set `argus.notifications` to `input` (permission and questions only) or `off`.
+you. Nor does one show for a session you interrupted, or for sessions already waiting when the window opens. Set `argus.notifications` to `input` (permission and questions only) or `off`.
+
+## Old sessions
+
+Argus keeps a record for each session. Once a session is closed and hasn't changed for `argus.sessions.retentionDays`
+days (30 by default), its record is deleted and it leaves the board. **Argus: Import Existing Claude Chats** adds chats
+from Claude Code's own transcripts from within that many days, as idle or archived.

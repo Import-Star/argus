@@ -39,9 +39,12 @@ Claude Code as usual, except the ones Claude Code only has in its terminal scree
 - `/model`, `/effort`, `/output-style`, `/advisor`, `/autocompact` and `/color` open a picker, and `/config` a
   searchable settings panel; typed with an argument they go to Claude Code as usual. `/color` tints the chat
   header. Plain-text command output is shown in a monospace block.
-- `/loops` lists the loops saved in the folder and the ones in this chat, and deletes them. `/daemon` shows the
+- `/loops` lists the loops saved in the folder and the ones in this chat, starts a new one (it fills the message box with `/loop `) and deletes them. `/daemon` shows the
   Claude background service with Stop, Logs and Open config.
-- `/login`, `/logout` and `/plugin` open `claude` in a terminal.
+- `/login` signs in to Claude from Argus (see [Signing in](chat.md#signing-in)).
+- These open `claude /<command>` in a VS Code terminal, because they need Claude Code's own screens: `/logout`,
+  `/plugin`, `/feedback` (`/bug`), `/privacy-settings`, `/install-github-app`, `/install-slack-app`, `/web-setup`,
+  `/remote-env`, `/teleport`, `/ultraplan`, `/ultrareview` and `/autofix-pr`.
 
 `/restart`, `/chrome` and `/add-dir` restart the chat's Claude process: they wait for the turn to end, and ask first while
 background tasks are running.

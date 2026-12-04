@@ -54,8 +54,7 @@ and are listed in `plugins/marketplace.json`; each builds on its own and isn't p
   version higher than the last `v*` tag, `package-lock.json` matches and `CHANGELOG.md` has its `## X.Y.Z` heading.
   It then publishes with Trusted Publishing (`vsce publish --oidc`, no stored token), creates the annotated `vX.Y.Z`
   tag and a GitHub release with that CHANGELOG section as notes and the `.vsix` attached. Never create releases or
-  tags by hand. Tick `dry_run` to only build the `.vsix`. `npm run publish:store` is a local fallback until the Azure
-  DevOps PATs end on 2026-12-01.
+  tags by hand. Tick `dry_run` to only build the `.vsix`.
   A tagged version is released: later changes go in `changes/`, never into a version heading.
 - Every pull request runs **CI** (`.github/workflows/ci.yml`: `npm ci`, `npm run compile`, `npm test` on Windows,
   macOS and Linux). All three must pass before it can merge. Run `npm run compile` locally too: `npm test` alone

@@ -6,8 +6,9 @@ nav_order: 2
 
 # Control Center
 
-Run **Argus: Open Control Center** for the full-size view. It holds the Sessions tab, a tab for each installed
-[plugin](../plugins/index.md), and a Settings tab.
+Run **Argus: Open Control Center** for the full-size view. It holds the Sessions tab, a Plugins tab for installing
+[plugins](../plugins/index.md) (also **Argus: Browse Plugins**), a tab for each installed plugin that has one, and a
+Settings tab.
 
 ![The Control Center Sessions tab](../assets/dashboard.png)
 
