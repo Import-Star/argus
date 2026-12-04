@@ -1,22 +1,25 @@
 // The Argus Desktop window page: a tab strip, one iframe per webview panel, toasts and a Logs tab.
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
+import { chordMatches } from "../shared/keybinding.ts";
 import { themeVariables } from "../shared/theme.ts";
+import { evaluateWhen } from "../shared/whenClause.ts";
+import { shellActions } from "./actions.ts";
+import { bridge, sendEvent } from "./bridge.ts";
+import { Codicon } from "./icons.tsx";
+import { PopupMenuView } from "./menu.tsx";
+import { dismiss as dismissQuick, handleQuickEvent, QuickInput, runKeybindingCommand } from "./quickinput.tsx";
+import { StatusBar } from "./statusbar.tsx";
+import { handleTreeEvent, setSidebarVisible, Sidebar } from "./views.tsx";
 import type { ThemeKind } from "../shared/theme.ts";
-import { applyTheme, changed, getVersion, LOGS_TAB, state, subscribe } from "./store.ts";
+import { applyTheme, changed, contextLookup, getVersion, LOGS_TAB, state, subscribe } from "./store.ts";
 import type { PanelState, Toast } from "./store.ts";
 
-interface ShellBridge {
-  send(message: unknown): void;
-  onMessage(listener: (message: any) => void): void;
-}
-const bridge = (window as unknown as { argusShell: ShellBridge }).argusShell;
 
 const frames = new Map<string, HTMLIFrameElement>();
 const lastViewState = new Map<string, string>();
 let toastId = 1;
 
-const sendEvent = (name: string, params?: unknown) => bridge.send({ kind: "event", name, params });
 
 function activate(id: string): void {
   if (state.active !== id) {
@@ -62,6 +65,34 @@ function closePanel(id: string, tellHost: boolean): void {
   changed();
 }
 
+// Ctrl/Cmd+W: the Logs tab stays; a panel closes as if its close button was clicked (the extension sees onDidDispose).
+function closeActiveTab(): void {
+  if (state.active !== LOGS_TAB) {
+    closePanel(state.active, true);
+  }
+}
+shellActions.set("argus.shell.closeTab", closeActiveTab);
+shellActions.set("argus.shell.toggleSidebar", () => setSidebarVisible(!state.sidebarVisible));
+
+// Shortcuts pressed while the page itself has the focus. When a webview frame has it, the main process catches
+// the same keys first (before-input-event) and sends them as "shell.key".
+window.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && state.menu) {
+    state.menu = undefined;
+    changed();
+    return;
+  }
+  if (event.key === "Escape" && state.quick) {
+    dismissQuick();
+    return;
+  }
+  const hit = state.keybindings.find((binding) => chordMatches(binding.chord, event));
+  if (hit && evaluateWhen(hit.when, contextLookup())) {
+    event.preventDefault();
+    runKeybindingCommand(hit.command, hit.args);
+  }
+}, true);
+
 function patchPanel(id: string, patch: Partial<PanelState>): void {
   state.panels = state.panels.map((panel) => (panel.id === id ? { ...panel, ...patch } : panel));
   changed();
@@ -90,6 +121,11 @@ function onHostEvent(name: string, params: any): void {
       applyTheme(params.theme);
       state.logs = { ...params.logs, ...state.logs };
       state.logChannel ??= Object.keys(state.logs)[0];
+      state.contributes = params.contributes ?? {};
+      state.keybindings = params.keybindings ?? [];
+      state.platform = params.platform ?? state.platform;
+      state.settings = params.settings ?? {};
+      state.commands = params.commands ?? [];
       if (params.host?.kind === "failed") {
         addToast({ severity: "error", message: "Argus could not start.", detail: params.host.error, items: [] });
       }
@@ -137,6 +173,48 @@ function onHostEvent(name: string, params: any): void {
       }
       break;
     }
+    case "settings.changed":
+      state.settings = params.settings ?? {};
+      changed();
+      break;
+    case "commands.changed":
+      state.commands = params.commands ?? [];
+      break;
+    case "context.set":
+      state.contextKeys = { ...state.contextKeys, [params.key]: params.value };
+      changed();
+      break;
+    case "statusbar.set":
+      state.statusItems = { ...state.statusItems, [params.id]: params };
+      changed();
+      break;
+    case "statusbar.dispose": {
+      const { [params.id]: _gone, ...rest } = state.statusItems;
+      state.statusItems = rest;
+      changed();
+      break;
+    }
+    case "progress.start":
+      state.progress = [...state.progress, { id: params.id, kind: params.kind, viewId: params.viewId, title: params.title, cancellable: params.cancellable }];
+      changed();
+      break;
+    case "progress.report":
+      state.progress = state.progress.map((entry) =>
+        entry.id === params.id
+          ? { ...entry, message: params.message ?? entry.message, percent: typeof params.increment === "number" ? Math.min(100, (entry.percent ?? 0) + params.increment) : entry.percent }
+          : entry
+      );
+      changed();
+      break;
+    case "progress.end":
+      state.progress = state.progress.filter((entry) => entry.id !== params.id);
+      changed();
+      break;
+    case "shell.key":
+      if (evaluateWhen(params.when, contextLookup())) {
+        runKeybindingCommand(params.command, params.args);
+      }
+      break;
     case "log.append":
       state.logs = { ...state.logs, [params.channel]: ((state.logs[params.channel] ?? "") + params.text).slice(-200_000) };
       state.logChannel ??= params.channel;
@@ -153,6 +231,9 @@ function onHostEvent(name: string, params: any): void {
       changed();
       break;
     default:
+      if (!handleTreeEvent(name, params)) {
+        handleQuickEvent(name, params);
+      }
       break;
   }
 }
@@ -257,9 +338,23 @@ function App() {
   const logsActive = state.active === LOGS_TAB;
   return (
     <div class="app">
+      <div class="main">
+      <Sidebar />
+      <div class="workspace">
       <div class="tabs" role="tablist">
         {state.panels.map((panel) => (
-          <div class={`tab${state.active === panel.id ? " active" : ""}`} role="tab" onClick={() => activate(panel.id)}>
+          <div
+            class={`tab${state.active === panel.id ? " active" : ""}`}
+            role="tab"
+            data-panel-tab={panel.id}
+            onClick={() => activate(panel.id)}
+            onAuxClick={(event) => {
+              if (event.button === 1) {
+                event.preventDefault();
+                closePanel(panel.id, true);
+              }
+            }}
+          >
             <span class="label">{panel.title}</span>
             <button class="close" title="Close" onClick={(event) => { event.stopPropagation(); closePanel(panel.id, true); }}>x</button>
           </div>
@@ -276,7 +371,21 @@ function App() {
         ))}
         <Logs visible={logsActive} />
       </div>
+      </div>
+      </div>
+      <StatusBar />
+      <QuickInput />
+      <PopupMenuView />
       <div class="toasts">
+        {state.progress.filter((entry) => entry.kind === "notification").map((entry) => (
+          <div class="toast progress" key={entry.id} role="status">
+            <div class="row">
+              <div class="message">{entry.title}{entry.message ? `: ${entry.message}` : ""}</div>
+              {entry.cancellable ? <button class="dismiss" title="Cancel" onClick={() => sendEvent("progress.cancel", { id: entry.id })}><Codicon id="close" /></button> : null}
+            </div>
+            <div class={`bar${entry.percent === undefined ? " indeterminate" : ""}`}><div style={{ width: `${entry.percent ?? 100}%` }} /></div>
+          </div>
+        ))}
         {state.toasts.map((toast) => (
           <ToastView key={toast.id} toast={toast} />
         ))}

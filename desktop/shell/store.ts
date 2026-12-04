@@ -1,6 +1,11 @@
 // The window page's state, with a change notification the Preact app subscribes to.
 import { themeVariables } from "../shared/theme.ts";
 import type { ThemeKind } from "../shared/theme.ts";
+import type { Keybinding } from "../shared/keybinding.ts";
+import type { Contributes, MenuEntry } from "../shared/menus.ts";
+import type { FilterItem } from "../shared/quickFilter.ts";
+import { lookupFrom } from "../shared/whenClause.ts";
+import type { ContextLookup } from "../shared/whenClause.ts";
 
 export interface PanelState {
   id: string;
@@ -23,6 +28,79 @@ export interface Toast {
 
 export const LOGS_TAB = "logs";
 
+export type WireColor = { theme: string } | { css: string };
+
+export interface StatusItem {
+  id: string;
+  alignment: number;
+  priority: number | undefined;
+  seq: number;
+  text: string;
+  tooltip: string | undefined;
+  clickable: boolean;
+  color: WireColor | undefined;
+  backgroundColor: WireColor | undefined;
+  name: string | undefined;
+  visible: boolean;
+}
+
+export interface QuickItem extends FilterItem {
+  picked?: boolean;
+  icon?: { id: string; color?: string };
+  buttons?: Array<{ icon?: { id: string }; tooltip?: string }>;
+}
+
+export interface QuickState {
+  id: string;
+  // The command palette belongs to the window page; every other overlay to the extension host.
+  owner: "host" | "shell";
+  kind: "pick" | "input";
+  title?: string;
+  placeholder?: string;
+  prompt?: string;
+  value: string;
+  valueSelection?: [number, number];
+  password?: boolean;
+  busy: boolean;
+  enabled: boolean;
+  ignoreFocusOut: boolean;
+  canSelectMany: boolean;
+  matchOnDescription: boolean;
+  matchOnDetail: boolean;
+  step?: number;
+  totalSteps?: number;
+  buttons: Array<{ icon?: { id: string }; tooltip?: string }>;
+  items: QuickItem[];
+  active: number[];
+  selected: number[];
+  validation?: { message: string; severity: number };
+}
+
+export interface ProgressEntry {
+  id: number;
+  kind: "notification" | "window" | "view";
+  viewId?: string;
+  title?: string;
+  message?: string;
+  // Unknown until the task reports an increment.
+  percent?: number;
+  cancellable: boolean;
+}
+
+export interface ViewProps {
+  title?: string;
+  description?: string;
+  message?: string;
+  badge?: { value: number; tooltip?: string };
+}
+
+export interface PopupMenu {
+  x: number;
+  y: number;
+  groups: MenuEntry[][];
+  run(entry: MenuEntry): void;
+}
+
 export interface ShellState {
   panels: PanelState[];
   active: string;
@@ -30,9 +108,56 @@ export interface ShellState {
   logs: Record<string, string>;
   logChannel: string | undefined;
   theme: ThemeKind;
+  platform: string;
+  contributes: Contributes;
+  keybindings: Keybinding[];
+  commands: string[];
+  settings: Record<string, unknown>;
+  contextKeys: Record<string, unknown>;
+  statusItems: Record<string, StatusItem>;
+  // Tree views the extension has created, by view id.
+  views: Record<string, ViewProps>;
+  quick: QuickState | undefined;
+  progress: ProgressEntry[];
+  sidebarVisible: boolean;
+  menu: PopupMenu | undefined;
 }
 
-export const state: ShellState = { panels: [], active: LOGS_TAB, toasts: [], logs: {}, logChannel: undefined, theme: "dark" };
+export const state: ShellState = {
+  panels: [],
+  active: LOGS_TAB,
+  toasts: [],
+  logs: {},
+  logChannel: undefined,
+  theme: "dark",
+  platform: "win32",
+  contributes: {},
+  keybindings: [],
+  commands: [],
+  settings: {},
+  contextKeys: {},
+  statusItems: {},
+  views: {},
+  quick: undefined,
+  progress: [],
+  sidebarVisible: true,
+  menu: undefined
+};
+
+// Context keys for `when` clauses: what the extension set, the settings, and what the page itself knows.
+export function contextLookup(extra: Record<string, unknown> = {}): ContextLookup {
+  return lookupFrom(
+    {
+      isMac: state.platform === "darwin",
+      isWindows: state.platform === "win32",
+      isLinux: state.platform === "linux",
+      "argus.desktop": true,
+      ...state.contextKeys,
+      ...extra
+    },
+    state.settings
+  );
+}
 
 const listeners = new Set<() => void>();
 let version = 0;

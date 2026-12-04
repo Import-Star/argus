@@ -42,6 +42,10 @@ const shell = {
 mkdirSync("out/desktop/shell", { recursive: true });
 copyFileSync("desktop/shell/index.html", "out/desktop/shell/index.html");
 copyFileSync("desktop/shell/shell.css", "out/desktop/shell/shell.css");
+// Codicons (CC-BY-4.0, Microsoft): the icon font for $(name) in labels and ThemeIcon.
+for (const file of ["codicon.css", "codicon.ttf"]) {
+  copyFileSync(`node_modules/@vscode/codicons/dist/${file}`, `out/desktop/shell/${file}`);
+}
 
 const bundles = [exthost, main, preload, shell];
 

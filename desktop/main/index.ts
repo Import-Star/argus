@@ -4,11 +4,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { URI } from "vscode-uri";
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, safeStorage, session, shell, utilityProcess } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, Notification, safeStorage, session, shell, utilityProcess } from "electron";
 import type { UtilityProcess } from "electron";
 import { Bridge } from "../exthost/bridge.ts";
+import { chordMatches, resolveKeybindings } from "../shared/keybinding.ts";
+import type { Contributes } from "../shared/menus.ts";
 import { StateFile } from "./jsonFile.ts";
 import { LogFiles } from "./logFiles.ts";
+import { notificationFor, shouldNotify } from "./notifications.ts";
 import { parseArgs } from "./options.ts";
 import { registerPrivilegedSchemes, registerProtocols } from "./protocols.ts";
 import { SecretStore } from "./secretStore.ts";
@@ -28,7 +31,7 @@ if (process.env.ARGUS_DESKTOP_USER_DATA) {
 // out/desktop/main.js -> the extension root is two folders up (the repo in development).
 const extensionRoot = path.resolve(__dirname, "..", "..");
 const SHELL_CHANNEL = "argus:shell";
-const FORWARDED_FROM_SHELL = new Set(["shell.ready", "webview.loaded", "webview.message", "webview.viewState", "webview.closed"]);
+const FORWARDED_FROM_SHELL = new Set(["shell.ready", "webview.loaded", "webview.message", "webview.viewState", "webview.closed", "statusbar.click", "tree.event", "quickinput.event", "progress.cancel", "command.run"]);
 const FORWARDED_TO_SHELL = new Set([
   "webview.create",
   "webview.html",
@@ -41,6 +44,21 @@ const FORWARDED_TO_SHELL = new Set([
   "log.append",
   "log.replace",
   "log.show",
+  "statusbar.set",
+  "statusbar.dispose",
+  "tree.register",
+  "tree.props",
+  "tree.refresh",
+  "tree.reveal",
+  "tree.reply",
+  "tree.dispose",
+  "quickinput.show",
+  "quickinput.update",
+  "quickinput.hide",
+  "progress.start",
+  "progress.report",
+  "progress.end",
+  "context.set",
   "commands.changed",
   "exthost.activated",
   "exthost.failed"
@@ -84,8 +102,21 @@ function folderPath(argument: unknown): string | undefined {
   return undefined;
 }
 
+// The menus, commands and keybindings the window page shows come from the extension's package.json.
+function readContributes(): Contributes {
+  try {
+    const packageJSON = JSON.parse(fs.readFileSync(path.join(extensionRoot, "package.json"), "utf8"));
+    const { commands, menus, keybindings, views, viewsWelcome } = packageJSON.contributes ?? {};
+    return { commands, menus, keybindings, views, viewsWelcome };
+  } catch {
+    return {};
+  }
+}
+
 async function boot(): Promise<void> {
   const userData = app.getPath("userData");
+  const contributes = readContributes();
+  const keybindings = resolveKeybindings(contributes.keybindings, process.platform);
   const logs = new LogFiles(path.join(userData, "logs"));
   const folder = options.folder && fs.existsSync(options.folder) ? options.folder : undefined;
   const folders = folder ? [folder] : [];
@@ -137,6 +168,17 @@ async function boot(): Promise<void> {
   window.webContents.on("will-frame-navigate", (event) => {
     if (!/^argus-(shell|webview):/i.test(event.url)) {
       event.preventDefault();
+    }
+  });
+  // Shortcuts are caught here, before the page or a webview frame sees them, so they work wherever the focus is.
+  window.webContents.on("before-input-event", (event, input) => {
+    if (input.type !== "keyDown") {
+      return;
+    }
+    const hit = keybindings.find((binding) => chordMatches(binding.chord, input));
+    if (hit) {
+      event.preventDefault();
+      shellEvent("shell.key", { command: hit.command, args: hit.args, when: hit.when });
     }
   });
   window.on("focus", () => hostBridge?.notify("window.focus", { focused: true }));
@@ -219,7 +261,14 @@ async function boot(): Promise<void> {
 
   // State the host asks us to keep.
   bridge.handle("state.update", ({ scope, key, value }) => (scope === "global" ? globalState : workspaceState).update(key, value));
-  bridge.handle("settings.update", ({ scope, key, value }) => void settings.update(scope, key, value));
+  const flatSettings = () => {
+    const current = settings.read();
+    return { ...current.user, ...current.workspace };
+  };
+  bridge.handle("settings.update", async ({ scope, key, value }) => {
+    await settings.update(scope, key, value);
+    shellEvent("settings.changed", { settings: flatSettings() });
+  });
   bridge.handle("secrets.get", ({ key }) => secrets.get(key));
   bridge.handle("secrets.store", ({ key, value }) => secrets.store(key, value));
   bridge.handle("secrets.delete", ({ key }) => secrets.delete(key));
@@ -279,9 +328,34 @@ async function boot(): Promise<void> {
     return result.canceled ? undefined : result.filePath;
   });
 
+  // A message that arrives while the window is not in front also goes to the OS notification centre; clicking it
+  // brings the window forward.
+  const liveNotifications = new Set<Electron.Notification>();
+  const notifyIfBackground = (params: { severity: "info" | "warning" | "error"; message: string; detail?: string }) => {
+    const target = parent();
+    if (!shouldNotify({ windowFocused: Boolean(target?.isFocused()), supported: Notification.isSupported(), disabled: Boolean(process.env.ARGUS_DESKTOP_NO_NOTIFICATIONS) })) {
+      return;
+    }
+    const notification = new Notification({ ...notificationFor(params), silent: params.severity === "info" });
+    liveNotifications.add(notification);
+    notification.on("click", () => {
+      const win = parent();
+      if (win) {
+        if (win.isMinimized()) {
+          win.restore();
+        }
+        win.show();
+        win.focus();
+      }
+    });
+    notification.on("close", () => liveNotifications.delete(notification));
+    notification.show();
+  };
+
   // Messages: a modal one is a native dialog, any other a toast in the window.
   bridge.handle("ui.showMessage", async (params: { severity: "info" | "warning" | "error"; message: string; modal: boolean; detail?: string; items: Array<{ handle: number; title: string; isCloseAffordance?: boolean }> }) => {
     if (!params.modal) {
+      notifyIfBackground(params);
       return askShell<number | undefined>("ui.showMessage", params);
     }
     const buttons = params.items.map((item) => item.title);
@@ -346,7 +420,7 @@ async function boot(): Promise<void> {
       shellRequests.delete(message.id as number);
     } else if (message.kind === "event" && message.name) {
       if (message.name === "shell.ready") {
-        shellEvent("shell.init", { theme: themeKind(), logs: logs.snapshot(), commands: knownCommands, folder, host: hostState });
+        shellEvent("shell.init", { theme: themeKind(), logs: logs.snapshot(), commands: knownCommands, folder, host: hostState, contributes, keybindings, platform: process.platform, settings: flatSettings() });
       }
       if (FORWARDED_FROM_SHELL.has(message.name)) {
         if (message.name === "webview.closed") {
@@ -366,6 +440,7 @@ async function boot(): Promise<void> {
       const current = settings.readIfValid();
       if (current) {
         bridge.notify("settings.changed", current);
+        shellEvent("settings.changed", { settings: { ...current.user, ...current.workspace } });
       } else {
         appLog("settings.json could not be read; keeping the last good settings.\n");
       }

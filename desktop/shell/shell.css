@@ -46,3 +46,73 @@ body {
 .toast button { font: inherit; cursor: pointer; border: 1px solid var(--vscode-input-border); background: var(--vscode-input-background); color: var(--vscode-input-foreground); padding: 3px 10px; }
 .toast button:hover { background: var(--vscode-list-hoverBackground); }
 .toast .dismiss { border: 0; background: transparent; padding: 0 4px; }
+
+/* Layout: sidebar + workspace, status bar along the bottom. */
+.main { display: flex; flex: 1; min-height: 0; }
+.workspace { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.codicon { font-size: 16px; vertical-align: text-bottom; }
+.icon-button { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.icon-button:hover { background: var(--vscode-list-hoverBackground); }
+
+/* Sidebar */
+.sidebar { flex: none; width: 280px; display: flex; flex-direction: column; overflow-y: auto; background: var(--vscode-sideBar-background); border-right: 1px solid var(--vscode-panel-border); }
+.pane { display: flex; flex-direction: column; min-height: 0; }
+.pane-header { display: flex; align-items: center; gap: 6px; padding: 0 6px 0 12px; height: 35px; flex: none; text-transform: uppercase; font-size: 11px; font-weight: 600; }
+.pane-description { text-transform: none; font-weight: 400; color: var(--vscode-descriptionForeground); }
+.badge { background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); border-radius: 10px; padding: 0 6px; font-size: 11px; font-weight: 400; }
+.pane-body { overflow-y: auto; padding-bottom: 8px; }
+.pane-message { padding: 8px 12px; color: var(--vscode-descriptionForeground); }
+.pane-message.error { color: var(--vscode-errorForeground); }
+.welcome { padding: 4px 12px; color: var(--vscode-descriptionForeground); }
+.welcome p { margin: 8px 0; }
+.welcome-button { display: block; width: 100%; margin: 8px 0; padding: 6px 10px; font: inherit; cursor: pointer; border: 1px solid var(--vscode-input-border); background: var(--vscode-input-background); color: var(--vscode-input-foreground); }
+.tree-row { display: flex; align-items: center; gap: 4px; height: 22px; padding-right: 6px; cursor: pointer; white-space: nowrap; }
+.tree-row:hover { background: var(--vscode-list-hoverBackground); }
+.tree-row.selected { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.twistie { width: 16px; flex: none; text-align: center; }
+.tree-label { overflow: hidden; text-overflow: ellipsis; flex: none; max-width: 60%; }
+.tree-description { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; margin-left: 4px; color: var(--vscode-descriptionForeground); font-size: 0.9em; }
+.inline-actions { display: none; margin-left: auto; flex: none; }
+.tree-row:hover .inline-actions, .tree-row.selected .inline-actions { display: inline-flex; }
+
+/* Status bar */
+.statusbar { display: flex; align-items: center; flex: none; height: 22px; padding: 0 4px; background: var(--vscode-sideBar-background); border-top: 1px solid var(--vscode-panel-border); font-size: 12px; overflow: hidden; }
+.status-item { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 6px; border: 0; background: transparent; color: inherit; font: inherit; white-space: nowrap; }
+.status-item .codicon { font-size: 14px; }
+.status-item.clickable { cursor: pointer; }
+.status-item.clickable:hover { background: var(--vscode-list-hoverBackground); }
+
+/* Menus */
+.menu-backdrop { position: fixed; inset: 0; z-index: 30; }
+.menu { position: fixed; min-width: 200px; padding: 4px 0; background: var(--vscode-editorWidget-background); border: 1px solid var(--vscode-widget-border); box-shadow: 0 2px 8px var(--vscode-widget-shadow); }
+.menu-group + .menu-group { border-top: 1px solid var(--vscode-panel-border); margin-top: 4px; padding-top: 4px; }
+.menu-item { display: block; width: 100%; text-align: left; padding: 3px 16px; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.menu-item:hover { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+
+/* Quick pick and input box */
+.quick-backdrop { position: fixed; inset: 0; z-index: 20; display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; }
+.quick { width: min(600px, calc(100% - 32px)); max-height: 70vh; display: flex; flex-direction: column; background: var(--vscode-quickInput-background); color: var(--vscode-quickInput-foreground); border: 1px solid var(--vscode-widget-border); box-shadow: 0 0 8px 2px var(--vscode-widget-shadow); position: relative; }
+.quick-title { display: flex; align-items: center; padding: 4px 8px 0 10px; font-size: 12px; }
+.quick-input { margin: 6px; padding: 4px 6px; font: inherit; background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border); outline: none; }
+.quick-input:focus { border-color: var(--vscode-focusBorder); }
+.quick-prompt { padding: 0 10px 6px; color: var(--vscode-descriptionForeground); }
+.quick-validation { margin: 0 6px 6px; padding: 4px 8px; background: var(--vscode-inputValidation-warningBackground); color: var(--vscode-inputValidation-warningForeground); }
+.quick-validation.severity-3 { border-left: 3px solid var(--vscode-errorForeground); }
+.quick-list { overflow-y: auto; padding-bottom: 4px; }
+.quick-empty { padding: 6px 12px; color: var(--vscode-descriptionForeground); }
+.quick-separator { padding: 4px 12px 2px; font-size: 11px; color: var(--vscode-descriptionForeground); border-top: 1px solid var(--vscode-panel-border); }
+.quick-item { display: flex; align-items: center; gap: 8px; padding: 3px 12px; cursor: pointer; }
+.quick-item.active { background: var(--vscode-quickInputList-focusBackground); color: var(--vscode-quickInputList-focusForeground); }
+.quick-text { flex: 1; min-width: 0; }
+.quick-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick-label .codicon { margin-right: 4px; }
+.quick-description { margin-left: 8px; opacity: 0.7; font-size: 0.9em; }
+.quick-detail { opacity: 0.7; font-size: 0.9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick-busy { height: 2px; overflow: hidden; background: linear-gradient(90deg, transparent, var(--vscode-focusBorder), transparent); background-size: 40% 100%; background-repeat: no-repeat; animation: quick-busy 1.2s linear infinite; }
+@keyframes quick-busy { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+
+/* Progress notifications */
+.toast.progress .bar { height: 3px; margin-top: 8px; background: var(--vscode-panel-border); overflow: hidden; }
+.toast.progress .bar > div { height: 100%; background: var(--vscode-focusBorder); }
+.toast.progress .bar.indeterminate > div { width: 30% !important; animation: quick-slide 1.2s ease-in-out infinite; }
+@keyframes quick-slide { from { margin-left: -30%; } to { margin-left: 100%; } }

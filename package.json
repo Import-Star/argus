@@ -466,11 +466,13 @@
     "docs:reference": "node scripts/docs-reference.mjs",
     "changelog": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/release-changelog.ts",
     "desktop": "node scripts/run-desktop.mjs",
-    "test:desktop": "node test/desktop/smoke.mjs"
+    "test:desktop": "node test/desktop/smoke.mjs",
+    "test:desktop:commands": "node test/desktop/commands.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "@types/vscode": "~1.90.0",
+    "@vscode/codicons": "^0.0.46-24",
     "@vscode/vsce": "^4.1.1",
     "electron": "^45.6.1",
     "esbuild": "^0.28.2",
