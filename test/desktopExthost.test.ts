@@ -25,7 +25,7 @@ describe("extension host", { skip: built ? false : "run npm run compile first" }
     home = fs.mkdtempSync(path.join(os.tmpdir(), "argus-exthost-"));
     process.env.HOME = home;
     process.env.USERPROFILE = home;
-    process.env.ARGUS_CHAT_SOCKET = process.platform === "win32" ? `\\.\pipe\argus-test-${process.pid}` : path.join(home, "chat.sock");
+    process.env.ARGUS_CHAT_SOCKET = process.platform === "win32" ? String.raw`\\.\pipe\argus-test-` + process.pid : path.join(home, "chat.sock");
     const [hostSide, mainSide] = transportPair();
     host = startExtensionHost({ transport: hostSide, log: (line) => logs.push(line) });
     main = new Bridge(mainSide);

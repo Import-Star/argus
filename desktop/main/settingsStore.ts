@@ -2,50 +2,33 @@
 // Both are flat maps keyed by the full setting name, like VS Code's own files.
 import fs from "node:fs";
 import path from "node:path";
-import { writeJsonAtomic } from "./jsonFile.ts";
+import { applyEdits, modify, parse, type ParseError } from "jsonc-parser";
 
 export type Flat = Record<string, unknown>;
 
-// settings.json in .vscode may hold comments and trailing commas. Returns undefined when it can't be read.
+// settings.json may hold comments and trailing commas, as in VS Code. Returns undefined when it can't be read.
 export function parseJsonc(text: string): Flat | undefined {
-  let out = "";
-  let inString = false;
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i];
-    if (inString) {
-      out += char;
-      if (char === "\\") {
-        out += text[++i] ?? "";
-      } else if (char === '"') {
-        inString = false;
-      }
-    } else if (char === '"') {
-      inString = true;
-      out += char;
-    } else if (char === "/" && text[i + 1] === "/") {
-      while (i < text.length && text[i] !== "\n") {
-        i++;
-      }
-      out += "\n";
-    } else if (char === "/" && text[i + 1] === "*") {
-      i += 2;
-      while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) {
-        i++;
-      }
-      i++;
-    } else {
-      out += char;
-    }
-  }
-  try {
-    const value = JSON.parse(out.replace(/,(\s*[}\]])/g, "$1"));
-    return value && typeof value === "object" && !Array.isArray(value) ? (value as Flat) : undefined;
-  } catch {
-    return undefined;
-  }
+  const errors: ParseError[] = [];
+  const value = parse(text, errors, { allowTrailingComma: true, disallowComments: false });
+  return errors.length === 0 && value && typeof value === "object" && !Array.isArray(value) ? (value as Flat) : undefined;
 }
 
-const hasComments = (text: string) => /(^|[^:"\\])\/\/|\/\*/.test(text);
+// Sets (or, with undefined, removes) one top-level key and leaves the rest of the text, comments included, alone.
+function editText(text: string, key: string, value: unknown): string {
+  const source = text.trim() === "" ? "{}" : text;
+  const edits = modify(source, [key], value, { formattingOptions: { insertSpaces: true, tabSize: 2, eol: "\n" } });
+  const out = applyEdits(source, edits);
+  return out.endsWith("\n") ? out : `${out}\n`;
+}
+
+function writeTextAtomic(file: string, text: string): void {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const temp = `${file}.${process.pid}.${tempCounter++}.tmp`;
+  fs.writeFileSync(temp, text, "utf8");
+  fs.renameSync(temp, file);
+}
+
+let tempCounter = 0;
 
 export class SettingsStore {
   private readonly userFile: string;
@@ -86,70 +69,60 @@ export class SettingsStore {
   // Current settings, or undefined when settings.json can't be parsed (callers keep the last good values).
   readIfValid(): { user: Flat; workspace: Flat } | undefined {
     const user = this.readUserFile();
-    return user ? { user: user.settings, workspace: this.readWorkspace() } : undefined;
+    const workspace = this.readWorkspaceFile();
+    return user && workspace ? { user: user.settings, workspace: this.argusOnly(workspace.settings) } : undefined;
+  }
+
+  // A missing file is empty; a file that can't be parsed gives undefined.
+  private readWorkspaceFile(): { settings: Flat; text: string } | undefined {
+    const file = this.workspaceFile;
+    let text = "";
+    try {
+      text = file ? fs.readFileSync(file, "utf8") : "";
+    } catch {
+      return { settings: {}, text: "" };
+    }
+    if (text.trim() === "") {
+      return { settings: {}, text };
+    }
+    const settings = parseJsonc(text);
+    return settings ? { settings, text } : undefined;
   }
 
   // Only argus.* keys are of interest to Argus; others in the file are left alone and not reported.
+  private argusOnly(settings: Flat): Flat {
+    return Object.fromEntries(Object.entries(settings).filter(([key]) => key.startsWith("argus.")));
+  }
+
   readWorkspace(): Flat {
-    const file = this.workspaceFile;
-    if (!file) {
-      return {};
-    }
-    let text: string;
-    try {
-      text = fs.readFileSync(file, "utf8");
-    } catch {
-      return {};
-    }
-    const parsed = parseJsonc(text) ?? {};
-    return Object.fromEntries(Object.entries(parsed).filter(([key]) => key.startsWith("argus.")));
+    return this.argusOnly(this.readWorkspaceFile()?.settings ?? {});
   }
 
   read(): { user: Flat; workspace: Flat } {
     return { user: this.readUser(), workspace: this.readWorkspace() };
   }
 
-  // value undefined removes the key.
+  // value undefined removes the key. Only that key's text changes, so comments and formatting survive.
   update(scope: "user" | "workspace", key: string, value: unknown): { user: Flat; workspace: Flat } {
     if (scope === "user") {
       const file = this.readUserFile();
       if (!file) {
         throw new Error(`${this.userFile} could not be read, so Argus did not change it.`);
       }
-      if (hasComments(file.text)) {
-        throw new Error(`${this.userFile} has comments, so Argus did not change it. Edit it by hand.`);
-      }
-      const settings = file.settings;
-      if (value === undefined) {
-        delete settings[key];
-      } else {
-        settings[key] = value;
-      }
-      writeJsonAtomic(this.userFile, settings);
+      writeTextAtomic(this.userFile, editText(file.text, key, value));
     } else {
       const file = this.workspaceFile;
       if (!file) {
         throw new Error("There is no folder open, so there are no workspace settings to change.");
       }
-      let current: Flat = {};
-      if (fs.existsSync(file)) {
-        const text = fs.readFileSync(file, "utf8");
-        const parsed = text.trim() === "" ? {} : parseJsonc(text);
-        if (!parsed) {
-          throw new Error(`${file} could not be read, so Argus did not change it.`);
-        }
-        if (hasComments(text)) {
-          // Rewriting would drop the comments.
-          throw new Error(`${file} has comments, so Argus did not change it. Edit it by hand.`);
-        }
-        current = parsed;
+      const current = this.readWorkspaceFile();
+      if (!current) {
+        throw new Error(`${file} could not be read, so Argus did not change it.`);
       }
-      if (value === undefined) {
-        delete current[key];
-      } else {
-        current[key] = value;
+      if (value === undefined && !fs.existsSync(file)) {
+        return this.read();
       }
-      writeJsonAtomic(file, current);
+      writeTextAtomic(file, editText(current.text, key, value));
     }
     return this.read();
   }

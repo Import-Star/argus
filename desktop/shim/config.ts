@@ -143,7 +143,27 @@ export function createConfiguration(runtime: Runtime, defaults: Flat, initial: {
           if (!same(before[name], next[name])) {
             fire([name]);
           }
-          await runtime.call("settings.update", { scope, key: name, value: value === undefined ? undefined : next[name] });
+          try {
+            await runtime.call("settings.update", { scope, key: name, value: value === undefined ? undefined : next[name] });
+          } catch (error) {
+            // Main did not save it: put the old value back so the app does not run on something that isn't on disk.
+            const current = scope === "user" ? user : workspace;
+            const restored = { ...current };
+            if (before[name] === undefined) {
+              delete restored[name];
+            } else {
+              restored[name] = before[name];
+            }
+            if (scope === "user") {
+              user = restored;
+            } else {
+              workspace = restored;
+            }
+            if (!same(current[name], restored[name])) {
+              fire([name]);
+            }
+            throw error;
+          }
         }
       };
       // Settings can be read as properties too (config.enabled), like VS Code's object.

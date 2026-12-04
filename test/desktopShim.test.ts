@@ -144,6 +144,21 @@ describe("configuration", () => {
     assert.equal(calls.at(-1)?.params.scope, "workspace");
   });
 
+  it("puts the old value back and says so when main could not save the change", async () => {
+    const { runtime } = fakeRuntime();
+    runtime.call = async () => {
+      throw new Error("settings.json has comments");
+    };
+    const config = createConfiguration(runtime, defaultsFrom(packageJSON), { user: {}, workspace: {} }, () => true);
+    const events: boolean[] = [];
+    config.onDidChangeConfiguration((e) => events.push(e.affectsConfiguration("argus.a")));
+    const argus = config.getConfiguration("argus");
+    const before = argus.get("a");
+    await assert.rejects(argus.update("a", 7, 1), /has comments/);
+    assert.equal(config.getConfiguration("argus").get("a"), before);
+    assert.deepEqual(events, [true, true], "once for the change and once for the rollback");
+  });
+
   it("an update with no target goes to the workspace only when a folder is open", async () => {
     const withFolder = make();
     await withFolder.config.getConfiguration("argus").update("a", 5);

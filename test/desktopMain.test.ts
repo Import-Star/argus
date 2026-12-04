@@ -184,7 +184,7 @@ describe("settings files", () => {
     assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), { "editor.tabSize": 2, "argus.a": true });
   });
 
-  it("will not rewrite a workspace file that has comments, or when no folder is open", () => {
+  it("changes one workspace key and keeps the comments, or refuses when no folder is open", () => {
     const dir = temp();
     const folder = path.join(dir, "proj");
     fs.mkdirSync(path.join(folder, ".vscode"), { recursive: true });
@@ -192,12 +192,30 @@ describe("settings files", () => {
     const text = `{\n  // keep me\n  "a": 1\n}\n`;
     fs.writeFileSync(file, text);
     const store = new SettingsStore(path.join(dir, "settings.json"), folder);
-    assert.throws(() => store.update("workspace", "argus.a", 1), /has comments/);
-    assert.equal(fs.readFileSync(file, "utf8"), text);
+    store.update("workspace", "argus.a", 1);
+    assert.equal(fs.readFileSync(file, "utf8"), `{
+  // keep me
+  "a": 1,
+  "argus.a": 1
+}
+`);
     assert.throws(() => new SettingsStore(path.join(dir, "s.json")).update("workspace", "argus.a", 1), /no folder/);
   });
 
-  it("reads a user settings.json with comments, and will not rewrite or reset it when it has them or is broken", () => {
+  it("keeps the last good workspace settings when the workspace file is broken", () => {
+    const dir = temp();
+    const folder = path.join(dir, "proj");
+    fs.mkdirSync(path.join(folder, ".vscode"), { recursive: true });
+    const file = path.join(folder, ".vscode", "settings.json");
+    fs.writeFileSync(file, '{ "argus.chat.askForFolder": true }');
+    const store = new SettingsStore(path.join(dir, "settings.json"), folder);
+    assert.deepEqual(store.readIfValid()?.workspace, { "argus.chat.askForFolder": true });
+    fs.writeFileSync(file, '{ "argus.chat.askForFolder": true,, ');
+    assert.equal(store.readIfValid(), undefined);
+    assert.throws(() => store.update("workspace", "argus.a", 1), /could not be read/);
+  });
+
+  it("reads a user settings.json with comments, edits one key in it, and will not reset it when it is broken", () => {
     const dir = temp();
     const file = path.join(dir, "settings.json");
     const text = `{
@@ -208,7 +226,10 @@ describe("settings files", () => {
     fs.writeFileSync(file, text);
     const store = new SettingsStore(file);
     assert.deepEqual(store.readIfValid(), { user: { "argus.a": true }, workspace: {} });
-    assert.throws(() => store.update("user", "argus.b", 1), /has comments/);
+    store.update("user", "argus.b", "a/*b*/ file:///x");
+    assert.deepEqual(store.readIfValid()?.user, { "argus.a": true, "argus.b": "a/*b*/ file:///x" });
+    assert.ok(fs.readFileSync(file, "utf8").includes("// my note"));
+    store.update("user", "argus.b", undefined);
     assert.equal(fs.readFileSync(file, "utf8"), text);
     fs.writeFileSync(file, "{ nope");
     assert.equal(store.readIfValid(), undefined);

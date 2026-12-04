@@ -18,7 +18,8 @@ const exthost = {
   logLevel: "warning"
 };
 
-const node = { bundle: true, platform: "node", format: "cjs", target: "node22", external: ["electron"], sourcemap: true, logLevel: "warning" };
+// jsonc-parser's "main" is a UMD file that requires its parts by relative path at run time, which a bundle can't resolve; its ESM build bundles fine.
+const node = { mainFields: ["module", "main"], bundle: true, platform: "node", format: "cjs", target: "node22", external: ["electron"], sourcemap: true, logLevel: "warning" };
 
 // Electron main process, and the preload of the window page (it may only require "electron").
 const main = { ...node, entryPoints: ["desktop/main/index.ts"], outfile: "out/desktop/main.js" };
