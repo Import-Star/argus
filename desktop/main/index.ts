@@ -362,15 +362,18 @@ async function boot(): Promise<void> {
   let settingsTimer: NodeJS.Timeout | undefined;
   const settingsChanged = () => {
     clearTimeout(settingsTimer);
-    settingsTimer = setTimeout(() => bridge.notify("settings.changed", settings.read()), 150);
+    settingsTimer = setTimeout(() => {
+      const current = settings.readIfValid();
+      if (current) {
+        bridge.notify("settings.changed", current);
+      } else {
+        appLog("settings.json could not be read; keeping the last good settings.\n");
+      }
+    }, 150);
   };
-  for (const file of [path.join(userData, "settings.json"), settings.workspaceFile]) {
-    if (!file) {
-      continue;
-    }
+  // Watch the folder: editors replace the file by renaming, which ends a watch on the file itself.
+  const watchFile = (file: string): boolean => {
     try {
-      // Watch the folder: editors replace the file by renaming, which ends a watch on the file itself.
-      fs.mkdirSync(path.dirname(file), { recursive: true });
       const name = path.basename(file);
       const watcher = fs.watch(path.dirname(file), (_event, changed) => {
         if (!changed || changed === name) {
@@ -379,9 +382,34 @@ async function boot(): Promise<void> {
       });
       watcher.on("error", () => {});
       watchers.push(watcher);
+      return true;
     } catch (error) {
-      appLog(`Not watching ${file}: ${(error as Error).message}
-`);
+      appLog(`Not watching ${file}: ${(error as Error).message}\n`);
+      return false;
+    }
+  };
+  watchFile(path.join(userData, "settings.json"));
+  const workspaceFile = settings.workspaceFile;
+  if (workspaceFile) {
+    // Never create <folder>/.vscode: if it is missing, wait for it to appear.
+    const dir = path.dirname(workspaceFile);
+    if (fs.existsSync(dir)) {
+      watchFile(workspaceFile);
+    } else {
+      try {
+        const parent = fs.watch(path.dirname(dir), (_event, changed) => {
+          if (changed === path.basename(dir) && fs.existsSync(dir)) {
+            parent.close();
+            watchers.splice(watchers.indexOf(parent), 1);
+            watchFile(workspaceFile);
+            settingsChanged();
+          }
+        });
+        parent.on("error", () => {});
+        watchers.push(parent);
+      } catch (error) {
+        appLog(`Not watching ${workspaceFile}: ${(error as Error).message}\n`);
+      }
     }
   }
   app.once("will-quit", () => {

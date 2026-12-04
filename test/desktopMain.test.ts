@@ -197,6 +197,25 @@ describe("settings files", () => {
     assert.throws(() => new SettingsStore(path.join(dir, "s.json")).update("workspace", "argus.a", 1), /no folder/);
   });
 
+  it("reads a user settings.json with comments, and will not rewrite or reset it when it has them or is broken", () => {
+    const dir = temp();
+    const file = path.join(dir, "settings.json");
+    const text = `{
+  // my note
+  "argus.a": true,
+}
+`;
+    fs.writeFileSync(file, text);
+    const store = new SettingsStore(file);
+    assert.deepEqual(store.readIfValid(), { user: { "argus.a": true }, workspace: {} });
+    assert.throws(() => store.update("user", "argus.b", 1), /has comments/);
+    assert.equal(fs.readFileSync(file, "utf8"), text);
+    fs.writeFileSync(file, "{ nope");
+    assert.equal(store.readIfValid(), undefined);
+    assert.throws(() => store.update("user", "argus.b", 1), /could not be read/);
+    assert.equal(fs.readFileSync(file, "utf8"), "{ nope");
+  });
+
   it("parses JSONC", () => {
     assert.deepEqual(parseJsonc('{"a": "x // not a comment", /* y */ "b": [1,],}'), { a: "x // not a comment", b: [1] });
     assert.equal(parseJsonc("[1]"), undefined);

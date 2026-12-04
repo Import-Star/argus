@@ -35,7 +35,7 @@ const problems = [];
 let app;
 let failed = false;
 try {
-  app = await electron.launch({ executablePath: createRequire(import.meta.url)("electron"), args: ["out/desktop/main.js"], cwd: root, env, timeout: 60000 });
+  app = await electron.launch({ executablePath: createRequire(import.meta.url)("electron"), args: ["out/desktop/main.js", "--folder", work], cwd: root, env, timeout: 60000 });
   const win = await app.firstWindow();
   win.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
   win.on("console", (msg) => { if (msg.type() === "error") problems.push(`console error: ${msg.text()}`); });
@@ -47,6 +47,14 @@ try {
     await board().getByText(title).first().waitFor({ timeout: 30000 });
   }
   console.log("board shows the fixture sessions");
+
+  // Opening a folder must not create <folder>/.vscode, and a settings.json with comments must not reset the app.
+  const userSettings = path.join(userData, "settings.json");
+  fs.writeFileSync(userSettings, ['{', '  // my note', '  "argus.chat.askForFolder": true,', '}', ''].join("\n"));
+  await win.waitForTimeout(1200);
+  assert.ok(!fs.existsSync(path.join(work, ".vscode")), "--folder launch created .vscode in the project");
+  assert.ok(fs.readFileSync(userSettings, "utf8").includes("// my note"), "settings.json was rewritten");
+  console.log("no .vscode created; commented settings.json kept");
 
   // The other two tabs render.
   for (const tab of ["Settings", "Plugins"]) {
