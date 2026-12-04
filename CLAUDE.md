@@ -10,6 +10,10 @@ and are listed in `plugins/marketplace.json`; each builds on its own and isn't p
 
 - `npm run compile` builds everything: `tsc` for `src` to `out`, a type-check of the hook, and the esbuild chat
   bundles. `npm test` runs `test/*.test.ts` with `node --test`. Run both after every change.
+- Before you finish a change to behaviour, search `README.md`, `DEVELOPING.md` and `docs/` for every name and phrase
+  it touches: commands, settings, buttons, columns, what something does. Include what you removed, renamed or made
+  default, not only what you added. The same fact is often in several places (the README, `docs/index.md`, a feature
+  page and its title): fix every match, not just the first page.
 - `npm run snapshots` renders the Sessions board, Settings and chat webviews from `test/fixtures/snapshots/*.json`
   to `out/snapshots/*.png` with Playwright. Run it after `npm run compile` and look at the PNG to check a UI change;
   add fields to a fixture to show new UI.
@@ -25,7 +29,9 @@ and are listed in `plugins/marketplace.json`; each builds on its own and isn't p
 - `api/index.d.ts` and `api/webview.d.ts` — the plugin API, extension side and webview side.
 - `src/services/PluginHost.ts` — finds, loads and reloads plugin folders. `src/services/marketplace.ts` installs,
   updates and removes them for the Plugins tab (`src/providers/PluginsTab.ts`).
-- `plugins/<id>/` — official plugins, released by `.github/workflows/publish-plugin.yml`.
+- `plugins/<id>/` — official plugins, released by `.github/workflows/publish-plugin.yml`. That workflow only makes
+  the GitHub release: after it runs, open a PR adding the entry its job summary prints to `plugins/marketplace.json`,
+  or the Plugins tab won't offer the new version.
 
 ## Tests
 
@@ -38,6 +44,8 @@ and are listed in `plugins/marketplace.json`; each builds on its own and isn't p
 - A release is a `chore: release X.Y.Z` PR that bumps `version` in `package.json` and `package-lock.json` and runs
   `npm run changelog -- X.Y.Z`, which moves the `changes/*.md` entries into a new `## X.Y.Z` section of
   `CHANGELOG.md`. Don't tag it by hand: the publish workflow makes the tag.
+- Before cutting a release, read its `changes/*.md` entries and check the README and `docs/` describe each one,
+  including anything removed. Fix the docs in the release PR.
 - When cutting a release, check whether it has new features a user would want to hear about. If it does, put a
   `### Highlights` list at the top of its section and `### Changes` above the rest. After an update, **What's New**
   (`src/providers/WhatsNewPanel.ts`) shows each highlight as a card: one bullet that starts with a short bold title,
