@@ -375,7 +375,7 @@ with the native dialogs replaced in main, typing, Ctrl+S, the dirty-close prompt
 the tab, a change on disk reloading a clean tab, `openSettingsJson` in the editor, and the tabs after a restart; it reads the
 events an extension is told from the `ARGUS_DESKTOP_EVENT_PROBE` log lines) and `test/desktop/terminal.mjs` (`test:desktop:terminal`:
 New Terminal from the palette, `echo` output read from the page, the events an extension is told, closing the tab and quitting
-kill the shell and a `node` under it, a failed exit keeps its tab, Ctrl+W stays with the shell). The six scripts take about 100 s together. The harness gives tests a second
+kill the shell and a `node` under it, a failed exit keeps its tab, Ctrl+W stays with the shell). The six scripts take about 100 s together (the three plugin scripts add about 30 s). The harness gives tests a second
 folder (`work2`); Playwright's `launch` cannot start a second app process on the same user data folder (the lock), so the
 second launch is spawned directly. Unit tests: `test/desktopWindows.test.ts` (URI rewrite and routing, PATH parser, fan-out,
 recent folders and bounds, settings import, log cap, command line); `test/desktopEditor.test.ts` (TextDocument positions, offsets,
@@ -383,6 +383,31 @@ CRLF and change events; findFiles on both paths; dialog mapping; atomic write; e
 fake page); `test/desktopTerminal.test.ts` (shell, args, env and folder choice, scrollback, key handling, `TerminalManager` against a
 fake pty, the terminal shim against a fake host; none of it loads node-pty).
 
+
+**Plugin milestone tests.** `npm run test:desktop:plugins` (also part of `npm run test:desktop`) runs the three plugins
+unchanged in the real app: `test/desktop/plugins-memory.mjs`, `plugins-docker.mjs` and `plugins-timekeeper.mjs`, sharing
+`test/desktop/pluginKit.mjs`. The rules they follow, and any new plugin test must too:
+
+- The plugins are read-only sources. `plugins/memory` is built (with the repo's TypeScript, into the sandbox) and the other two are
+  *copied* (their built `out/`, manifest and `media/`) into the sandbox's `~/.claude/argus/plugins/<name>`, pre-trusted through
+  the sandbox's `globalState.json`. Nothing is built, installed or written in `hub/apps/argus-timekeeper` or
+  `~/.claude/argus/plugins/docker-wsl`. Their folders can be overridden with `ARGUS_TEST_TIMEKEEPER` / `ARGUS_TEST_DOCKER_WSL`.
+  Each script first runs `check-desktop-api.mjs --plugin <source>` and fails when the shim doesn't cover the plugin.
+- A script prints `SKIP <plugin> ...: <reason>` and exits 0 when its prerequisite is missing (plugin not found or not built; for
+  docker-wsl: not Windows, no `wsl.exe`, Docker unreachable in the distro `Ubuntu`, or neither `node:24` nor `alpine` already present, as
+  the test never pulls images).
+- **timekeeper** talks only to a fake Hub the script starts on `127.0.0.1:<random port>` (`startFakeHub`); the plugin's `hubUrl`
+  is set in the sandbox's `argus.plugins.config`. The token is stored through the app's own secret store in the sandbox's userData
+  (Electron `safeStorage`), never the real Windows Credential Manager or VS Code secrets. It checks the status bar item, the menu
+  and its commands, that typing in an editor tab is counted as editing (the entry's guessed kind is hands-on; reading alone says
+  reviewing), the token stored encrypted under the plugin's key, the session chip on the board card and the Time section in the
+  chat's Details pane. Keep `minSegmentSeconds: 0` or entries wait a minute to be flushed.
+- **docker-wsl** lists every container of the distro (`docker ps -a`, read only), but the script only acts on one throwaway container
+  it creates (`argus-desktop-test-<random>`, `--rm`, ends by itself after 3 minutes) and removes it by name in a `finally`. Other
+  projects' containers (e.g. pgvector databases) are never started, stopped, exec'd into or removed.
+- **memory** edits a fixture memory under the sandbox's `~/.claude/projects`, through the tab's Edit button, the editor and Ctrl+S.
+- Not covered here, left for a manual check with the real home, login and Hub: timekeeper recording to the real Hub from the
+  desktop app, the Docker tab against real containers, a real Claude session typing in a terminal.
 
 **Adding a shim member.** `npm run compile` runs `scripts/check-desktop-api.mjs`, which lists every `@types/vscode`
 symbol used in `src/`, `chat/host/` and `plugins/*/src` (including members of returned objects such as
