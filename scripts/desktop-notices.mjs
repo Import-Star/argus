@@ -115,7 +115,7 @@ const entries = [...names.entries()].sort((x, y) => x[1].localeCompare(y[1]) || 
   return [];
 });
 if (unresolved.length) {
-  console.error(`No package.json and no licence header in the source maps for: ${unresolved.join(", ")}. Add its licence to this script.`);
+  console.error(`No package.json and no licence header in the source maps for: ${unresolved.join(", ")}. If the package is no longer used (a stale map in out/), delete out/ and compile again; otherwise add a licence header or install the package so its package.json is found.`);
   process.exit(1);
 }
 const unknown = [];

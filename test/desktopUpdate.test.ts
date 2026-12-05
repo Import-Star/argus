@@ -254,6 +254,20 @@ describe("update controller", () => {
     h.controller.stop();
   });
 
+  it("a failed background check keeps the version an unsigned Mac already found", async () => {
+    const h = harness({ platform: "darwin", signed: false });
+    await h.controller.start();
+    h.updater.onCheck = () => h.updater.emit("update-available", { version: "1.1.0" });
+    await h.controller.check(false);
+    assert.equal(h.controller.state.kind, "manual");
+    h.updater.onCheck = () => {
+      throw new Error("net::ERR_INTERNET_DISCONNECTED");
+    };
+    await h.controller.check(false);
+    assert.deepEqual(h.controller.state, { kind: "manual", version: "1.1.0", url: "https://github.com/Import-Star/argus/releases/tag/v1.1.0" });
+    h.controller.stop();
+  });
+
   it("a manual check on an unsigned Mac does not also toast", async () => {
     const h = harness({ platform: "darwin", signed: false });
     await h.controller.start();

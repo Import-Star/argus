@@ -461,7 +461,9 @@ when it already ran. `productName` and `appId` are defined only in that file (pl
   and the secret-store error text. Change those with a rename.
 - **Third-party notices**: `THIRD_PARTY_NOTICES.txt` is generated from the packages in the bundles' source maps, and Help > About
   credits (`desktop/shared/credits.ts`) are checked against each package's `license` field by `test/desktopRelease.test.ts`.
-  Codicons (CC-BY-4.0) must stay credited.
+  Codicons (CC-BY-4.0) must stay credited. The script exits 1 (failing `desktop:dist` and `npm test`) when a bundled name has neither a
+  `package.json` in `node_modules` nor a licence header in the maps' `sourcesContent`. It reads every `.map` under `out/`, so a stale map
+  from an older build can cause this: delete `out/` and compile again. Otherwise install the package, or add its licence header.
 - **Packaged smoke test**: `npm run test:desktop:packaged` (not part of `test:desktop`; run `desktop:dist:dir` first) starts the
   unpacked app from `dist/` under a temp HOME, USERPROFILE, APPDATA and LOCALAPPDATA, with `ARGUS_DESKTOP_NO_OS_INTEGRATION=1`, a
   private `ARGUS_CHAT_SOCKET` and a temp user data folder. It checks the board, a chat tab whose daemon starts from the unpacked

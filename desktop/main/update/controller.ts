@@ -133,7 +133,8 @@ export class UpdateController {
       this.checking = false;
       this.manualCheck = false;
     }
-    if (this.state.kind === "checking") {
+    if (this.state.kind === "checking" || (before.kind === "manual" && this.state.kind === "error" && !manual)) {
+      // A failed background check must not forget a version already found (the menu and tray item stay).
       this.set(before.kind === "manual" ? before : { kind: "idle" });
     }
     return this.state;
