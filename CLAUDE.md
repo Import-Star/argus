@@ -61,8 +61,9 @@ and are listed in `plugins/marketplace.json`; each builds on its own and isn't p
   from `main` and approve the `marketplace` environment. It stops before doing anything unless `package.json` has a
   version higher than the last `v*` tag, `package-lock.json` matches and `CHANGELOG.md` has its `## X.Y.Z` heading.
   It then publishes with Trusted Publishing (`vsce publish --oidc`, no stored token), creates the annotated `vX.Y.Z`
-  tag and a GitHub release with that CHANGELOG section as notes and the `.vsix` attached. Never create releases or
-  tags by hand. Tick `dry_run` to only build the `.vsix`.
+  tag and a draft GitHub release with that CHANGELOG section as notes and the `.vsix` attached; the desktop jobs add the
+  installers and the last job publishes it (see the Argus Desktop releases bullet). Never create releases or tags by
+  hand. Tick `dry_run` to build the `.vsix` and all desktop installers as workflow artifacts only.
   A tagged version is released: later changes go in `changes/`, never into a version heading.
 - Every pull request runs **CI** (`.github/workflows/ci.yml`: `npm ci`, `npm run compile`, `npm test` on Windows,
   macOS and Linux). All three must pass before it can merge. Run `npm run compile` locally too: `npm test` alone
@@ -111,5 +112,6 @@ and are listed in `plugins/marketplace.json`; each builds on its own and isn't p
     breaks updates. Signing and notarising are read from secrets in the environment and are off when they are missing;
     keep it that way, and add repo secrets through the infra/github Terraform, not by hand.
   - Anything that registers with the OS (`argus://` links, login items) or checks for updates must go through
-    `osIntegrationAllowed()` so `ARGUS_DESKTOP_NO_OS_INTEGRATION=1` and unpackaged runs never change the machine. Never run an installer
+    `osIntegrationAllowed()` so `ARGUS_DESKTOP_NO_OS_INTEGRATION=1` and unpackaged runs never change the machine. The one exception is the test feed override `ARGUS_DESKTOP_UPDATE_URL`, which only an unpackaged
+    run honours: always pair it with `ARGUS_DESKTOP_UPDATE_DRY_INSTALL=1`, or Restart to update runs the downloaded installer. Never run an installer
     or a packaged build from an agent session except the unpacked build, with that variable and a temp home.

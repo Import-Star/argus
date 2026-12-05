@@ -142,5 +142,8 @@ describe("THIRD_PARTY_NOTICES.txt", () => {
     // vscode-uri's webpack bundle includes path-browserify, which has no installed package: its notice comes from the source map.
     assert.match(text, /^path-browserify$/m);
     assert.match(text, /Copyright Joyent, Inc\./);
+    // Nested copies the Mermaid bundle takes (d3-sankey's own d3-array 2.x) are credited with their own version and BSD-3 text.
+    assert.match(text, /^d3-array 2\.12\.1$/m);
+    assert.match(text, /Copyright 2010-2020 Mike Bostock/);
   });
 });

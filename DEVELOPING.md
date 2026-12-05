@@ -538,7 +538,7 @@ menu item, which opens `releases/tag/vX.Y.Z`. Linux: an AppImage replaces itself
   generic-provider `latest.yml` and a fake `Argus-Desktop-Setup-99.0.0.exe`, waits for the toast, checks the menu, clicks
   Restart to update and checks that the install was recorded. `ARGUS_DESKTOP_UPDATE_DRY_INSTALL=1` records
   `quitAndInstall` instead of running it. Both variables work only in an unpackaged run (`feedOverride` and
-  `dryInstall` return nothing when `app.isPackaged`), so an installed app can never be pointed at another server. The run
+  `dryInstall` return nothing when `app.isPackaged`), so an installed app can never be pointed at another server. The feed override works with `ARGUS_DESKTOP_NO_OS_INTEGRATION=1` too, so an unpackaged run with it checks and downloads from the test feed; always pair it with `ARGUS_DESKTOP_UPDATE_DRY_INSTALL=1`, or Restart to update runs the downloaded installer. The run
   writes a `dev-app-update.yml` under the temp userData folder for electron-updater, which otherwise looks for one next to
   the app. The hooks `__argusDesktopUpdate`, `__argusDesktopUpdateCheck` and `__argusDesktopUpdateRestart` are for tests.
 

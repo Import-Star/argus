@@ -74,20 +74,36 @@ const readPackage = (name) => {
   }
 };
 
-// Mermaid is bundled without a source map: take it and everything it depends on.
+// Mermaid is bundled without a source map: take it and everything it depends on, resolved the way Node (and so esbuild)
+// does: a copy nested under the requiring package wins over the top-level one (d3-sankey's own d3-array 2.x is BSD-3-Clause,
+// the top-level 3.x is ISC). Keyed by install dir, like packageOf.
+const parentOf = (dir) => {
+  const at = dir.lastIndexOf("node_modules/");
+  return at < 0 ? "" : dir.slice(0, Math.max(0, at - 1));
+};
+const resolveDep = (dep, from) => {
+  for (let base = from; ; base = parentOf(base)) {
+    const dir = base ? `${base}/node_modules/${dep}` : dep;
+    if (readPackage(dir)) return dir;
+    if (!base) return undefined;
+  }
+};
 const closure = (start) => {
-  const seen = new Set();
-  const visit = (name) => {
-    if (seen.has(name)) return;
-    const pkg = readPackage(name);
+  const seen = new Map(); // install dir -> package name
+  const visit = (dir, name) => {
+    if (seen.has(dir)) return;
+    const pkg = readPackage(dir);
     if (!pkg) return;
-    seen.add(name);
-    Object.keys(pkg.dependencies ?? {}).forEach(visit);
+    seen.set(dir, name);
+    for (const dep of Object.keys(pkg.dependencies ?? {})) {
+      const found = resolveDep(dep, dir);
+      if (found) visit(found, dep);
+    }
   };
-  visit(start);
+  visit(start, start);
   return seen;
 };
-for (const name of closure("mermaid")) names.set(name, name);
+for (const [dir, name] of closure("mermaid")) names.set(dir, name);
 for (const name of ["@lydell/node-pty", `@lydell/node-pty-${process.platform}-${process.arch}`, "@vscode/codicons", "@xterm/xterm", "electron"]) {
   if (readPackage(name)) names.set(name, name);
 }
