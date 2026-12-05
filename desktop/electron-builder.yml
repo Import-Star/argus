@@ -9,7 +9,9 @@ productName: Argus Desktop
 copyright: Copyright (c) Import Star. Argus is MIT licensed.
 
 # Registers the argus:// scheme with the OS at install time: on macOS Info.plist (CFBundleURLTypes) is the only place
-# LaunchServices reads it from, setAsDefaultProtocolClient alone does nothing there.
+# LaunchServices reads it from, setAsDefaultProtocolClient alone does nothing there. It also sets the Linux .desktop
+# MimeType (x-scheme-handler/argus), so do not repeat it under linux. NSIS ignores it: Windows registers at run time
+# through setAsDefaultProtocolClient.
 protocols:
   - name: Argus
     schemes:
@@ -121,11 +123,8 @@ linux:
     - target: deb
       arch: x64
   artifactName: Argus-Desktop-${version}-linux-${arch}.${ext}
-  mimeTypes:
-    - x-scheme-handler/argus
   desktop:
     entry:
-      MimeType: x-scheme-handler/argus
       Comment: Mission control for Claude Code agents
 
 # Where the updater (electron-updater) looks. Set here so the packaged app and latest*.yml agree.
