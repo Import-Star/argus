@@ -19,22 +19,48 @@ function* walk(dir) {
   }
 }
 
-// "../../node_modules/@scope/pkg/dist/x.js" -> "@scope/pkg" (the innermost node_modules, for nested copies).
+// "../../node_modules/@scope/pkg/dist/x.js" -> "@scope/pkg"; a nested copy keeps its path ("electron-updater/node_modules/semver"),
+// so it is read from where it is installed. "webpack://vscode-uri/src/uri.ts" (a package that ships a webpack bundle with its
+// own source map) -> "vscode-uri"; "webpack://vscode-uri/node_modules/path-browserify/x.js" -> "path-browserify" (innermost).
 function packageOf(source) {
   const parts = source.replaceAll("\\", "/").split("/");
-  const at = parts.lastIndexOf("node_modules");
-  if (at < 0) return undefined;
-  const first = parts[at + 1];
-  return first?.startsWith("@") ? `${first}/${parts[at + 2]}` : first;
+  const first = parts.indexOf("node_modules");
+  const last = parts.lastIndexOf("node_modules");
+  if (first < 0) {
+    const m = /^webpack:\/\/(@[^/]+\/[^/]+|[^/.][^/]*)\/(?!webpack\/)/.exec(source);
+    return m && !m[1].startsWith("_N_E") ? { name: m[1], dir: m[1] } : undefined;
+  }
+  const take = (at) => (parts[at + 1]?.startsWith("@") ? [parts[at + 1], parts[at + 2]] : [parts[at + 1]]);
+  const name = take(last).join("/");
+  if (!name || name.includes("undefined")) return undefined;
+  // Nested under another installed package only when the outer one is a real path (not a webpack:// bundle name).
+  const dir = source.startsWith("webpack://") || first === last ? name : [...take(first), "node_modules", name].join("/");
+  return { name, dir };
 }
 
-const names = new Set();
+const headerOf = (text) =>
+  text
+    .split(/\r?\n/)
+    .slice(0, 40)
+    .filter((line) => /^\s*(\/\/|\*|\/\*)/.test(line))
+    .map((line) => line.replace(/^\s*(\/\/|\/?\*+\/?)\s?/, ""))
+    .join("\n")
+    .trim();
+
+const names = new Map(); // install dir under node_modules -> display name
+const embedded = new Map(); // bundled but not installed: name -> licence header found in the source map
 for (const file of walk(path.join(root, "out"))) {
   try {
-    for (const source of JSON.parse(readFileSync(file, "utf8")).sources ?? []) {
-      const name = packageOf(source);
-      if (name) names.add(name);
-    }
+    const map = JSON.parse(readFileSync(file, "utf8"));
+    (map.sources ?? []).forEach((source, i) => {
+      const found = packageOf(source);
+      if (!found) return;
+      names.set(found.dir, found.name);
+      const text = map.sourcesContent?.[i];
+      if (typeof text === "string" && /Permission is hereby granted|Licensed under|SPDX-License-Identifier/i.test(text.slice(0, 4000)) && !embedded.has(found.dir)) {
+        embedded.set(found.dir, headerOf(text));
+      }
+    });
   } catch {
     // a map that does not parse has no sources worth listing
   }
@@ -42,7 +68,7 @@ for (const file of walk(path.join(root, "out"))) {
 
 const readPackage = (name) => {
   try {
-    return JSON.parse(readFileSync(path.join(modules, name, "package.json"), "utf8"));
+    return JSON.parse(readFileSync(path.join(modules, ...name.split("/"), "package.json"), "utf8"));
   } catch {
     return undefined;
   }
@@ -61,9 +87,9 @@ const closure = (start) => {
   visit(start);
   return seen;
 };
-for (const name of closure("mermaid")) names.add(name);
+for (const name of closure("mermaid")) names.set(name, name);
 for (const name of ["@lydell/node-pty", `@lydell/node-pty-${process.platform}-${process.arch}`, "@vscode/codicons", "@xterm/xterm", "electron"]) {
-  if (readPackage(name)) names.add(name);
+  if (readPackage(name)) names.set(name, name);
 }
 
 const licenceFile = (dir) => {
@@ -79,20 +105,29 @@ const lines = [
   "Electron also ships its own LICENSE and LICENSES.chromium.html next to the executable.",
   ""
 ];
-const entries = [...names].sort((a, b) => a.localeCompare(b)).flatMap((name) => {
-  const pkg = readPackage(name);
-  return pkg ? [{ name, pkg }] : [];
+const unresolved = [];
+const entries = [...names.entries()].sort((x, y) => x[1].localeCompare(y[1]) || x[0].localeCompare(y[0])).flatMap(([dir, name]) => {
+  const pkg = readPackage(dir);
+  if (pkg) return [{ dir, name, pkg }];
+  const header = embedded.get(dir);
+  if (header) return [{ dir, name, pkg: { version: "", license: "see notice" }, header }];
+  unresolved.push(name);
+  return [];
 });
+if (unresolved.length) {
+  console.error(`No package.json and no licence header in the source maps for: ${unresolved.join(", ")}. Add its licence to this script.`);
+  process.exit(1);
+}
 const unknown = [];
-for (const { name, pkg } of entries) {
+for (const { dir, name, pkg, header } of entries) {
   const licence = licenceName(pkg);
-  if (licence === "UNKNOWN" && !licenceFile(path.join(modules, name))) unknown.push(name);
+  if (!header && licence === "UNKNOWN" && !licenceFile(path.join(modules, dir))) unknown.push(name);
   const repo = typeof pkg.repository === "string" ? pkg.repository : pkg.repository?.url ?? pkg.homepage ?? "";
   lines.push("=".repeat(78), `${name} ${pkg.version ?? ""}`.trim(), `Licence: ${licence}`);
   if (repo) lines.push(`Source: ${repo.replace(/^git\+/, "")}`);
-  lines.push("", licenceFile(path.join(modules, name)) ?? `(${name} ships no licence file; its package.json declares ${licence}.)`, "");
+  lines.push("", header ?? licenceFile(path.join(modules, dir)) ?? `(${name} ships no licence file; its package.json declares ${licence}.)`, "");
 }
-if (names.has("@vscode/codicons")) {
+if ([...names.values()].includes("@vscode/codicons")) {
   lines.push("=".repeat(78), "The icon font in this app is @vscode/codicons, (c) Microsoft Corporation, licensed CC-BY-4.0: https://creativecommons.org/licenses/by/4.0/", "");
 }
 

@@ -11,7 +11,7 @@ export interface Credit {
 export const CREDITS: readonly Credit[] = [
   { name: "Electron", package: "electron", license: "MIT" },
   { name: "Codicons", package: "@vscode/codicons", license: "CC-BY-4.0", note: "icon font, (c) Microsoft Corporation" },
-  { name: "CodeMirror", package: "codemirror", license: "MIT" },
+  { name: "CodeMirror", package: "@codemirror/view", license: "MIT", note: "and the other @codemirror packages" },
   { name: "xterm.js", package: "@xterm/xterm", license: "MIT" },
   { name: "node-pty", package: "@lydell/node-pty", license: "MIT" },
   { name: "picomatch", package: "picomatch", license: "MIT" },

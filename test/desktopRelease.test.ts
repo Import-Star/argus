@@ -2,6 +2,7 @@
 // desktop/electron-builder.yml), the About text and credits, what signing does with and without its secrets, the
 // electron-builder arguments, and the config's fuses.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -127,5 +128,19 @@ describe("the .vsix", () => {
     for (const entry of ["desktop/**", "out/desktop/**", "dist/**"]) {
       assert.ok(ignore.includes(entry), `.vscodeignore does not list ${entry}`);
     }
+  });
+});
+
+describe("THIRD_PARTY_NOTICES.txt", () => {
+  it("has the licence of every credited package and of bundled code with no installed package, and fails on an unresolved name", { skip: !fs.existsSync(path.join(root, "out", "desktop", "main.js.map")) }, () => {
+    const result = spawnSync(process.execPath, [path.join(root, "scripts", "desktop-notices.mjs")], { cwd: root, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    const text = fs.readFileSync(path.join(root, "out", "desktop", "THIRD_PARTY_NOTICES.txt"), "utf8");
+    for (const credit of CREDITS) {
+      assert.match(text, new RegExp("^" + credit.package.replace(/[/@.]/g, String.raw`\$&`) + " [0-9]", "m"), `${credit.package} is not in the notices`);
+    }
+    // vscode-uri's webpack bundle includes path-browserify, which has no installed package: its notice comes from the source map.
+    assert.match(text, /^path-browserify$/m);
+    assert.match(text, /Copyright Joyent, Inc\./);
   });
 });
