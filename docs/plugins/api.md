@@ -66,6 +66,8 @@ export interface SessionRecord {
   // Plugin links, set when a session is started with sessions.start({ link }). Key: plugin id, value: plugin item id.
   links?: Record<string, string>;
   lastTool?: string;
+  // When the main agent last wrote or edited a file, or opened a PR. At or after lastPromptAt: this turn made something.
+  producedAt?: number;
   endReason?: string;
   // Sub-agents running right now, agent id to agent type. Cleared when the session restarts or ends.
   subagents?: Record<string, string>;
@@ -121,6 +123,9 @@ export interface PrSummary {
 export interface SessionCard {
   record: SessionRecord;
   column: SessionColumn;
+  // Only in "needs-you", lowest first: 0 a tool waiting for approval, 1 a question, 2 a turn cut short, 3 a finished
+  // turn that wrote a file or opened a PR, 4 a finished turn that only replied in text.
+  needsYouRank?: number;
   repo: string;
   worktree?: string;
   open: boolean;
@@ -241,7 +246,7 @@ export interface ArgusApi {
   readonly version: 1;
 
   sessions: {
-    // Cards for this window's scope (argus.sessions.scope), sorted by column then age.
+    // Cards for this window's scope (argus.sessions.scope), sorted by column, then needsYouRank in "needs-you", then age.
     getCards(): readonly SessionCard[];
     readonly onDidChange: vscode.Event<readonly SessionCard[]>;
     // Opens the session in Argus chat, resuming it if needed. `draft` goes in the chat's input box, not sent.

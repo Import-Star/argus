@@ -65,6 +65,8 @@ A sidebar view (the Argus icon in the activity bar) groups your Claude Code sess
 
 - A session stopped mid-turn (Esc, a crash or a closed tab) shows as **interrupted** in **Needs you**, so you know
   to resume it.
+- **Needs you** lists a tool waiting for approval first, then a question, then an interrupted session, then a
+  finished turn that wrote or edited a file or opened a PR, then a finished turn that only replied in text.
 - The activity bar badge counts sessions that need you. A status bar item shows how many there are and the longest
   wait; click it to jump to one.
 - Open a session from its card: it opens in Argus chat, resuming the session.
@@ -151,8 +153,10 @@ processes and everything they started, such as background commands. Its log is `
   typed answer or note to a question, and in **Or tell Claude what to do instead**, Shift+Enter adds a new line and
   Enter sends.
 - On the Control Center Sessions tab, a card waiting on a permission or question from an Argus chat expands in
-  place: **Allow once**, **Always allow** or **Deny**, or choose an option and **Send answer**. Plan approvals
-  open the chat.
+  place: **Allow once**, **Always allow** (the button shows the rule it saves) or **Deny**, or choose an option and
+  **Send answer**. For a plan approval, click the card to open the chat.
+- Every card shows **archive**, and **mark read** when it has a finished reply you haven't read. Click anywhere
+  else on a card to open its chat.
 - In a chat: **Rewind to here** restores files and the conversation to a message, and **Fork from here** starts a
   new chat from it. Cmd/Ctrl+F searches the transcript, folded tool output included. **Ask aside** (Cmd/Ctrl+;)
   asks a side question without adding it to the transcript. Queued messages can be edited, reordered or sent now.

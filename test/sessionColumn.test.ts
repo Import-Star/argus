@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { PrSummary, SessionRecord } from "../src/types.ts";
-import { columnFor, isArchivedManually, isInterrupted, type RegistryEntry, seenReplies } from "../src/services/sessionColumn.ts";
+import { columnFor, isArchivedManually, isInterrupted, needsYouRank, type RegistryEntry, seenReplies } from "../src/services/sessionColumn.ts";
 
 const NOW = 1_000_000;
 
@@ -94,5 +94,21 @@ describe("seenReplies", () => {
   });
   it("does nothing when no chat is in front", () => {
     assert.deepEqual(seenReplies([card("a", "needs-you", "done")], () => false), []);
+  });
+});
+
+describe("needsYouRank", () => {
+  it("puts approvals first, then questions, then interrupted turns, then finished ones", () => {
+    const ranks = [
+      needsYouRank(record({ state: "permission" }), false),
+      needsYouRank(record({ state: "question" }), false),
+      needsYouRank(record({ state: "working" }), true),
+      needsYouRank(record({ state: "done", lastPromptAt: 100, producedAt: 150 }), false),
+      needsYouRank(record({ state: "done", lastPromptAt: 100 }), false)
+    ];
+    assert.deepEqual(ranks, [0, 1, 2, 3, 4]);
+  });
+  it("counts only what the latest turn made", () => {
+    assert.equal(needsYouRank(record({ state: "done", lastPromptAt: 200, producedAt: 150 }), false), 4);
   });
 });
