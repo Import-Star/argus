@@ -1,6 +1,7 @@
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+import type { EffortLevel } from "../chat/protocol";
 import { pathKey, replaceFileSync } from "./paths.ts";
 
 export const PROJECTS_DIR = path.join(os.homedir(), ".claude", "argus", "projects");
@@ -15,6 +16,8 @@ export interface ArgusProject {
   threadModel?: string;
   threadEffort?: string;
   conversationSessionId?: string;
+  // Where the conversation started, so reopening it resumes under the folder its transcript is in.
+  conversationCwd?: string;
   worktrees: boolean;
   paused: boolean;
   archived: boolean;
@@ -71,6 +74,7 @@ export function readProject(id: string, root = PROJECTS_DIR): ArgusProject | und
     threadModel: text(raw.threadModel),
     threadEffort: text(raw.threadEffort),
     conversationSessionId: text(raw.conversationSessionId),
+    conversationCwd: text(raw.conversationCwd),
     worktrees: raw.worktrees === true,
     paused: raw.paused === true,
     archived: raw.archived === true
@@ -174,4 +178,9 @@ export function isProjectNote(projectId: string, file: string, root = PROJECTS_D
   } catch {
     return false;
   }
+}
+
+// A thread's own model and effort win, then the project's, then Claude Code's settings.
+export function threadSetup(project: Pick<ArgusProject, "threadModel" | "threadEffort">, thread: Pick<ProjectThread, "model" | "effort"> | undefined, claude: { model?: string; effort?: EffortLevel }): { model?: string; effort?: EffortLevel } {
+  return { model: thread?.model ?? project.threadModel ?? claude.model, effort: (thread?.effort ?? project.threadEffort ?? claude.effort) as EffortLevel | undefined };
 }

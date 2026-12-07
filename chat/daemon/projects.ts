@@ -3,7 +3,7 @@ import * as fs from "fs";
 import { getSessionInfo, getSessionMessages } from "@anthropic-ai/claude-agent-sdk";
 import type { OpenOptions } from "../../src/chat/daemonProtocol.ts";
 import type { ChatMeta, EffortLevel } from "../../src/chat/protocol.ts";
-import { addThread, listThreads, readThread, removeThread, type ArgusProject } from "../../src/services/argusProjects.ts";
+import { addThread, listThreads, readThread, removeThread, threadSetup, type ArgusProject } from "../../src/services/argusProjects.ts";
 import { textOf } from "../../src/chat/conversationText.ts";
 import { readClaudeSettings } from "../../src/services/claudeSettings.ts";
 import { pathKey } from "../../src/services/paths.ts";
@@ -86,7 +86,8 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
 
   return {
     async start(request: StartThreadRequest): Promise<string> {
-      const { folders, threadModel, threadEffort, id } = current();
+      const project = current();
+      const { folders, id } = project;
       const found = projectFolder(folders, request.folder ?? folders[0]);
       if ("error" in found) {
         return found.error;
@@ -94,17 +95,17 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
       const { folder } = found;
       const claude = readClaudeSettings(folder);
       const sessionId = randomUUID();
-      const model = request.model ?? threadModel ?? claude.model;
-      const effort = request.effort ?? (threadEffort as EffortLevel | undefined) ?? claude.effort;
+      const { model, effort } = threadSetup(project, { model: request.model, effort: request.effort }, claude);
       addThread(id, sessionId, { title: request.title, cwd: folder, model, effort, startedByConversation: true }, root);
+      let session: ThreadSession;
       try {
-        const session = open(sessionId, folder, false, { title: request.title, model, effort });
-        session.syncName(request.title);
-        session.send(request.prompt);
+        session = open(sessionId, folder, false, { title: request.title, model, effort });
       } catch (error) {
         removeThread(id, sessionId, root);
         throw error;
       }
+      session.syncName(request.title);
+      session.send(request.prompt);
       return `Started thread ${sessionId} "${request.title}" in ${folder}. Use list_threads to check on it.`;
     },
 
@@ -124,7 +125,8 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
     },
 
     async message(threadId: string, text: string): Promise<string> {
-      const { id, folders, threadModel, threadEffort } = current();
+      const project = current();
+      const { id, folders } = project;
       const thread = listThreads(id, root).includes(threadId) ? readThread(id, threadId, root) : undefined;
       if (!thread) {
         return `${threadId} is not a thread of this project. Use list_threads for the ids.`;
@@ -136,8 +138,7 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
       }
       const cwd = found?.folder;
       const claude = cwd ? readClaudeSettings(cwd) : undefined;
-      const model = thread.model ?? threadModel ?? claude?.model;
-      const effort = (thread.effort as EffortLevel | undefined) ?? (threadEffort as EffortLevel | undefined) ?? claude?.effort;
+      const { model, effort } = threadSetup(project, thread, claude ?? {});
       const session = live ?? open(threadId, cwd as string, true, { title: thread.title, model, effort });
       addThread(id, threadId, { ...thread, startedByConversation: true }, root);
       const { status } = session.meta;

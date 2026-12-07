@@ -519,6 +519,7 @@ export class AgentSession {
   // `/effort auto` is text the SDK has no setter for, so the shown level is cleared rather than left stale.
   public clearEffort(): void {
     this.update({ effort: undefined });
+    this.saveThread({ effort: undefined });
   }
 
   public async initInfo(): Promise<{ outputStyle: string; outputStyles: string[] }> {
@@ -574,6 +575,7 @@ export class AgentSession {
     this.input = new InputQueue();
     old?.close();
     this.queue.clear();
+    this.lastMessage = undefined;
     this.update({ remoteControlUrl: undefined });
   }
 

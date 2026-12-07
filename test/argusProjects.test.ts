@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { describe, it } from "node:test";
 import { MAX_INSTRUCTIONS, projectPrompt } from "../src/chat/projectPrompt.ts";
-import { addThread, createProject, isProjectNote, listProjects, notesDir, projectOfSession, readProject, writeProject } from "../src/services/argusProjects.ts";
+import { addThread, createProject, isProjectNote, listProjects, notesDir, projectOfSession, readProject, threadSetup, writeProject } from "../src/services/argusProjects.ts";
 
 const root = () => fs.mkdtempSync(path.join(os.tmpdir(), "argus-projects-"));
 
@@ -15,7 +15,7 @@ describe("project store", () => {
     fs.writeFileSync(path.join(dir, "acme", "project.json"), JSON.stringify({ name: "Acme", folders: ["/work/acme", 7] }));
     fs.mkdirSync(path.join(dir, "broken"));
     fs.writeFileSync(path.join(dir, "broken", "project.json"), "{");
-    assert.deepEqual(readProject("acme", dir), { id: "acme", name: "Acme", goal: "", folders: ["/work/acme"], conversationModel: undefined, threadModel: undefined, threadEffort: undefined, conversationSessionId: undefined, worktrees: false, paused: false, archived: false });
+    assert.deepEqual(readProject("acme", dir), { id: "acme", name: "Acme", goal: "", folders: ["/work/acme"], conversationModel: undefined, threadModel: undefined, threadEffort: undefined, conversationSessionId: undefined, conversationCwd: undefined, worktrees: false, paused: false, archived: false });
     assert.deepEqual(listProjects(dir).map((project) => project.id), ["acme"]);
   });
 
@@ -80,5 +80,13 @@ describe("projectPrompt", () => {
     assert.equal(long.split("x").length - 1, MAX_INSTRUCTIONS);
     assert.match(long, /Cut off/);
     assert.doesNotMatch(projectPrompt({ ...project, goal: "" }, "thread", " ", "", "/notes"), /## Goal|## Project instructions|MEMORY\.md\n/);
+  });
+});
+
+describe("threadSetup", () => {
+  it("prefers the thread, then the project, then Claude Code's settings", () => {
+    const project = { threadModel: "project-model", threadEffort: "low" };
+    assert.deepEqual(threadSetup(project, { model: "thread-model" }, { model: "claude-model", effort: "high" }), { model: "thread-model", effort: "low" });
+    assert.deepEqual(threadSetup({}, undefined, { model: "claude-model", effort: "high" }), { model: "claude-model", effort: "high" });
   });
 });

@@ -28,7 +28,7 @@ It is a local copy of Claude Code's cloud Projects, so a chat on this machine ca
   take a task and it starts a thread for it. These tools run without asking, and only this chat has them. Threads run
   in Argus's background process, so they keep going when you close the window, and use your usual permission mode: a
   thread that needs approval waits under **Waiting on you**. If you update Argus while a thread nobody has opened is
-  waiting on an approval, the update stops it; `message_thread` or opening it from the Projects tab resumes it. A
+  waiting on an approval with no message queued and no background task, the update stops it; otherwise the update waits; `message_thread` or opening it from the Projects tab resumes it. A
   thread's folder must be one of the project's folders. `message_thread` says when a message was only queued because
   the thread is working or waiting on an approval.
   Threads don't report back to the conversation yet.

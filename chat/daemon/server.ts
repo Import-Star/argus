@@ -112,8 +112,9 @@ function checkExit(): void {
 }
 
 function checkRestart(): void {
-  // A thread no window ever opened, waiting on a prompt nobody sees, can't hold the restart; message_thread resumes it.
-  const restartable = (entry: Entry) => entry.session.stoppable || (entry.detached && entry.subscribers.size === 0 && entry.session.meta.status === "needs-you");
+  // A thread no window ever opened, waiting on a prompt nobody sees, can't hold the restart unless it has a queued message or a background task to lose.
+  const restartable = (entry: Entry) =>
+    entry.session.stoppable || (entry.detached && entry.subscribers.size === 0 && entry.session.meta.status === "needs-you" && entry.session.queued().length === 0 && entry.session.runningBackgroundTasks === 0);
   if (nextScript && [...entries.values()].every(restartable)) {
     log("restarting: every session is idle");
     shutdown(0);
