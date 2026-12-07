@@ -71,9 +71,9 @@ describe("session-tracker hook", () => {
   });
   it("notes when the turn wrote a file or opened a PR, and not when it only read", () => {
     fire({ hook_event_name: "UserPromptSubmit", prompt: "hi" });
-    fire({ hook_event_name: "PostToolUse", tool_name: "Read", tool_input: { file_path: "a.ts" } });
+    fire({ hook_event_name: "PreToolUse", tool_name: "Read", tool_input: { file_path: "a.ts" } });
     assert.equal(saved().producedAt, undefined);
-    fire({ hook_event_name: "PostToolUse", tool_name: "Edit", tool_input: { file_path: "a.ts" } });
+    fire({ hook_event_name: "PreToolUse", tool_name: "Edit", tool_input: { file_path: "a.ts" } });
     const edited = saved().producedAt as number;
     assert.ok(edited >= (saved().lastPromptAt as number));
     fire({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "gh pr list" }, tool_response: { stdout: "https://github.com/acme/app/pull/1\n" } });

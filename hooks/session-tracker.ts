@@ -349,6 +349,10 @@ function apply(record: SessionRecord, input: HookInput, now: number): void {
       }
       record.pending = undefined;
       record.lastTool = toolCall(input.tool_name ?? "tool", input.tool_input, input.cwd ?? record.cwd);
+      // Noted here and not on PostToolUse, which Argus only hooks for Bash.
+      if (PRODUCING_TOOLS.has(input.tool_name ?? "")) {
+        record.producedAt = now;
+      }
       setState(record, "working", now);
       return;
     case "PermissionRequest":
@@ -365,7 +369,7 @@ function apply(record: SessionRecord, input: HookInput, now: number): void {
       setState(record, "working", now);
       const command = String(input.tool_input?.command ?? "");
       collectPrs(record, createdPrs(input));
-      if (PRODUCING_TOOLS.has(input.tool_name ?? "") || createdPrs(input).match(PR_URL)) {
+      if (createdPrs(input).match(PR_URL)) {
         record.producedAt = now;
       }
       linkWorktree(record, input.cwd);
