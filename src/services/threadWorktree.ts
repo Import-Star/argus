@@ -30,8 +30,19 @@ export async function removeThreadWorktree(folder: string, worktree: { path: str
   await git(folder, ["branch", "-D", worktree.branch]).catch(() => undefined);
 }
 
+const queues = new Map<string, Promise<unknown>>();
+
 // Adds a worktree for a thread at `<folder>/.claude/worktrees/<slug>` (where cards already recognise one) on a new `argus/<slug>` branch from HEAD, with a number added when either is taken.
-export async function createThreadWorktree(folder: string, title: string): Promise<{ path: string; branch: string } | { error: string }> {
+export function createThreadWorktree(folder: string, title: string): Promise<{ path: string; branch: string } | { error: string }> {
+  const key = path.resolve(folder);
+  const next = (queues.get(key) ?? Promise.resolve()).then(() => addWorktree(folder, title));
+  const tail = next.catch(() => undefined);
+  queues.set(key, tail);
+  void tail.then(() => queues.get(key) === tail && queues.delete(key));
+  return next;
+}
+
+async function addWorktree(folder: string, title: string): Promise<{ path: string; branch: string } | { error: string }> {
   const slug = worktreeSlug(title);
   let name = slug;
   let branch = `argus/${name}`;

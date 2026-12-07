@@ -36,6 +36,13 @@ describe("thread worktrees", () => {
     assert.ok("path" in first && isLinkedWorktree(first.path));
   });
 
+  it("numbers worktrees for threads started at the same time", async () => {
+    const folder = repo();
+    const [first, second] = await Promise.all([createThreadWorktree(folder, "Fix it"), createThreadWorktree(folder, "fix-it!")]);
+    assert.ok("path" in first && first.branch === "argus/fix-it");
+    assert.ok("path" in second && second.branch === "argus/fix-it-2");
+  });
+
   it("keeps the worktrees out of git status, and removes one with its branch", async () => {
     const folder = repo();
     const made = await createThreadWorktree(folder, "Fix");
