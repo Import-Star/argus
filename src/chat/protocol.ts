@@ -8,6 +8,7 @@ export type { EffortLevel, PermissionMode, SDKMessage };
 export const REVIEW_PROMPT_START = "Review comments on your changes.";
 
 export const SHOW_HTML_TOOL = "mcp__argus__show_html";
+export const UPDATE_HTML_TOOL = "mcp__argus__update_html";
 export const WIDGET_SCRIPT_HOSTS = ["https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net", "https://unpkg.com", "https://cdn.tailwindcss.com"];
 export const MAX_WIDGET_HEIGHT = 600;
 

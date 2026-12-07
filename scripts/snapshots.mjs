@@ -89,6 +89,22 @@ async function widgetSteps(page) {
   await widget.evaluate(() => document.body.insertAdjacentHTML("beforeend", '<a href="https://example.com/docs">docs</a>'));
   await frame.locator("a").click();
   await page.waitForFunction(() => window.__posted.some((message) => message.type === "openUrl" && message.url === "https://example.com/docs"), null, { timeout: 2000 });
+  // maxHeight lets this widget grow past 600px, so a #link inside it has to scroll the transcript.
+  await widget.evaluate(() => document.body.insertAdjacentHTML("beforeend", '<div id="tall"><a href="#end">jump</a><div style="height:1500px"></div><p id="end">end</p></div>'));
+  await page.waitForFunction(() => document.querySelector(".html-widget iframe").getBoundingClientRect().height > 1500, null, { timeout: 2000 });
+  await frame.locator('a[href="#end"]').click();
+  await page.waitForFunction(() => {
+    const frame = document.querySelector(".html-widget iframe");
+    const end = frame.getBoundingClientRect().top + 1500;
+    return end > 0 && end < window.innerHeight;
+  }, null, { timeout: 2000 });
+  await widget.evaluate(() => document.getElementById("tall").remove());
+  // update_html calls in the fixture reach the widget in order, after its script has registered.
+  await frame.locator("#upd", { hasText: "Update: 2" }).waitFor({ timeout: 2000 });
+  await page.locator(".html-widget button", { hasText: "Full screen" }).click();
+  await page.waitForFunction(() => document.querySelector(".html-widget iframe").getBoundingClientRect().height > window.innerHeight - 80, null, { timeout: 2000 });
+  await frame.locator("#c").press("Escape");
+  await page.waitForFunction(() => !document.querySelector(".html-widget.full"), null, { timeout: 2000 });
   // Remote images would let a widget send data out, so none of these may leave the frame.
   const leaks = [];
   page.on("requestfinished", (request) => request.url().startsWith("https://example.com/") && leaks.push(request.url()));

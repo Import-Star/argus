@@ -14,7 +14,7 @@ import type { PanelKind } from "../../src/chat/panels";
 import type { NewAgentRequest, SessionState } from "../../src/chat/daemonProtocol";
 import { countMcpIssues, toMcpServers, type McpStatus } from "../../src/chat/panels/mcp";
 import { isSignInError, signedOut } from "../../src/chat/claudeLogin";
-import { MAX_WIDGET_HEIGHT, SHOW_HTML_TOOL, WIDGET_SCRIPT_HOSTS, type ChatMeta, type ChatStatus, type EffortLevel, type HostMessage, type PermissionDecision, type PermissionMode, type PermissionRequest, type QueuedMessage } from "../../src/chat/protocol";
+import { MAX_WIDGET_HEIGHT, SHOW_HTML_TOOL, UPDATE_HTML_TOOL, WIDGET_SCRIPT_HOSTS, type ChatMeta, type ChatStatus, type EffortLevel, type HostMessage, type PermissionDecision, type PermissionMode, type PermissionRequest, type QueuedMessage } from "../../src/chat/protocol";
 
 export interface AgentSessionOptions {
   sessionId?: string;
@@ -248,7 +248,7 @@ export class AgentSession {
         }] }] },
         // The widget is sandboxed away from the chat, files and network, so there's nothing to approve.
         canUseTool: (toolName, input, { signal, suggestions, decisionReason, blockedPath, toolUseID }) =>
-          toolName === SHOW_HTML_TOOL ? Promise.resolve({ behavior: "allow", updatedInput: input }) : this.ask({ toolName, input, suggestions, decisionReason, blockedPath, toolUseId: toolUseID, signal }),
+          toolName === SHOW_HTML_TOOL || toolName === UPDATE_HTML_TOOL ? Promise.resolve({ behavior: "allow", updatedInput: input }) : this.ask({ toolName, input, suggestions, decisionReason, blockedPath, toolUseId: toolUseID, signal }),
         stderr: (data) => log(`[${this.sessionId}] ${data.trimEnd()}`)
       }
     });
@@ -285,14 +285,25 @@ export class AgentSession {
     );
     const showHtml = tool(
       "show_html",
-      `Show a small interactive HTML/JS widget (a calculator, slider, form or chart) as a card in this chat. Use it only when interacting helps the user more than text, a table or a mermaid diagram. The widget runs in a sandboxed frame with no access to the chat, files or network: fetch/XHR are blocked, and scripts must be inline or load from ${WIDGET_SCRIPT_HOSTS.join(" or ")} (pin a version). Images must be data: URLs. Inline on* attributes like onclick="..." are blocked, so attach handlers with addEventListener in a <script>. argus.send(text) puts text in the user's message box for them to send, replacing what's there; argus.send(text, { append: true }) adds it on a new line instead, so a widget can build up a message over several clicks. The body already uses the chat theme's font and colours. Use the theme's --vscode-* CSS variables for every colour, never hard-coded ones, so the widget reads in light and dark themes: e.g. --vscode-button-background/-foreground, --vscode-input-background/-foreground/-border, --vscode-panel-border, --vscode-descriptionForeground, --vscode-errorForeground. Links already use --vscode-textLink-foreground and open in the user's browser. The card shows up to ${MAX_WIDGET_HEIGHT}px tall and scrolls past that.`,
+      `Show a small interactive HTML/JS widget (a calculator, slider, form or chart) as a card in this chat. Use it only when interacting helps the user more than text, a table or a mermaid diagram. The widget runs in a sandboxed frame with no access to the chat, files or network: fetch/XHR are blocked, and scripts must be inline or load from ${WIDGET_SCRIPT_HOSTS.join(" or ")} (pin a version). Images must be data: URLs. Inline on* attributes like onclick="..." are blocked, so attach handlers with addEventListener in a <script>. argus.send(text) puts text in the user's message box for them to send, replacing what's there; argus.send(text, { append: true }) adds it on a new line instead, so a widget can build up a message over several clicks. The body already uses the chat theme's font and colours. Use the theme's --vscode-* CSS variables for every colour, never hard-coded ones, so the widget reads in light and dark themes: e.g. --vscode-button-background/-foreground, --vscode-input-background/-foreground/-border, --vscode-panel-border, --vscode-descriptionForeground, --vscode-errorForeground. Links already use --vscode-textLink-foreground and open in the user's browser; a href="#id" link scrolls to that element instead, so a long widget can have a jump bar or contents. The card shows up to maxHeight px tall (default ${MAX_WIDGET_HEIGHT}) and scrolls past that. Give it an id to change it later: show_html again with the same id redraws that card in place, and update_html sends it data without a redraw. The user can open the card full screen.`,
       {
         title: z.string().min(1).describe("Short name shown on the card."),
-        html: z.string().min(1).describe("An HTML fragment or a full document.")
+        html: z.string().min(1).describe("An HTML fragment or a full document."),
+        id: z.string().min(1).optional().describe("Name for this card, so a later show_html or update_html with the same id changes it instead of adding a new card."),
+        maxHeight: z.number().int().min(120).optional().describe(`How tall the card can grow, in px, before it scrolls. Defaults to ${MAX_WIDGET_HEIGHT}. Raise it for a long report the user reads top to bottom, so it doesn't scroll inside the chat.`)
       },
       async () => ({ content: [{ type: "text", text: "Shown in the chat." }] })
     );
-    return createSdkMcpServer({ name: "argus", tools: [newAgent, showHtml] });
+    const updateHtml = tool(
+      "update_html",
+      "Send data to a widget shown earlier with show_html and an id, e.g. to move a status card on as work goes. The widget gets it with argus.onUpdate(fn); on a chat reload every earlier update is passed to fn again in order, so draw from the data rather than adding to the page. show_html with the same id clears the updates.",
+      {
+        id: z.string().min(1).describe("The id the widget was shown with."),
+        data: z.any().describe("Any JSON value; passed to the widget's argus.onUpdate handlers.")
+      },
+      async () => ({ content: [{ type: "text", text: "Sent to the widget." }] })
+    );
+    return createSdkMcpServer({ name: "argus", tools: [newAgent, showHtml, updateHtml] });
   }
 
   // Session-only loops as of the last finished turn; undefined until the first one ends.

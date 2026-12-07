@@ -1,0 +1,3 @@
+- Widgets in Argus chat can link to their own sections with `#id` links, and Claude can let a long widget grow taller than 600px before it scrolls.
+- Open a widget full screen from its card.
+- Claude can update a widget it showed earlier, either redrawing it in place or sending it data (`update_html`), e.g. for a status card.
