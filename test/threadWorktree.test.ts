@@ -43,6 +43,16 @@ describe("thread worktrees", () => {
     assert.ok("path" in second && second.branch === "argus/fix-it-2");
   });
 
+  it("numbers worktrees for two folders that are the same repo, and works without .git/info", async () => {
+    const folder = repo();
+    fs.rmSync(path.join(folder, ".git", "info"), { recursive: true });
+    const link = folder + "-link";
+    fs.symlinkSync(folder, link);
+    const [first, second] = await Promise.all([createThreadWorktree(folder, "Fix it"), createThreadWorktree(link, "Fix it")]);
+    assert.ok("path" in first && first.branch === "argus/fix-it");
+    assert.ok("path" in second && second.branch === "argus/fix-it-2");
+  });
+
   it("keeps the worktrees out of git status, and removes one with its branch", async () => {
     const folder = repo();
     const made = await createThreadWorktree(folder, "Fix");
