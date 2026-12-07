@@ -77,14 +77,17 @@ export function reportBody(state: { status: string; text?: string; error?: strin
   if (state.status === "ended") {
     return `The thread was stopped before its turn ended.${state.text?.trim() ? ` Its last message: ${state.text.trim()}` : ""}`;
   }
-  return state.text?.trim() || (state.status === "error" ? `The thread stopped with an error: ${state.error ?? "unknown"}.` : "The thread's turn ended without a message.");
+  if (state.status === "error") {
+    return `The thread stopped with an error: ${state.error ?? "unknown"}.${state.text?.trim() ? ` Its last message: ${state.text.trim()}` : ""}`;
+  }
+  return state.text?.trim() || "The thread's turn ended without a message.";
 }
 
 // The SDK holds a peer message from a prompting sender at a bypass recipient, so a thread's text is never sent there: the conversation gets a fixed note and reads the thread with list_threads.
 export function reportMessage(threadId: string, title: string, body: string, threadMode: string, recipientMode: string): { text: string; origin?: SDKMessageOrigin } {
   const bypass = threadMode === "bypassPermissions";
   if (recipientMode === "bypassPermissions" && !bypass) {
-    return { text: `Thread ${threadId} "${title}" has a report for you, but it runs with permission prompts and you don't, so Argus did not send it. Use list_threads to read its last message.` };
+    return { text: `Thread ${threadId} "${title}" has a report for you, but it runs with permission prompts and you don't, so Argus did not send it. Use list_threads to read its last message.`, origin: { kind: "task-notification" } };
   }
   return { text: threadReportText(title, body.trim()), origin: { kind: "peer", from: threadId, name: title, fromMode: bypass ? "bypass" : "prompting" } };
 }

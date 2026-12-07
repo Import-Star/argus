@@ -121,6 +121,7 @@ describe("thread reports", () => {
   it("says why a failed or silent turn has no message", () => {
     assert.equal(reportBody({ status: "idle", text: " Done. " }), "Done.");
     assert.match(reportBody({ status: "error", error: "spawn failed" }), /stopped with an error: spawn failed/);
+    assert.match(reportBody({ status: "error", text: "Looking.", error: "exit 1" }), /error: exit 1\. Its last message: Looking\./);
     assert.match(reportBody({ status: "idle" }), /ended without a message/);
   });
 
@@ -134,7 +135,7 @@ describe("thread reports", () => {
     const origin = (thread: string, conversation: string) => reportMessage("t1", "Fix it", "Done.\n", thread, conversation).origin as { fromMode: string } | undefined;
     assert.equal(origin("bypassPermissions", "default")?.fromMode, "bypass");
     assert.equal(origin("default", "default")?.fromMode, "prompting");
-    assert.equal(origin("default", "bypassPermissions"), undefined);
+    assert.equal((origin("default", "bypassPermissions") as unknown as { kind: string }).kind, "task-notification");
     assert.doesNotMatch(reportMessage("t1", "Fix it", "Done.", "default", "bypassPermissions").text, /Done\./);
     assert.equal(reportMessage("t1", "Fix it", "Done.\n", "default", "default").text, 'Report from thread "Fix it":\n\nDone.');
   });

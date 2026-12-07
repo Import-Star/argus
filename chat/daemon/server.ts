@@ -130,12 +130,14 @@ function forEach(entry: Entry, frame: DaemonFrame): void {
   }
 }
 
-function closeSession(entry: Entry): void {
+function closeSession(entry: Entry, failed = false): void {
   const { sessionId } = entry.session;
   clearTimeout(entry.idleTimer);
   const { meta } = entry.session;
   reportBack(entry, true);
-  closedOptions.set(sessionId, { ...entry.options, model: meta.model, effort: meta.effort, permissionMode: meta.permissionMode, additionalDirectories: entry.session.additionalDirectories, resume: true });
+  if (!failed) {
+    closedOptions.set(sessionId, { ...entry.options, model: meta.model, effort: meta.effort, permissionMode: meta.permissionMode, additionalDirectories: entry.session.additionalDirectories, resume: true });
+  }
   entry.session.dispose();
   entries.delete(sessionId);
   for (const client of entry.subscribers) {
@@ -237,7 +239,7 @@ function startEntry(options: OpenOptions): Entry {
     // Kept, it would answer every later open with this open's options (e.g. a claude path that wasn't found) and
     // its first history load, so the chat could never start or show turns written since.
     if (!existing) {
-      closeSession(entry);
+      closeSession(entry, true);
     }
     throw error;
   }

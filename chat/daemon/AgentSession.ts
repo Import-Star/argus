@@ -233,6 +233,7 @@ export class AgentSession {
       return;
     }
     this.backgroundTasks = 0;
+    this.openTurns = 0;
     this.processStartedAt = Date.now();
     // A chat killed during its first turn has a transcript but no result yet; starting it as new fails "already in use".
     this.options.resume ||= hasTranscript(this.sessionId);
@@ -571,7 +572,7 @@ export class AgentSession {
       this.options.claudePath = claudePath;
     }
     const remote = Boolean(this.meta.remoteControlUrl);
-    this.stopProcess();
+    this.stopProcess(true);
     this.historyLoaded = undefined;
     this.start();
     this.restoreRemoteControl(remote);
@@ -584,13 +585,14 @@ export class AgentSession {
     }
   }
 
-  private stopProcess(): void {
+  private stopProcess(keepOwed = false): void {
     const old = this.q;
     this.q = undefined;
     this.input.close();
     this.input = new InputQueue();
     old?.close();
-    this.queue.clear();
+    const owed = this.queue.clear();
+    this.reportTurn ||= keepOwed && owed;
     this.lastMessage = undefined;
     this.update({ remoteControlUrl: undefined });
   }
@@ -731,6 +733,7 @@ export class AgentSession {
     this.input = new InputQueue();
     this.reportTurn ||= this.queue.clear();
     this.openTurns = 0;
+    this.backgroundTasks = 0;
     this.update({ remoteControlUrl: undefined });
   }
 
@@ -751,6 +754,11 @@ export class AgentSession {
     } else if (message.type === "system" && message.subtype === "session_state_changed") {
       const status: ChatStatus = message.state === "running" ? "working" : message.state === "requires_action" ? "needs-you" : "idle";
       this.setStatus(this.pending.size > 0 ? "needs-you" : status);
+      // A queued message folded into a running turn starts twice but ends in one result.
+      if (message.state === "idle" && this.openTurns > 0) {
+        this.openTurns = 0;
+        this.update({});
+      }
     } else if (message.type === "result") {
       // The cached transcript stops at first load; a tab opened later must read the turns since.
       this.historyLoaded = undefined;
