@@ -1,0 +1,1 @@
+- A project thread now reports back: when a turn the project conversation started ends with no background task running, Argus sends the thread's last message to the conversation, even with no window open (it reopens the conversation in the background). Turns you type into a thread yourself don't report. The transcript shows a report as one line.

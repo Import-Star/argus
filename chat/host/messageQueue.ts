@@ -1,4 +1,5 @@
 import { randomUUID } from "crypto";
+import type { SDKMessageOrigin } from "@anthropic-ai/claude-agent-sdk";
 import type { QueuedMessage, WebviewMessage } from "../../src/chat/protocol";
 
 export interface QueuedImage {
@@ -12,6 +13,7 @@ export interface QueueEntry {
   text: string;
   images: QueuedImage[];
   sent: boolean;
+  origin?: SDKMessageOrigin;
 }
 
 export interface QueueBackend {
@@ -38,9 +40,9 @@ export class MessageQueue {
     return this.entries.map(({ id, text, images, sent }) => ({ id, text, images: images.length, sent }));
   }
 
-  public add(text: string, images: QueuedImage[]): void {
+  public add(text: string, images: QueuedImage[], origin?: SDKMessageOrigin): void {
     this.run(async () => {
-      const entry = { id: randomUUID(), uuid: randomUUID(), text, images, sent: false };
+      const entry = { id: randomUUID(), uuid: randomUUID(), text, images, sent: false, origin };
       this.entries.push(entry);
       this.backend.submit(entry);
     });

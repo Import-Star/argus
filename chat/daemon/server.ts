@@ -7,9 +7,9 @@ import { daemonPaths } from "../../src/chat/daemonPaths";
 import { DAEMON_PROTOCOL, QUERY_UNSUPPORTED, SESSION_METHODS, encodeFrame, frameReader, type ClientFrame, type DaemonFrame, type HelloResult, type OpenOptions } from "../../src/chat/daemonProtocol";
 import { killProcessTree } from "../../src/chat/processTree";
 import { hasTranscript } from "../host/restore";
-import { projectOfSession } from "../../src/services/argusProjects";
+import { markConversationTurn, projectOfSession, readThread } from "../../src/services/argusProjects";
 import { AgentSession } from "./AgentSession";
-import { projectThreads } from "./projects";
+import { projectThreads, reportMessage, sessionOptions, shouldReport } from "./projects";
 
 const EXIT_GRACE_MS = 10_000;
 const MAX_LOG_BYTES = 5 * 1024 * 1024;
@@ -22,6 +22,7 @@ interface Client {
 
 interface Entry {
   session: AgentSession;
+  options: OpenOptions;
   idleMinutes: number;
   subscribers: Set<Client>;
   lastState: string;
@@ -172,6 +173,7 @@ function createEntry(options: OpenOptions): Entry {
       }
       return Boolean(client);
     }, threads: projectThreads(options, { live: (id) => entries.get(id)?.session, open: openDetached }, () => projectOfSession(sessionId)?.project) }),
+    options,
     idleMinutes: options.idleMinutes,
     subscribers: new Set(),
     lastState: ""
@@ -184,11 +186,38 @@ function createEntry(options: OpenOptions): Entry {
     if (message.type === "meta") {
       checkIdle(entry);
       checkRestart();
+    } else if (message.type === "sdk" && message.message.type === "result") {
+      reportBack(entry);
     }
   });
   entries.set(sessionId, entry);
   log(`open ${sessionId} cwd=${options.cwd}`);
   return entry;
+}
+
+// Runs here because every window with the chat open sees its turns end, so a window would report once each, or never with none.
+function reportBack(entry: Entry): void {
+  const { session } = entry;
+  const membership = projectOfSession(session.sessionId);
+  const thread = membership?.role === "thread" ? readThread(membership.project.id, session.sessionId) : undefined;
+  if (!membership || !shouldReport(thread, { status: session.meta.status, backgroundTasks: session.runningBackgroundTasks, text: session.lastMessage })) {
+    return;
+  }
+  const { project } = membership;
+  const target = project.conversationSessionId;
+  const cwd = project.conversationCwd ?? project.folders[0];
+  if (!target || !cwd) {
+    return;
+  }
+  try {
+    const conversation = entries.get(target)?.session ?? openDetached(sessionOptions(entry.options, target, cwd, true, { title: `${project.name} conversation`, model: project.conversationModel }));
+    const report = reportMessage(session.sessionId, session.meta.title ?? thread?.title ?? "Untitled", session.lastMessage as string, conversation.meta.permissionMode);
+    markConversationTurn(project.id, session.sessionId, false);
+    conversation.send(report.text, [], report.origin);
+    log(`report ${session.sessionId} to ${target}`);
+  } catch (error) {
+    log(`report ${session.sessionId} failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 function startEntry(options: OpenOptions): Entry {
@@ -271,6 +300,12 @@ async function handle(client: Client, frame: ClientFrame): Promise<unknown> {
         throw new Error(`Unknown method ${frame.method}`);
       }
       const session = sessionOf(frame.sessionId);
+      if (frame.method === "send") {
+        const membership = projectOfSession(frame.sessionId);
+        if (membership?.role === "thread") {
+          markConversationTurn(membership.project.id, frame.sessionId, false);
+        }
+      }
       try {
         return await (session[frame.method] as (...args: unknown[]) => unknown).apply(session, frame.args);
       } catch (error) {

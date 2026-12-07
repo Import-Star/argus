@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { describe, it } from "node:test";
-import { projectThreads, type ThreadHost, type ThreadSession } from "../chat/daemon/projects.ts";
+import { projectThreads, reportMessage, shouldReport, type ThreadHost, type ThreadSession } from "../chat/daemon/projects.ts";
 import type { OpenOptions } from "../src/chat/daemonProtocol.ts";
 import { addThread, createProject, listThreads, readThread } from "../src/services/argusProjects.ts";
 
@@ -104,5 +104,24 @@ describe("project conversation tools", () => {
     addThread(project.id, "s2", { cwd: os.tmpdir() }, root);
     assert.match(await tools.message("s2", "hi"), /not one of the project's folders/);
     assert.equal(opened.length, 0);
+  });
+});
+
+describe("thread reports", () => {
+  const idle = { status: "idle", backgroundTasks: 0, text: "Done." };
+
+  it("reports only a finished turn the conversation started", () => {
+    assert.equal(shouldReport({ startedByConversation: true }, idle), true);
+    assert.equal(shouldReport({ startedByConversation: false }, idle), false);
+    assert.equal(shouldReport(undefined, idle), false);
+    assert.equal(shouldReport({ startedByConversation: true }, { ...idle, backgroundTasks: 1 }), false);
+    assert.equal(shouldReport({ startedByConversation: true }, { ...idle, status: "needs-you" }), false);
+    assert.equal(shouldReport({ startedByConversation: true }, { ...idle, text: " " }), false);
+  });
+
+  it("declares the receiver's permission class so a bypassing conversation doesn't hold it", () => {
+    assert.equal((reportMessage("t1", "Fix it", "Done.\n", "bypassPermissions").origin as { fromMode: string }).fromMode, "bypass");
+    assert.equal((reportMessage("t1", "Fix it", "Done.\n", "default").origin as { fromMode: string }).fromMode, "prompting");
+    assert.equal(reportMessage("t1", "Fix it", "Done.\n", "default").text, 'Report from thread "Fix it":\n\nDone.');
   });
 });

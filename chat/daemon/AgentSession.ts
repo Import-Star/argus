@@ -1,4 +1,4 @@
-import { createSdkMcpServer, getSessionMessages, query, tool, type PermissionResult, type PermissionUpdate, type Query, type RewindFilesResult, type SDKMessage, type SDKUserMessage, type SessionCronSummary, type SlashCommand, type StopHookInput } from "@anthropic-ai/claude-agent-sdk";
+import { createSdkMcpServer, getSessionMessages, query, tool, type PermissionResult, type PermissionUpdate, type Query, type RewindFilesResult, type SDKMessage, type SDKMessageOrigin, type SDKUserMessage, type SessionCronSummary, type SlashCommand, type StopHookInput } from "@anthropic-ai/claude-agent-sdk";
 import { randomUUID } from "crypto";
 import * as fs from "fs";
 import * as os from "os";
@@ -162,10 +162,10 @@ export class AgentSession {
   private aliases = new Map<string, string>();
   private turnFiles = new Set<string>();
   private readonly queue = new MessageQueue({
-    submit: (entry) => this.input.push(this.userMessage(entry.uuid, entry.text, entry.images)),
+    submit: (entry) => this.input.push(this.userMessage(entry.uuid, entry.text, entry.images, entry.origin)),
     cancel: (uuid) => this.cancelQueued(uuid),
     interrupt: () => this.interrupt().catch((error) => this.options.log(`interrupt ${this.sessionId}: ${error instanceof Error ? error.message : String(error)}`)),
-    started: (entry) => this.emit({ type: "sdk", sessionId: this.sessionId, message: this.userMessage(entry.uuid, entry.text, entry.images) }),
+    started: (entry) => this.emit({ type: "sdk", sessionId: this.sessionId, message: this.userMessage(entry.uuid, entry.text, entry.images, entry.origin) }),
     changed: (items) => this.emit({ type: "queue", sessionId: this.sessionId, items })
   });
   public readonly shell: ShellRunner;
@@ -329,7 +329,7 @@ export class AgentSession {
       tool("list_threads", "List this project's threads with their id, title, state and last message.", {}, async () => ({ content: [{ type: "text", text: await threads.list() }] })),
       tool(
         "message_thread",
-        "Send a message to one of this project's threads, e.g. a follow-up. Threads don't report back: check progress with list_threads. Use the id from list_threads or start_thread.",
+        "Send a message to one of this project's threads, e.g. a follow-up. A thread reports its last message back to you when a turn you started ends. Use the id from list_threads or start_thread.",
         { threadId: z.string().min(1), text: z.string().min(1) },
         async ({ threadId, text }) => ({ content: [{ type: "text", text: await threads.message(threadId, text) }] })
       )
@@ -424,15 +424,15 @@ export class AgentSession {
     return [...this.pending.values()].map((entry) => entry.request);
   }
 
-  public send(prompt: string, images: { mediaType: string; data: string }[] = []): void {
+  public send(prompt: string, images: { mediaType: string; data: string }[] = [], origin?: SDKMessageOrigin): void {
     const text = [this.shell.takeHeld(), prompt].filter(Boolean).join("\n\n");
     this.start();
     if (this.meta.status === "working" || this.meta.status === "needs-you") {
-      this.queue.add(text, images);
+      this.queue.add(text, images, origin);
       return;
     }
     this.turnFiles = new Set();
-    const message = this.userMessage(randomUUID(), text, images);
+    const message = this.userMessage(randomUUID(), text, images, origin);
     this.input.push(message);
     // The SDK doesn't echo prompts back, so the transcript gets them from here.
     this.emit({ type: "sdk", sessionId: this.sessionId, message });
@@ -447,7 +447,7 @@ export class AgentSession {
     this.queue.act(id, action, text);
   }
 
-  private userMessage(uuid: string, text: string, images: { mediaType: string; data: string }[]): SDKUserMessage {
+  private userMessage(uuid: string, text: string, images: { mediaType: string; data: string }[], origin: SDKMessageOrigin = { kind: "human" }): SDKUserMessage {
     const content = [
       ...images.map((image) => ({ type: "image" as const, source: { type: "base64" as const, media_type: image.mediaType, data: image.data } })),
       { type: "text" as const, text }
@@ -458,7 +458,7 @@ export class AgentSession {
       session_id: this.sessionId,
       message: { role: "user", content: images.length > 0 ? content : text },
       parent_tool_use_id: null,
-      origin: { kind: "human" }
+      origin
     } as SDKUserMessage;
   }
 

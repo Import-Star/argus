@@ -1,4 +1,4 @@
-import { REVIEW_PROMPT_START, SHOW_HTML_TOOL, type SDKMessage } from "../../src/chat/protocol";
+import { REVIEW_PROMPT_START, SHOW_HTML_TOOL, THREAD_REPORT_START, type SDKMessage } from "../../src/chat/protocol";
 import { findingsFromText } from "./findings";
 import { isPlainOutput } from "../../src/chat/commandOutput";
 import { cleanUserText, splitShell } from "../../src/chat/conversationText";
@@ -399,11 +399,18 @@ export function buildItems(messages: SDKMessage[]): Item[] {
     blocks(content)
       .filter((block) => block.type === "tool_result")
       .forEach((block) => waiting.get(str(block.tool_use_id))?.({ text: resultText(block.content), isError: block.is_error === true, data: message.toolUseResult ?? message.tool_use_result }));
-    const origin = message.origin as { kind?: string } | undefined;
-    if (message.isSynthetic || message.isMeta || (origin && origin.kind !== "human")) {
+    if (message.isSynthetic || message.isMeta) {
       return;
     }
     const { text: raw, images } = userContent(content);
+    if (raw.startsWith(THREAD_REPORT_START)) {
+      items.push({ kind: "note", id: str(message.uuid) || `u${items.length}`, text: raw.split("\n")[0].replace(/:$/, ""), tone: "muted" });
+      return;
+    }
+    const origin = message.origin as { kind?: string } | undefined;
+    if (origin && origin.kind !== "human") {
+      return;
+    }
     const { blocks: shells, rest: text } = splitShell(raw);
     shells.forEach((block, index) => {
       const output = [block.stdout, block.stderr].map((part) => part.trim()).filter(Boolean).join("\n");

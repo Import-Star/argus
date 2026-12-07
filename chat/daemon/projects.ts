@@ -1,9 +1,9 @@
 import { randomUUID } from "crypto";
 import * as fs from "fs";
-import { getSessionInfo, getSessionMessages } from "@anthropic-ai/claude-agent-sdk";
+import { getSessionInfo, getSessionMessages, type SDKMessageOrigin } from "@anthropic-ai/claude-agent-sdk";
 import type { OpenOptions } from "../../src/chat/daemonProtocol.ts";
-import type { ChatMeta, EffortLevel } from "../../src/chat/protocol.ts";
-import { addThread, listThreads, readThread, removeThread, threadSetup, type ArgusProject } from "../../src/services/argusProjects.ts";
+import { threadReportText, type ChatMeta, type EffortLevel } from "../../src/chat/protocol.ts";
+import { addThread, listThreads, readThread, removeThread, threadSetup, type ArgusProject, type ProjectThread } from "../../src/services/argusProjects.ts";
 import { textOf } from "../../src/chat/conversationText.ts";
 import { readClaudeSettings } from "../../src/services/claudeSettings.ts";
 import { pathKey } from "../../src/services/paths.ts";
@@ -20,7 +20,7 @@ export interface StartThreadRequest {
 export interface ThreadSession {
   meta: Pick<ChatMeta, "status" | "title">;
   lastMessage?: string;
-  send(prompt: string): void;
+  send(prompt: string, images?: { mediaType: string; data: string }[], origin?: SDKMessageOrigin): void;
   syncName(name: string): void;
 }
 
@@ -46,6 +46,37 @@ function lastReply(messages: unknown[]): string | undefined {
   return undefined;
 }
 
+// A session the daemon opens itself takes the opener's claude path, env and idle time and Claude Code's settings for its folder.
+export function sessionOptions(base: OpenOptions, sessionId: string, cwd: string, resume: boolean, fields: Pick<OpenOptions, "title" | "model" | "effort">): OpenOptions {
+  const claude = readClaudeSettings(cwd);
+  return {
+    claudePath: base.claudePath,
+    env: base.env,
+    idleMinutes: base.idleMinutes,
+    hiddenModels: base.hiddenModels,
+    textOnly: base.textOnly,
+    chrome: base.chrome,
+    ...fields,
+    sessionId,
+    cwd,
+    resume,
+    additionalDirectories: [],
+    permissionMode: claude.permissionMode ?? "default",
+    remoteControlAtStartup: claude.remoteControlAtStartup,
+    color: undefined
+  };
+}
+
+// A thread reports when it ends a turn the project conversation started, with nothing left running and something to say.
+export function shouldReport(thread: ProjectThread | undefined, state: { status: string; backgroundTasks: number; text?: string }): boolean {
+  return thread?.startedByConversation === true && state.status === "idle" && state.backgroundTasks === 0 && Boolean(state.text?.trim());
+}
+
+// Argus sends the report, so it declares the receiver's own permission class: an undeclared sender is held while the receiver bypasses permissions.
+export function reportMessage(threadId: string, title: string, body: string, receiverMode: string): { text: string; origin: SDKMessageOrigin } {
+  return { text: threadReportText(title, body.trim()), origin: { kind: "peer", from: threadId, name: title, fromMode: receiverMode === "bypassPermissions" ? "bypass" : "prompting" } };
+}
+
 // What the project conversation's tools do. Threads get the conversation's own claude path, env and idle time.
 export function projectThreads(base: OpenOptions, host: ThreadHost, project: () => ArgusProject | undefined, root?: string) {
   const current = (): ArgusProject => {
@@ -56,25 +87,7 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
     return found;
   };
 
-  const open = (sessionId: string, cwd: string, resume: boolean, fields: Pick<OpenOptions, "title" | "model" | "effort">): ThreadSession => {
-    const claude = readClaudeSettings(cwd);
-    return host.open({
-      claudePath: base.claudePath,
-      env: base.env,
-      idleMinutes: base.idleMinutes,
-      hiddenModels: base.hiddenModels,
-      textOnly: base.textOnly,
-      chrome: base.chrome,
-      ...fields,
-      sessionId,
-      cwd,
-      resume,
-      additionalDirectories: [],
-      permissionMode: claude.permissionMode ?? "default",
-      remoteControlAtStartup: claude.remoteControlAtStartup,
-      color: undefined
-    });
-  };
+  const open = (sessionId: string, cwd: string, resume: boolean, fields: Pick<OpenOptions, "title" | "model" | "effort">): ThreadSession => host.open(sessionOptions(base, sessionId, cwd, resume, fields));
 
   const projectFolder = (folders: string[], requested: string | undefined): { folder: string } | { error: string } => {
     const folder = requested ? folders.find((allowed) => pathKey(allowed) === pathKey(requested)) : undefined;

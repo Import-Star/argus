@@ -5,7 +5,7 @@ export const MAX_INSTRUCTIONS = 16_000;
 const cap = (value: string) => (value.length > MAX_INSTRUCTIONS ? `${value.slice(0, MAX_INSTRUCTIONS)}\n[Cut off at ${MAX_INSTRUCTIONS} characters.]` : value);
 
 const ROLES: Record<ProjectRole, string> = {
-  conversation: "This chat is the project conversation: the place the user hands the project tasks.",
+  conversation: "This chat is the project conversation: the place the user hands the project tasks. A message that starts with \"Report from thread\" is a thread's last message, sent by Argus, not typed by the user: tell the user what it says, and follow up only as the user or the project instructions say.",
   thread: "This chat is a thread of the project: one task, in its own session."
 };
 
