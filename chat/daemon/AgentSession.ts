@@ -448,7 +448,7 @@ export class AgentSession {
   }
 
   private beginTurn(report = false): void {
-    this.reportTurn = report;
+    this.reportTurn ||= report;
     this.turnReply = undefined;
   }
 

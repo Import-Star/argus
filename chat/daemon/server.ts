@@ -9,7 +9,7 @@ import { killProcessTree } from "../../src/chat/processTree";
 import { hasTranscript } from "../host/restore";
 import { projectOfSession, readThread } from "../../src/services/argusProjects";
 import { AgentSession } from "./AgentSession";
-import { projectThreads, reportMessage, sessionOptions, shouldReport } from "./projects";
+import { projectThreads, reportBody, reportMessage, sessionOptions, shouldReport } from "./projects";
 
 const EXIT_GRACE_MS = 10_000;
 const MAX_LOG_BYTES = 5 * 1024 * 1024;
@@ -133,7 +133,8 @@ function forEach(entry: Entry, frame: DaemonFrame): void {
 function closeSession(entry: Entry): void {
   const { sessionId } = entry.session;
   clearTimeout(entry.idleTimer);
-  closedOptions.set(sessionId, { ...entry.options, permissionMode: entry.session.meta.permissionMode, resume: true });
+  const { meta } = entry.session;
+  closedOptions.set(sessionId, { ...entry.options, model: meta.model, effort: meta.effort, permissionMode: meta.permissionMode, additionalDirectories: entry.session.additionalDirectories, resume: true });
   entry.session.dispose();
   entries.delete(sessionId);
   for (const client of entry.subscribers) {
@@ -187,9 +188,10 @@ function createEntry(options: OpenOptions): Entry {
     forEach(entry, { event: "message", sessionId, message, state: json === entry.lastState ? undefined : state });
     entry.lastState = json;
     if (message.type === "meta") {
+      reportBack(entry);
       checkIdle(entry);
       checkRestart();
-    } else if (message.type === "sdk" && message.message.type === "result") {
+    } else if (message.type === "sdk" && (message.message.type === "result" || (message.message.type === "system" && message.message.subtype === "background_tasks_changed"))) {
       reportBack(entry);
     }
   });
@@ -203,7 +205,7 @@ function reportBack(entry: Entry): void {
   const { session } = entry;
   const membership = projectOfSession(session.sessionId);
   const thread = membership?.role === "thread" ? readThread(membership.project.id, session.sessionId) : undefined;
-  if (!membership || !thread || !shouldReport({ reportTurn: session.reportTurn, status: session.meta.status, backgroundTasks: session.runningBackgroundTasks, text: session.turnReply })) {
+  if (!membership || !thread || !shouldReport({ reportTurn: session.reportTurn, status: session.meta.status, backgroundTasks: session.runningBackgroundTasks })) {
     return;
   }
   const { project } = membership;
@@ -214,7 +216,8 @@ function reportBack(entry: Entry): void {
   }
   try {
     const conversation = entries.get(target)?.session ?? openDetached(closedOptions.get(target) ?? sessionOptions(entry.options, target, cwd, true, { title: `${project.name} conversation`, model: project.conversationModel }));
-    const report = reportMessage(session.sessionId, session.meta.title ?? thread.title ?? "Untitled", session.turnReply as string, session.meta.permissionMode);
+    const body = reportBody({ status: session.meta.status, text: session.turnReply, error: session.meta.error });
+    const report = reportMessage(session.sessionId, session.meta.title ?? thread.title ?? "Untitled", body, conversation.meta.permissionMode);
     conversation.send(report.text, [], report.origin);
     session.reportTurn = false;
     log(`report ${session.sessionId} to ${target}`);

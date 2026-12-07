@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { describe, it } from "node:test";
-import { projectThreads, reportMessage, shouldReport, type ThreadHost, type ThreadSession } from "../chat/daemon/projects.ts";
+import { projectThreads, reportBody, reportMessage, shouldReport, type ThreadHost, type ThreadSession } from "../chat/daemon/projects.ts";
 import type { OpenOptions } from "../src/chat/daemonProtocol.ts";
 import { addThread, createProject, listThreads, readThread } from "../src/services/argusProjects.ts";
 
@@ -108,17 +108,23 @@ describe("project conversation tools", () => {
 });
 
 describe("thread reports", () => {
-  const idle = { reportTurn: true, status: "idle", backgroundTasks: 0, text: "Done." };
+  const idle = { reportTurn: true, status: "idle", backgroundTasks: 0 };
 
   it("reports only a finished turn the conversation started", () => {
     assert.equal(shouldReport(idle), true);
     assert.equal(shouldReport({ ...idle, reportTurn: false }), false);
     assert.equal(shouldReport({ ...idle, backgroundTasks: 1 }), false);
     assert.equal(shouldReport({ ...idle, status: "needs-you" }), false);
-    assert.equal(shouldReport({ ...idle, text: " " }), false);
+    assert.equal(shouldReport({ ...idle, status: "error" }), true);
   });
 
-  it("declares the thread's own permission class", () => {
+  it("says why a failed or silent turn has no message", () => {
+    assert.equal(reportBody({ status: "idle", text: " Done. " }), "Done.");
+    assert.match(reportBody({ status: "error", error: "spawn failed" }), /stopped with an error: spawn failed/);
+    assert.match(reportBody({ status: "idle" }), /ended without a message/);
+  });
+
+  it("declares the recipient's permission class", () => {
     assert.equal((reportMessage("t1", "Fix it", "Done.\n", "bypassPermissions").origin as { fromMode: string }).fromMode, "bypass");
     assert.equal((reportMessage("t1", "Fix it", "Done.\n", "default").origin as { fromMode: string }).fromMode, "prompting");
     assert.equal(reportMessage("t1", "Fix it", "Done.\n", "default").text, 'Report from thread "Fix it":\n\nDone.');

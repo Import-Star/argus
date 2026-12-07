@@ -32,12 +32,11 @@ It is a local copy of Claude Code's cloud Projects, so a chat on this machine ca
   thread's folder must be one of the project's folders. `message_thread` says when a message was only queued because
   the thread is working or waiting on an approval.
 - A thread reports back only for a turn the project conversation started (with `start_thread` or `message_thread`).
-  When that turn ends with no background task still running, Argus sends the thread's last message to the conversation
+  When that turn ends or fails with no background task still running, Argus sends the thread's last message (or a line saying it stopped) to the conversation
   as a report, once, and the conversation tells you what it says. Typing into a thread yourself starts a turn that
-  doesn't report. If the conversation has been closed, Argus reopens it in the background to receive the report, so it
+  doesn't report, and doesn't cancel a report the conversation is owed. If the conversation has been closed, Argus reopens it in the background to receive the report, so it
   works with no window open. The transcript shows a report as one line, `Report from thread "<title>"`.
-  The report carries the thread's own permission class, so a conversation that bypasses permissions holds a report
-  from a thread that doesn't until you release it.
+  The report carries the conversation's own permission class, so one that bypasses permissions still receives it.
 - A project is removed by deleting its folder. **Archive** in the Projects tab hides it from the list instead.
 - A fork of a project chat stays in the project. A chat that isn't in a project behaves as before.
 

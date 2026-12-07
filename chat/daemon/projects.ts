@@ -67,14 +67,19 @@ export function sessionOptions(base: OpenOptions, sessionId: string, cwd: string
   };
 }
 
-// A thread reports when it ends a turn the project conversation started, with nothing left running and something to say.
-export function shouldReport(state: { reportTurn: boolean; status: string; backgroundTasks: number; text?: string }): boolean {
-  return state.reportTurn && state.status === "idle" && state.backgroundTasks === 0 && Boolean(state.text?.trim());
+// A thread reports when it ends or fails a turn the project conversation started, with nothing left running.
+export function shouldReport(state: { reportTurn: boolean; status: string; backgroundTasks: number }): boolean {
+  return state.reportTurn && (state.status === "idle" || state.status === "error") && state.backgroundTasks === 0;
 }
 
-// Declares the thread's own permission class, so the SDK holds a prompting thread's report at a conversation that bypasses permissions.
-export function reportMessage(threadId: string, title: string, body: string, senderMode: string): { text: string; origin: SDKMessageOrigin } {
-  return { text: threadReportText(title, body.trim()), origin: { kind: "peer", from: threadId, name: title, fromMode: senderMode === "bypassPermissions" ? "bypass" : "prompting" } };
+// What the report says: the thread's last message, or why it has none.
+export function reportBody(state: { status: string; text?: string; error?: string }): string {
+  return state.text?.trim() || (state.status === "error" ? `The thread stopped with an error: ${state.error ?? "unknown"}.` : "The thread's turn ended without a message.");
+}
+
+// The daemon sends this itself, so it declares the recipient's permission class: the SDK would otherwise hold it at a conversation that bypasses permissions, with nothing in Argus to release it.
+export function reportMessage(threadId: string, title: string, body: string, recipientMode: string): { text: string; origin: SDKMessageOrigin } {
+  return { text: threadReportText(title, body.trim()), origin: { kind: "peer", from: threadId, name: title, fromMode: recipientMode === "bypassPermissions" ? "bypass" : "prompting" } };
 }
 
 // What the project conversation's tools do. Threads get the conversation's own claude path, env and idle time.
@@ -109,7 +114,7 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
       const claude = readClaudeSettings(folder);
       const sessionId = randomUUID();
       const { model, effort } = threadSetup(project, { model: request.model, effort: request.effort }, claude);
-      addThread(id, sessionId, { title: request.title, cwd: folder, model, effort, }, root);
+      addThread(id, sessionId, { title: request.title, cwd: folder, model, effort }, root);
       let session: ThreadSession;
       try {
         session = open(sessionId, folder, false, { title: request.title, model, effort });
