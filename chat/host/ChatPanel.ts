@@ -377,7 +377,7 @@ export class ChatPanel implements vscode.Disposable {
   private aside(session: ChatSession): SideQuestion {
     let aside = this.asides.get(session.sessionId);
     if (!aside) {
-      aside = new SideQuestion({ sessionId: session.sessionId, cwd: session.meta.cwd, ...this.manager.sideQuestionDefaults(session.meta.cwd), emit: (message) => this.post(message) });
+      aside = new SideQuestion({ sessionId: session.sessionId, cwd: session.meta.cwd, ...this.manager.sideQuestionDefaults(session.meta.cwd), additionalDirectories: session.additionalDirectories, emit: (message) => this.post(message) });
       this.asides.set(session.sessionId, aside);
     }
     return aside;
