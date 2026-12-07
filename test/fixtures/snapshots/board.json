@@ -47,6 +47,7 @@
               "pending": "Bash terraform plan -target=module.billing"
             },
             "column": "needs-you",
+            "needsYouRank": 0,
             "repo": "platform",
             "open": true,
             "read": true,
@@ -105,6 +106,7 @@
               "pending": "Bash yarn workspace @acme/auth test mfa --runInBand"
             },
             "column": "needs-you",
+            "needsYouRank": 0,
             "repo": "acme",
             "open": true,
             "read": true,
@@ -142,6 +144,7 @@
               "pending": "Which migration strategy should I use?"
             },
             "column": "needs-you",
+            "needsYouRank": 1,
             "repo": "acme",
             "open": true,
             "read": true,
@@ -177,6 +180,29 @@
           },
           {
             "record": {
+              "sessionId": "b11",
+              "cwd": "/work/supportal",
+              "startedAt": "@now-86400000",
+              "updatedAt": "@now-60000",
+              "stateSince": "@now-360000",
+              "state": "done",
+              "prs": [],
+              "title": "Why are nightly exports slow?",
+              "lastMessage": "The export runs one database query per customer, so 4,200 customers means 4,200 queries."
+            },
+            "column": "needs-you",
+            "needsYouRank": 4,
+            "repo": "supportal",
+            "open": true,
+            "read": false,
+            "interrupted": false,
+            "archivedManually": false,
+            "prs": [],
+            "timers": [],
+            "chips": []
+          },
+          {
+            "record": {
               "sessionId": "b3",
               "cwd": "/work/platform",
               "startedAt": "@now-86400000",
@@ -188,6 +214,7 @@
               "lastMessage": "The runbook now lists the eviction alert, its threshold and the first three checks."
             },
             "column": "needs-you",
+            "needsYouRank": 3,
             "repo": "platform",
             "open": true,
             "read": false,

@@ -145,8 +145,13 @@
       for (const card of this.state.cards) {
         if (!grouped.has(card.record.sessionId)) items.push({ lead: card, members: [card], column: card.column, since: card.record.stateSince, latest: latestOf(card) });
       }
-      for (const item of items) item.repo = item.lead.repo;
-      return items.sort((a, b) => b.latest - a.latest);
+      for (const item of items) {
+        item.repo = item.lead.repo;
+        // A group sits where its most urgent member would.
+        item.rank = item.column === "needs-you" ? Math.min(...item.members.filter((member) => member.column === "needs-you").map((member) => member.needsYouRank ?? 0)) : 0;
+      }
+      // "Needs you" lists approvals, then questions, then finished turns; every column is newest first within that.
+      return items.sort((a, b) => a.rank - b.rank || b.latest - a.latest);
     },
 
     // The cards behind a row: all of a group's members, or just the card.

@@ -65,6 +65,8 @@ A sidebar view (the Argus icon in the activity bar) groups your Claude Code sess
 
 - A session stopped mid-turn (Esc, a crash or a closed tab) shows as **interrupted** in **Needs you**, so you know
   to resume it.
+- **Needs you** lists a tool waiting for approval first, then a question, then an interrupted session, then a
+  finished turn that wrote or edited a file or opened a PR, then a finished turn that only replied in text.
 - The activity bar badge counts sessions that need you. A status bar item shows how many there are and the longest
   wait; click it to jump to one.
 - Open a session from its card: it opens in Argus chat, resuming the session.

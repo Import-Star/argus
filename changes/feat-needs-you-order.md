@@ -1,0 +1,1 @@
+- Order **Needs you** by what each card needs: a tool waiting for approval, then a question, then an interrupted session, then a finished turn that wrote a file or opened a PR, then a finished turn that only replied in text.
