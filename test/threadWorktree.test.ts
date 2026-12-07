@@ -8,7 +8,7 @@ import { projectThreads, type ThreadHost } from "../chat/daemon/projects.ts";
 import type { OpenOptions } from "../src/chat/daemonProtocol.ts";
 import { createProject, listThreads, writeProject } from "../src/services/argusProjects.ts";
 import { isLinkedWorktree } from "../src/services/paths.ts";
-import { createThreadWorktree, worktreeSlug } from "../src/services/threadWorktree.ts";
+import { createThreadWorktree, removeThreadWorktree, worktreeSlug } from "../src/services/threadWorktree.ts";
 
 function repo(): string {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "argus-wt-"));
@@ -36,6 +36,23 @@ describe("thread worktrees", () => {
     assert.ok("path" in first && isLinkedWorktree(first.path));
   });
 
+  it("keeps the worktrees out of git status, and removes one with its branch", async () => {
+    const folder = repo();
+    const made = await createThreadWorktree(folder, "Fix");
+    assert.ok("path" in made);
+    assert.equal(execFileSync("git", ["status", "--short"], { cwd: folder }).toString(), "");
+    await removeThreadWorktree(folder, made);
+    assert.ok(!fs.existsSync(made.path));
+    assert.equal(execFileSync("git", ["branch", "--list", made.branch], { cwd: folder }).toString(), "");
+  });
+
+  it("refuses a folder inside a repo but not at its top level", async () => {
+    const folder = repo();
+    fs.mkdirSync(path.join(folder, "pkg"));
+    const result = await createThreadWorktree(path.join(folder, "pkg"), "x");
+    assert.ok("error" in result && /top level/.test(result.error));
+  });
+
   it("reports git's error outside a repo", async () => {
     const result = await createThreadWorktree(fs.mkdtempSync(path.join(os.tmpdir(), "argus-wt-")), "x");
     assert.ok("error" in result && /Could not create a worktree/.test(result.error));
@@ -55,5 +72,18 @@ describe("thread worktrees", () => {
     await tools.message(listThreads(project.id, root)[0], "more");
     assert.equal(opened[1].cwd, opened[0].cwd);
     assert.equal(opened[1].resume, true);
+  });
+
+  it("start_thread removes the new worktree when the thread fails to open", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "argus-wt-root-"));
+    const folder = repo();
+    const project = createProject({ name: "Acme", goal: "", folders: [folder] }, root);
+    project.worktrees = true;
+    writeProject(project, root);
+    const host: ThreadHost = { live: () => undefined, open: () => { throw new Error("boom"); } };
+    const tools = projectThreads({ claudePath: "claude", env: {} } as unknown as OpenOptions, host, () => project, root);
+    await assert.rejects(tools.start({ title: "Fix it", prompt: "go" }), /boom/);
+    assert.ok(!fs.existsSync(path.join(folder, ".claude", "worktrees", "fix-it")));
+    assert.equal(execFileSync("git", ["branch", "--list", "argus/fix-it"], { cwd: folder }).toString(), "");
   });
 });

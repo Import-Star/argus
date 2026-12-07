@@ -8,7 +8,7 @@ import { addThread, listThreads, readThread, removeThread, threadSetup, type Arg
 import { textOf } from "../../src/chat/conversationText.ts";
 import { readClaudeSettings } from "../../src/services/claudeSettings.ts";
 import { pathKey } from "../../src/services/paths.ts";
-import { createThreadWorktree } from "../../src/services/threadWorktree.ts";
+import { createThreadWorktree, removeThreadWorktree } from "../../src/services/threadWorktree.ts";
 
 export interface StartThreadRequest {
   title: string;
@@ -127,8 +127,9 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
       }
       let { folder } = found;
       let worktree = "";
+      let created: Awaited<ReturnType<typeof createThreadWorktree>> | undefined;
       if (project.worktrees) {
-        const created = await createThreadWorktree(folder, request.title);
+        created = await createThreadWorktree(folder, request.title);
         if ("error" in created) {
           return created.error;
         }
@@ -144,6 +145,9 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
         session = open(sessionId, folder, false, { title: request.title, model, effort });
       } catch (error) {
         removeThread(id, sessionId, root);
+        if (created && "path" in created) {
+          await removeThreadWorktree(found.folder, created);
+        }
         throw error;
       }
       session.syncName(request.title);

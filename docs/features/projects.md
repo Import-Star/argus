@@ -39,8 +39,10 @@ It is a local copy of Claude Code's cloud Projects, so a chat on this machine ca
   The report carries the thread's own permission class. A conversation that bypasses permissions gets a short note instead when the thread doesn't, because the SDK would hold the report with no way to release it; use `list_threads` to read the thread's last message. A thread you stop reports that it was stopped.
 - **Worktree per thread** (a switch in the Projects tab's **Settings**, `worktrees` in `project.json`, off by default):
   `start_thread` first runs `git worktree add` in the thread's folder, on a new `argus/<title>` branch from its current
-  commit at `<folder>/.claude/worktrees/<title>`, and starts the thread there. A repeated title gets a number. If the
-  folder isn't a git repo, or git fails, the tool returns git's error and starts no thread. Archiving the chat offers to
+  commit at `<folder>/.claude/worktrees/<title>`, and starts the thread there. A repeated title gets a number. Argus
+  adds `.claude/worktrees/` to the repo's `.git/info/exclude`, so the main checkout stays clean. If the folder isn't the
+  top level of a git repo, or git fails, the tool returns an error and starts no thread; if the thread then fails to
+  open, its worktree and branch are removed. Archiving the chat offers to
   remove the worktree as for any session. Setup a fresh checkout needs (installs, env files) belongs in the project's instructions.
 - A project is removed by deleting its folder. **Archive** in the Projects tab hides it from the list instead.
 - A fork of a project chat stays in the project. A chat that isn't in a project behaves as before.

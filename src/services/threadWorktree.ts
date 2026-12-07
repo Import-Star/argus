@@ -13,6 +13,23 @@ async function branchExists(folder: string, branch: string): Promise<boolean> {
   return git(folder, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]).then(() => true, () => false);
 }
 
+// Keeps `.claude/worktrees/` out of `git status` and `git add -A` in the main checkout without touching a tracked file.
+async function ignoreWorktrees(folder: string): Promise<void> {
+  const exclude = path.join(path.resolve(folder, (await git(folder, ["rev-parse", "--git-common-dir"])).stdout.trim()), "info", "exclude");
+  const entry = ".claude/worktrees/";
+  const current = fs.readFileSync(exclude, { encoding: "utf8", flag: "a+" });
+  if (!current.split(/\r?\n/).includes(entry)) {
+    fs.mkdirSync(path.dirname(exclude), { recursive: true });
+    fs.appendFileSync(exclude, `${current && !current.endsWith("\n") ? "\n" : ""}${entry}\n`);
+  }
+}
+
+// Removes a worktree and its branch after the thread it was made for failed to open.
+export async function removeThreadWorktree(folder: string, worktree: { path: string; branch: string }): Promise<void> {
+  await git(folder, ["worktree", "remove", "--force", worktree.path]).catch(() => undefined);
+  await git(folder, ["branch", "-D", worktree.branch]).catch(() => undefined);
+}
+
 // Adds a worktree for a thread at `<folder>/.claude/worktrees/<slug>` (where cards already recognise one) on a new `argus/<slug>` branch from HEAD, with a number added when either is taken.
 export async function createThreadWorktree(folder: string, title: string): Promise<{ path: string; branch: string } | { error: string }> {
   const slug = worktreeSlug(title);
@@ -25,7 +42,11 @@ export async function createThreadWorktree(folder: string, title: string): Promi
     dir = path.join(folder, ".claude", "worktrees", name);
   }
   try {
+    if ((await git(folder, ["rev-parse", "--show-prefix"])).stdout.trim()) {
+      return { error: `${folder} is inside a git repo but is not its top level, so a thread worktree can't start there. Use the repo root as the project folder.` };
+    }
     await git(folder, ["worktree", "add", "-b", branch, dir]);
+    await ignoreWorktrees(folder);
   } catch (error) {
     const { stderr } = error as { stderr?: string };
     return { error: `Could not create a worktree in ${folder}: ${(stderr || (error as Error).message).trim()}` };
