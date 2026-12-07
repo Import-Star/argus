@@ -14,9 +14,9 @@ import type { PanelKind } from "../../src/chat/panels";
 import type { NewAgentRequest, SessionState } from "../../src/chat/daemonProtocol";
 import { countMcpIssues, toMcpServers, type McpStatus } from "../../src/chat/panels/mcp";
 import { isSignInError, signedOut } from "../../src/chat/claudeLogin";
-import { PROJECT_TOOLS, type projectThreads } from "./projects";
+import { PROJECT_TOOLS, textOfContent, type projectThreads } from "./projects";
 import { projectPrompt } from "../../src/chat/projectPrompt";
-import { isProjectNote, notesDir, projectOfSession, readInstructions, readMemoryIndex } from "../../src/services/argusProjects";
+import { addThread, isProjectNote, notesDir, projectOfSession, readInstructions, readMemoryIndex, readThread } from "../../src/services/argusProjects";
 import { uniquePaths } from "../../src/services/paths";
 import { MAX_WIDGET_HEIGHT, SHOW_HTML_TOOL, WIDGET_SCRIPT_HOSTS, type ChatMeta, type ChatStatus, type EffortLevel, type HostMessage, type PermissionDecision, type PermissionMode, type PermissionRequest, type QueuedMessage } from "../../src/chat/protocol";
 
@@ -42,7 +42,6 @@ export interface AgentSessionOptions {
   refreshPanel(kind: PanelKind): void;
   // Returns false when no window has this chat open to start the agent.
   newAgent(request: NewAgentRequest): boolean;
-  // The project conversation's thread tools.
   threads?: ReturnType<typeof projectThreads>;
 }
 
@@ -155,7 +154,6 @@ export class AgentSession {
   private pendingName?: string;
   private sentName?: string;
   private backgroundTasks = 0;
-  // The result text of the last finished turn.
   public lastMessage?: string;
   // When the current Claude process started; until one starts, when the chat was created.
   public processStartedAt = Date.now();
@@ -496,12 +494,14 @@ export class AgentSession {
     this.start();
     await this.q?.setModel(model);
     this.update({ model });
+    this.saveThread({ model });
   }
 
   public async setEffort(effort: EffortLevel): Promise<void> {
     this.start();
     await this.q?.applyFlagSettings({ effortLevel: effort });
     this.update({ effort });
+    this.saveThread({ effort });
   }
 
   // Saved through the CLI's own settings writer, the same way /effort does. Settings files have no "max" level.
@@ -611,6 +611,15 @@ export class AgentSession {
 
   public rename(title: string): void {
     this.update({ title });
+    this.saveThread({ title });
+  }
+
+  // A project thread's file keeps what a resume needs after the daemon closes the session.
+  private saveThread(fields: { title?: string; model?: string; effort?: string }): void {
+    const membership = projectOfSession(this.sessionId);
+    if (membership?.role === "thread") {
+      addThread(membership.project.id, this.sessionId, { ...readThread(membership.project.id, this.sessionId), ...fields });
+    }
   }
 
   // Other agents address a session by its Claude Code name, so keep it equal to the Argus title.
@@ -710,6 +719,8 @@ export class AgentSession {
       this.trackSignIn(message.error, message.message.model);
       this.trackEdits(message.message.content);
       this.markResponse(message.parent_tool_use_id);
+      const text = message.parent_tool_use_id ? "" : textOfContent(message.message.content);
+      this.lastMessage = text || this.lastMessage;
     } else if (message.type === "system" && message.subtype === "init") {
       this.update({ model: this.modelValue(message.model), permissionMode: message.permissionMode });
     } else if (message.type === "system" && message.subtype === "commands_changed") {
@@ -724,7 +735,6 @@ export class AgentSession {
       this.historyLoaded = undefined;
       this.options.resume = true;
       this.markResponse(null);
-      this.lastMessage = message.subtype === "success" ? message.result : this.lastMessage;
       this.queue.turnEnded();
       this.setStatus(this.pending.size > 0 ? "needs-you" : "idle");
       void this.loadContext();

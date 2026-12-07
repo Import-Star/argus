@@ -110,7 +110,9 @@ function checkExit(): void {
 }
 
 function checkRestart(): void {
-  if (nextScript && [...entries.values()].every((entry) => entry.session.stoppable)) {
+  // A window-less thread waiting on a prompt nobody sees can't hold the restart; message_thread resumes it.
+  const restartable = (entry: Entry) => entry.session.stoppable || (entry.subscribers.size === 0 && entry.session.meta.status === "needs-you");
+  if (nextScript && [...entries.values()].every(restartable)) {
     log("restarting: every session is idle");
     shutdown(0);
   }

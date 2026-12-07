@@ -40,7 +40,8 @@ describe("project conversation tools", () => {
     assert.equal(opened[0].resume, false);
     assert.deepEqual(sent, ["Fix the bug"]);
     assert.deepEqual(named, ["Fix it"]);
-    assert.equal(opened[0].textOnly, false);
+    assert.equal(opened[0].textOnly, true);
+    assert.equal(opened[0].chrome, true);
     assert.deepEqual(readThread(project.id, id, root), { title: "Fix it", cwd: folder, model: "haiku", effort: opened[0].effort, startedByConversation: true });
   });
 
@@ -66,6 +67,15 @@ describe("project conversation tools", () => {
     await tools.message("s1", "hi");
     assert.equal(opened[0].model, "haiku");
     assert.equal(opened[0].effort, "low");
+  });
+
+  it("runs a thread in the project's own spelling of the folder and lists its live title", async () => {
+    const { folder, opened, tools, live } = setup();
+    await tools.start({ title: "Fix it", prompt: "go", folder: `${folder}${path.sep}` });
+    assert.equal(opened[0].cwd, folder);
+    const [, id] = (await tools.list()).match(/^- (\S+) "Fix it"/) ?? [];
+    live.set(id, { meta: { status: "idle", title: "Renamed" }, lastMessage: "Done", send: () => {}, syncName: () => {} });
+    assert.match(await tools.list(), /"Renamed" \(idle\): Done/);
   });
 
   it("refuses an id that points outside the threads folder", async () => {

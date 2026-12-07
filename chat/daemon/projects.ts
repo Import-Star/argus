@@ -1,6 +1,6 @@
 import { randomUUID } from "crypto";
 import * as fs from "fs";
-import { getSessionMessages } from "@anthropic-ai/claude-agent-sdk";
+import { getSessionInfo, getSessionMessages } from "@anthropic-ai/claude-agent-sdk";
 import type { OpenOptions } from "../../src/chat/daemonProtocol.ts";
 import type { ChatMeta, EffortLevel } from "../../src/chat/protocol.ts";
 import { addThread, listThreads, readThread, removeThread, type ArgusProject } from "../../src/services/argusProjects.ts";
@@ -17,7 +17,7 @@ export interface StartThreadRequest {
 
 // The part of AgentSession the tools use, so they can run against a stand-in.
 export interface ThreadSession {
-  meta: Pick<ChatMeta, "status">;
+  meta: Pick<ChatMeta, "status" | "title">;
   lastMessage?: string;
   send(prompt: string): void;
   syncName(name: string): void;
@@ -34,14 +34,16 @@ export const PROJECT_TOOLS = new Set(["start_thread", "list_threads", "message_t
 
 const STATES: Record<string, string> = { working: "working", "needs-you": "waiting on you", idle: "idle", starting: "working", ended: "stopped", error: "stopped" };
 
+export function textOfContent(content: unknown): string {
+  return Array.isArray(content) ? content.flatMap((part: { type?: string; text?: string }) => (part.type === "text" && part.text ? [part.text] : [])).join("\n") : "";
+}
+
 function textOf(messages: unknown[]): string | undefined {
   for (const message of [...messages].reverse()) {
     const { type, message: body } = message as { type?: string; message?: { content?: unknown } };
-    if (type === "assistant" && Array.isArray(body?.content)) {
-      const text = body.content.flatMap((part: { type?: string; text?: string }) => (part.type === "text" && part.text ? [part.text] : [])).join("\n");
-      if (text) {
-        return text;
-      }
+    const text = type === "assistant" ? textOfContent(body?.content) : "";
+    if (text) {
+      return text;
     }
   }
   return undefined;
@@ -64,8 +66,8 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
       env: base.env,
       idleMinutes: base.idleMinutes,
       hiddenModels: base.hiddenModels,
-      textOnly: false,
-      chrome: undefined,
+      textOnly: base.textOnly,
+      chrome: base.chrome,
       ...fields,
       sessionId,
       cwd,
@@ -80,9 +82,10 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
   return {
     async start(request: StartThreadRequest): Promise<string> {
       const { folders, threadModel, threadEffort, id } = current();
-      const folder = request.folder ?? folders[0];
-      if (!folder || !folders.some((allowed) => pathKey(allowed) === pathKey(folder))) {
-        return folders.length > 0 ? `${folder ?? "No folder"} is not one of the project's folders: ${folders.join(", ")}.` : "The project has no folders, so a thread has nowhere to run. Ask the user to add one.";
+      const requested = request.folder ?? folders[0];
+      const folder = requested ? folders.find((allowed) => pathKey(allowed) === pathKey(requested)) : undefined;
+      if (!folder) {
+        return folders.length > 0 ? `${requested ?? "No folder"} is not one of the project's folders: ${folders.join(", ")}.` : "The project has no folders, so a thread has nowhere to run. Ask the user to add one.";
       }
       if (!fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory()) {
         return `No folder at ${folder}.`;
@@ -111,7 +114,8 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
           const session = host.live(sessionId);
           const cwd = thread?.cwd ?? folders[0];
           const last = session?.lastMessage ?? (cwd ? textOf(await getSessionMessages(sessionId, { dir: cwd }).catch(() => [])) : undefined);
-          return `- ${sessionId} "${thread?.title ?? "Untitled"}" (${session ? (STATES[session.meta.status] ?? session.meta.status) : "not running"}): ${last?.trim().slice(0, 500) ?? "no message yet"}`;
+          const title = session?.meta.title ?? thread?.title ?? (cwd ? (await getSessionInfo(sessionId, { dir: cwd }).catch(() => undefined))?.summary : undefined);
+          return `- ${sessionId} "${title ?? "Untitled"}" (${session ? (STATES[session.meta.status] ?? session.meta.status) : "not running"}): ${last?.trim().slice(0, 500) ?? "no message yet"}`;
         })
       );
       return rows.length > 0 ? rows.join("\n") : "No threads yet.";
