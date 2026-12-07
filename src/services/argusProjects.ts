@@ -25,6 +25,9 @@ export interface ProjectThread {
   title?: string;
   // The folder the thread runs in, so a thread the daemon has closed can be resumed.
   cwd?: string;
+  // The model and effort the thread started with, so a resume after the daemon closed it keeps them.
+  model?: string;
+  effort?: string;
   // Whether the project conversation started the thread's current turn, and so wants its report.
   startedByConversation?: boolean;
 }
@@ -128,7 +131,7 @@ export function removeThread(projectId: string, sessionId: string, root = PROJEC
 
 export function readThread(projectId: string, sessionId: string, root = PROJECTS_DIR): ProjectThread | undefined {
   const raw = readJson(threadFile(projectId, sessionId, root));
-  return raw && { title: text(raw.title), cwd: text(raw.cwd), startedByConversation: raw.startedByConversation === true };
+  return raw && { title: text(raw.title), cwd: text(raw.cwd), model: text(raw.model), effort: text(raw.effort), startedByConversation: raw.startedByConversation === true };
 }
 
 export function listThreads(projectId: string, root = PROJECTS_DIR): string[] {

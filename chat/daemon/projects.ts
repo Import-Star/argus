@@ -20,6 +20,7 @@ export interface ThreadSession {
   meta: Pick<ChatMeta, "status">;
   lastMessage?: string;
   send(prompt: string): void;
+  syncName(name: string): void;
 }
 
 export interface ThreadHost {
@@ -59,7 +60,12 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
   const open = (sessionId: string, cwd: string, resume: boolean, fields: Pick<OpenOptions, "title" | "model" | "effort">): ThreadSession => {
     const claude = readClaudeSettings(cwd);
     return host.open({
-      ...base,
+      claudePath: base.claudePath,
+      env: base.env,
+      idleMinutes: base.idleMinutes,
+      hiddenModels: base.hiddenModels,
+      textOnly: false,
+      chrome: undefined,
       ...fields,
       sessionId,
       cwd,
@@ -83,9 +89,13 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
       }
       const claude = readClaudeSettings(folder);
       const sessionId = randomUUID();
-      addThread(id, sessionId, { title: request.title, cwd: folder, startedByConversation: true }, root);
+      const model = request.model ?? threadModel ?? claude.model;
+      const effort = request.effort ?? (threadEffort as EffortLevel | undefined) ?? claude.effort;
+      addThread(id, sessionId, { title: request.title, cwd: folder, model, effort, startedByConversation: true }, root);
       try {
-        open(sessionId, folder, false, { title: request.title, model: request.model ?? threadModel ?? claude.model, effort: request.effort ?? (threadEffort as EffortLevel | undefined) ?? claude.effort }).send(request.prompt);
+        const session = open(sessionId, folder, false, { title: request.title, model, effort });
+        session.syncName(request.title);
+        session.send(request.prompt);
       } catch (error) {
         removeThread(id, sessionId, root);
         throw error;
@@ -114,7 +124,7 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
         return `${threadId} is not a thread of this project. Use list_threads for the ids.`;
       }
       const cwd = thread.cwd ?? folders[0];
-      const session = host.live(threadId) ?? (cwd ? open(threadId, cwd, true, { title: thread.title }) : undefined);
+      const session = host.live(threadId) ?? (cwd ? open(threadId, cwd, true, { title: thread.title, model: thread.model, effort: thread.effort as EffortLevel | undefined }) : undefined);
       if (!session) {
         return "The thread has no folder to resume in.";
       }

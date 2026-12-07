@@ -14,21 +14,22 @@ function setup() {
   const project = createProject({ name: "Acme", goal: "", folders: [folder] }, root);
   const opened: OpenOptions[] = [];
   const sent: string[] = [];
+  const named: string[] = [];
   const live = new Map<string, ThreadSession>();
   const host: ThreadHost = {
     live: (id) => live.get(id),
     open: (options) => {
       opened.push(options);
-      return { meta: { status: "idle" }, send: (text) => sent.push(text) };
+      return { meta: { status: "idle" }, send: (text) => sent.push(text), syncName: (name) => named.push(name) };
     }
   };
-  const base = { claudePath: "claude", env: {}, hiddenModels: [], idleMinutes: 60, textOnly: false } as unknown as OpenOptions;
-  return { root, folder, project, opened, sent, live, tools: projectThreads(base, host, () => project, root) };
+  const base = { claudePath: "claude", env: {}, hiddenModels: [], idleMinutes: 60, textOnly: true, chrome: true, model: "opus", effort: "max" } as unknown as OpenOptions;
+  return { root, folder, project, opened, sent, named, live, tools: projectThreads(base, host, () => project, root) };
 }
 
 describe("project conversation tools", () => {
   it("starts a thread in a project folder and refuses another folder", async () => {
-    const { root, folder, project, opened, sent, tools } = setup();
+    const { root, folder, project, opened, sent, named, tools } = setup();
     assert.match(await tools.start({ title: "Elsewhere", prompt: "x", folder: os.tmpdir() }), /not one of the project's folders/);
     assert.equal(opened.length, 0);
     await tools.start({ title: "Fix it", prompt: "Fix the bug", model: "haiku" });
@@ -38,16 +39,21 @@ describe("project conversation tools", () => {
     assert.equal(opened[0].model, "haiku");
     assert.equal(opened[0].resume, false);
     assert.deepEqual(sent, ["Fix the bug"]);
-    assert.deepEqual(readThread(project.id, id, root), { title: "Fix it", cwd: folder, startedByConversation: true });
+    assert.deepEqual(named, ["Fix it"]);
+    assert.equal(opened[0].textOnly, false);
+    assert.deepEqual(readThread(project.id, id, root), { title: "Fix it", cwd: folder, model: "haiku", effort: opened[0].effort, startedByConversation: true });
   });
 
   it("resumes a thread the daemon has closed and rejects an unknown id", async () => {
     const { root, project, opened, sent, tools } = setup();
-    await tools.start({ title: "Fix it", prompt: "go" });
+    await tools.start({ title: "Fix it", prompt: "go", model: "haiku" });
     const [id] = listThreads(project.id, root);
+    const effort = opened[0].effort;
     opened.length = 0;
     await tools.message(id, "also add a test");
     assert.equal(opened[0].resume, true);
+    assert.equal(opened[0].model, "haiku");
+    assert.equal(opened[0].effort, effort);
     assert.deepEqual(sent.at(-1), "also add a test");
     assert.match(await tools.message("nope", "hi"), /not a thread of this project/);
   });
