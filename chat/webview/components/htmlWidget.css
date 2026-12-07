@@ -16,3 +16,22 @@
 .html-widget-source .code-block {
   margin: 0;
 }
+
+.html-widget.full {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  border-radius: 0;
+  background: var(--vscode-editor-background);
+}
+
+.html-widget.full iframe {
+  flex: 1;
+}
+
+.html-widget.full .html-widget-source {
+  flex: 1;
+  overflow: auto;
+}
