@@ -31,6 +31,20 @@ export function groupThreads<T extends GroupableCard>(cards: T[]): { id: ThreadG
   return THREAD_GROUPS.map((group) => ({ ...group, cards: cards.filter((card) => threadGroup(card) === group.id) })).filter((group) => group.cards.length > 0);
 }
 
+// Keeps the first `max` cards in group order, so the cut falls on the last group (Resolved) first.
+export function limitGroups<G extends { cards: unknown[] }>(groups: G[], max: number): G[] {
+  let left = max;
+  const kept: G[] = [];
+  for (const group of groups) {
+    const cards = group.cards.slice(0, left);
+    left -= cards.length;
+    if (cards.length > 0) {
+      kept.push({ ...group, cards });
+    }
+  }
+  return kept;
+}
+
 export interface ProjectSnapshot {
   project: ArgusProject;
   threadIds: string[];

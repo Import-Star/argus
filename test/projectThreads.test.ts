@@ -5,7 +5,7 @@ import * as path from "node:path";
 import { describe, it } from "node:test";
 import type { PrSummary, SessionColumn } from "../src/types.ts";
 import { addThread, createProject, writeProject } from "../src/services/argusProjects.ts";
-import { groupThreads, indexProjects, threadGroup } from "../src/services/projectThreads.ts";
+import { groupThreads, indexProjects, limitGroups, threadGroup } from "../src/services/projectThreads.ts";
 
 const card = (column: SessionColumn, prs: string[] = []) => ({ column, prs: prs.map((state) => ({ state }) as PrSummary) });
 
@@ -38,5 +38,14 @@ describe("indexProjects", () => {
     assert.equal(membership.get("t1")?.role, "thread");
     assert.equal(membership.get("c1")?.role, "conversation");
     assert.equal(membership.get("other"), undefined);
+  });
+});
+
+describe("limitGroups", () => {
+  it("cuts Resolved before threads that need action", () => {
+    const cards = [...Array(5).fill(0).map(() => card("archived")), card("needs-you")];
+    const kept = limitGroups(groupThreads(cards), 2);
+    assert.deepEqual(kept.map((group) => group.cards.length), [1, 1]);
+    assert.equal(threadGroup(kept[0].cards[0] as ReturnType<typeof card>), "waiting");
   });
 });

@@ -6,7 +6,7 @@ import { ArchiveCleanupRegistry, archiveManyWithCleanup } from "../services/arch
 import { ChatDetailsRegistry } from "../services/chatDetails";
 import { openSession } from "../services/openSession";
 import { ArgusProject, notesDir, PROJECTS_DIR, readProject, writeProject } from "../services/argusProjects";
-import { groupThreads, indexProjects, ProjectIndex, waitingReason } from "../services/projectThreads";
+import { groupThreads, limitGroups, indexProjects, ProjectIndex, waitingReason } from "../services/projectThreads";
 import { SessionStore } from "../services/SessionStore";
 
 type FromWebview =
@@ -89,13 +89,14 @@ export function createProjectsTab(
       }
       const ids = index.projects.find((entry) => entry.project.id === member.project.id)?.threadIds ?? [];
       const threads = byRecency(sessions.cardsFor(ids));
-      const shown = threads.slice(0, MAX_DETAIL_THREADS);
-      const items: ChatDetailsItem[] = groupThreads(shown).flatMap((group) => [
+      const groups = limitGroups(groupThreads(threads), MAX_DETAIL_THREADS);
+      const shownCount = groups.reduce((sum, group) => sum + group.cards.length, 0);
+      const items: ChatDetailsItem[] = groups.flatMap((group) => [
         { type: "note", text: group.label },
         ...group.cards.map((thread): ChatDetailsItem => ({ type: "button", id: `open-${thread.record.sessionId}`, label: thread.record.title || "New chat" }))
       ]);
-      if (threads.length > shown.length) {
-        items.push({ type: "note", text: `${threads.length - shown.length} older threads in the Projects tab.` });
+      if (threads.length > shownCount) {
+        items.push({ type: "note", text: `${threads.length - shownCount} older threads in the Projects tab.` });
       }
       return [{ id: "threads", title: "Threads", items: items.length > 0 ? items : [{ type: "note", text: "No threads yet. Ask the conversation to start one." }] }];
     },
