@@ -145,9 +145,16 @@ export function isProjectNote(projectId: string, file: string, root = PROJECTS_D
     try {
       return fs.realpathSync(target);
     } catch {
+      if (fs.lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink()) {
+        throw new Error("dangling symlink");
+      }
       return path.join(real(path.dirname(target)), path.basename(target));
     }
   };
-  const relative = path.relative(pathKey(real(notesDir(projectId, root))), pathKey(real(path.resolve(file))));
-  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
+  try {
+    const relative = path.relative(pathKey(real(notesDir(projectId, root))), pathKey(real(path.resolve(file))));
+    return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
+  } catch {
+    return false;
+  }
 }

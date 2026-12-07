@@ -55,6 +55,10 @@ describe("project store", () => {
     fs.symlinkSync(os.tmpdir(), path.join(notes, "link"));
     assert.ok(!isProjectNote("acme", path.join(notes, "link", "a.md"), dir));
     assert.ok(isProjectNote("acme", path.join(notes, "new", "a.md"), dir));
+    fs.symlinkSync(path.join(os.tmpdir(), "argus-missing-target.md"), path.join(notes, "dangling.md"));
+    fs.symlinkSync(path.join(os.tmpdir(), "argus-missing-dir"), path.join(notes, "dlink"));
+    assert.ok(!isProjectNote("acme", path.join(notes, "dangling.md"), dir));
+    assert.ok(!isProjectNote("acme", path.join(notes, "dlink", "a.md"), dir));
   });
 });
 

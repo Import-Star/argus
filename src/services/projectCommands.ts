@@ -34,7 +34,11 @@ export function registerProjectCommands(context: vscode.ExtensionContext, chat: 
     if (!name) {
       return;
     }
-    const goal = (await vscode.window.showInputBox({ prompt: "What is the project for? (optional)" }))?.trim() ?? "";
+    const goalInput = await vscode.window.showInputBox({ prompt: "What is the project for? (optional)" });
+    if (goalInput === undefined) {
+      return;
+    }
+    const goal = goalInput.trim();
     const folders = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: true, openLabel: "Add Project Folders", title: "Folders the project's chats can work in (optional)" });
     const project = createProject({ name, goal, folders: (folders ?? []).map((folder) => folder.fsPath) });
     const choice = await vscode.window.showInformationMessage(`Argus: created project ${project.name}.`, "Edit Instructions", "New Chat");

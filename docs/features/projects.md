@@ -19,6 +19,9 @@ It is a local copy of Claude Code's cloud Projects, so a chat on this machine ca
   chat in the project should know as a note in the project's `memory` folder. Writing there doesn't ask for
   approval. Claude Code's own `CLAUDE.md` and memory still apply as usual.
 - Changing the instructions changes new chats only. A chat that has already started keeps the setup it began with.
+- A project's `project.json` can set `threadModel` and `threadEffort` (an effort level such as `high`); new chats in the
+  project use them, and unset ones follow your usual defaults. Edit the file by hand until the Projects tab lands.
+- A project is removed by deleting its folder.
 - A fork of a project chat stays in the project. A chat that isn't in a project behaves as before.
 
 Projects live in `~/.claude/argus/projects/<id>/`: `project.json`, `instructions.md`, `memory/` and one file per

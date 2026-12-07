@@ -226,7 +226,10 @@ export class AgentSession {
     this.options.resume ||= hasTranscript(this.sessionId);
     const { cwd, resume, claudePath, model, effort, permissionMode, log } = this.options;
     const membership = projectOfSession(this.sessionId);
-    const additionalDirectories = membership ? uniquePaths([...this.options.additionalDirectories, ...membership.project.folders, notesDir(membership.project.id)]) : this.options.additionalDirectories;
+    if (membership) {
+      this.options.additionalDirectories = uniquePaths([...this.options.additionalDirectories, ...membership.project.folders, notesDir(membership.project.id)]);
+    }
+    const { additionalDirectories } = this.options;
     this.q = query({
       prompt: this.input,
       options: {
