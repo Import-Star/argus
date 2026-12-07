@@ -125,6 +125,14 @@ export function readThread(projectId: string, sessionId: string, root = PROJECTS
   return raw && { title: text(raw.title), startedByConversation: raw.startedByConversation === true };
 }
 
+export function listThreads(projectId: string, root = PROJECTS_DIR): string[] {
+  try {
+    return fs.readdirSync(path.join(projectDir(projectId, root), "threads")).filter((file) => file.endsWith(".json")).map((file) => file.slice(0, -".json".length));
+  } catch {
+    return [];
+  }
+}
+
 // The project a session belongs to, by its thread file or as the project conversation.
 export function projectOfSession(sessionId: string, root = PROJECTS_DIR): { project: ArgusProject; role: ProjectRole } | undefined {
   for (const project of listProjects(root)) {

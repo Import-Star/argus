@@ -9,6 +9,7 @@ import { AttentionStatusBar } from "./providers/AttentionStatusBar";
 import { ControlCenter } from "./providers/ControlCenter";
 import { SessionTreeProvider } from "./providers/SessionTreeProvider";
 import { createPluginsTab } from "./providers/PluginsTab";
+import { createProjectsTab } from "./providers/ProjectsTab";
 import { createSessionsTab } from "./providers/SessionsTab";
 import { createSettingsTab } from "./providers/SettingsTab";
 import { ComposeMonitor } from "./services/ComposeMonitor";
@@ -103,6 +104,11 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   const sessionsTab = createSessionsTab(context.extensionUri, sessions, chips, archiveCleanup, chat, tracking);
   const sessionsTabHandle = api.registerTab(sessionsTab.tab);
   sessionsTab.attach(sessionsTabHandle);
+
+  const projectsTab = createProjectsTab(context.extensionUri, sessions, archiveCleanup, chips);
+  const projectsTabHandle = api.registerTab(projectsTab.tab);
+  projectsTab.attach(projectsTabHandle);
+  context.subscriptions.push(projectsTabHandle, ...projectsTab.disposables);
 
   const settingsTab = createSettingsTab(context);
   const settingsTabHandle = api.registerTab(settingsTab.tab);

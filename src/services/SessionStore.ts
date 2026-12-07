@@ -117,6 +117,17 @@ export class SessionStore implements vscode.Disposable {
     });
   }
 
+  // Cards for the given sessions whatever window they belong to; the board's own cards are limited to this window.
+  public cardsFor(sessionIds: Iterable<string>): SessionCard[] {
+    const wanted = new Set(sessionIds);
+    const state = this.readBoardState();
+    const registry = this.readRegistry();
+    return this.readRecords()
+      .filter((record) => wanted.has(record.sessionId))
+      .map((record) => this.toCard(record, registry.get(record.sessionId), state))
+      .filter((card): card is SessionCard => card !== undefined);
+  }
+
   public needsYou(): SessionCard[] {
     return this.cards.filter((card) => card.column === "needs-you");
   }

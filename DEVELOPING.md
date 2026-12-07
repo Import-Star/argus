@@ -94,9 +94,10 @@ src/providers/
   AttentionNotifier.ts            notifications when a session needs you or finishes
   SettingsTab.ts                  the Settings tab: package.json settings in, user-level edits out
   PluginsTab.ts                   the Plugins tab: marketplace and installed plugins, install/update/uninstall
+  ProjectsTab.ts                  the Projects tab: projects and their threads grouped by state; also registers the project label chip on board cards
   UsageStatusBar.ts               Claude plan usage status bar item
 src/services/
-  SessionStore.ts                 merges hook records + Claude Code's session registry into cards and columns
+  SessionStore.ts                 merges hook records + Claude Code's session registry into cards and columns; `cardsFor(ids)` builds cards outside the window scope, which the Projects tab needs
   TranscriptIndex.ts              reads transcripts incrementally for per-card token use and transcript search
   HookInstaller.ts                edits ~/.claude/settings.json, copies the hook script
   GhPrSyncService.ts              PR state through the gh CLI, exposed to plugins as api.prs
@@ -106,6 +107,7 @@ src/services/
   chatExtensions.ts               plugin scripts that run in the chat webview (registerChatExtension)
   search.ts                       Argus search over chats and plugin items (registerSearchSource)
   argusProjects.ts                projects on disk (~/.claude/argus/projects): project.json, instructions, notes, threads; no vscode import; tested modules import siblings with a `.ts` extension
+  projectThreads.ts               thread state groups for the Projects tab and the in-memory session-to-project index; no vscode import
   importChats.ts                  builds session records from existing Claude Code transcripts (Import Existing Claude Chats)
   PrLinkParser.ts                 PR URL parsing, exposed as api.prs.parse
   UsageService.ts                 Claude plan usage, reads from Anthropic's OAuth endpoint
@@ -117,6 +119,7 @@ hooks/session-tracker.ts         runs inside Claude Code hooks, writes session J
 media/host.js, styles.css        Control Center webview shell: tab switching, shared CSS classes, timers
 media/sessions.js                the Sessions tab: board, search, keyboard shortcuts, multi-select
 media/settings.js, settings.css  the Settings tab
+media/projects.js, projects.css  the Projects tab
 media/welcome.js                 Welcome page buttons
 media/search.js, search.css      the search overlay, loaded by the Control Center and bundled into the chat webview
 chat/host/ChatSession.ts         window-side stand-in for a chat: forwards its calls to the daemon

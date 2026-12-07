@@ -6,7 +6,7 @@ glance, know which ones are waiting on you, and work with them in Argus's own ch
 - **Sessions board**: every session sorted into **Needs you**, **Working**, **Scheduled**, **Idle**, **PR open** and
   **Archived**, updating live as Claude works.
 - **Chat**: sessions open in Argus's own chat, with permission prompts, plan approvals, rewind, fork and review.
-- **Projects**: start chats that share a goal, instructions, notes and folders.
+- **Projects**: start chats that share a goal, instructions, notes and folders, and see them grouped by state.
 - **Notifications**: when a session needs permission, asks a question or finishes, with a button straight to it.
 - **PRs and worktrees**: each card shows the PRs and git worktrees the session made, including PRs its sub-agents
   and workflow agents open.
@@ -101,7 +101,7 @@ already in front of you. Set `argus.notifications` to `input` (permission and qu
 
 ### Control Center
 
-Run **Argus: Open Control Center** for the full-size view. It holds the Sessions tab, a tab for each
+Run **Argus: Open Control Center** for the full-size view. It holds the Sessions tab, a Projects tab, a tab for each
 installed plugin, and a Settings tab. On top of the sidebar, the Sessions tab has:
 
 - Columns side by side. Press `g` (or click **by repo**) to split them into one row per repo, with repos that
@@ -260,7 +260,7 @@ machine. Full page: [Projects](docs/features/projects.md).
   project's `instructions.md` in the editor; the first 16,000 characters reach Claude.
 - New chats are told the goal, the instructions and the notes index, and save shared notes to the project's `memory`
   folder without asking for approval. A fork of a project chat stays in the project. Changes to the setup always reach new chats; a started chat may pick them up when it restarts or compacts. A chat outside a project is unchanged.
-- Set `threadModel` and `threadEffort` in a project's `project.json` to pick the model and effort for its new chats; unset follows your defaults. Delete the project's folder to remove it.
+- The **Projects** tab in the Control Center lists projects and groups each one's chats as Ready for review, Waiting on you, Working, Idle and Resolved (resolve archives a chat). Its **Settings** edit the name, goal, folders and the model and effort for new chats (`threadModel` and `threadEffort` in `project.json`); unset follows your defaults. Project chats carry a project label on their Sessions board card. **Archive** hides a project; delete its folder to remove it.
 - Projects are stored in `~/.claude/argus/projects/<id>/` (`project.json`, `instructions.md`, `memory/`, `threads/`).
 
 ### Search
