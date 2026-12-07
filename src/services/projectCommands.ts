@@ -54,6 +54,12 @@ export function registerProjectCommands(context: vscode.ExtensionContext, chat: 
       await chat.host?.openInProject(id);
     }
   });
+  register("argus.projects.openConversation", async (arg) => {
+    const id = await pickProject(arg);
+    if (id) {
+      await chat.host?.openConversation(id);
+    }
+  });
   register("argus.projects.editInstructions", async (arg) => {
     const id = await pickProject(arg);
     if (id) {

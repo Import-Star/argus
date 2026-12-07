@@ -23,6 +23,8 @@ export interface ArgusProject {
 // One file per thread, so the daemon adding a thread never overwrites a window's edit of another.
 export interface ProjectThread {
   title?: string;
+  // The folder the thread runs in, so a thread the daemon has closed can be resumed.
+  cwd?: string;
   // Whether the project conversation started the thread's current turn, and so wants its report.
   startedByConversation?: boolean;
 }
@@ -122,7 +124,7 @@ export function addThread(projectId: string, sessionId: string, thread: ProjectT
 
 export function readThread(projectId: string, sessionId: string, root = PROJECTS_DIR): ProjectThread | undefined {
   const raw = readJson(threadFile(projectId, sessionId, root));
-  return raw && { title: text(raw.title), startedByConversation: raw.startedByConversation === true };
+  return raw && { title: text(raw.title), cwd: text(raw.cwd), startedByConversation: raw.startedByConversation === true };
 }
 
 export function listThreads(projectId: string, root = PROJECTS_DIR): string[] {

@@ -22,6 +22,13 @@ It is a local copy of Claude Code's cloud Projects, so a chat on this machine ca
 - A project's thread model and effort (an effort level such as `high`) can be set in the Projects tab's **Settings**
   or in `project.json` as `threadModel` and `threadEffort`; new chats in the project use them, and unset ones follow
   your usual defaults.
+- **Argus: Open Project Conversation** opens the project's one conversation, creating it the first time. It is a normal chat
+  with three extra tools: `start_thread` starts a chat in one of the project's folders with a first message,
+  `list_threads` shows each thread's state and last message, and `message_thread` sends a thread a message. Ask it to
+  take a task and it starts a thread for it. These tools run without asking, and only this chat has them. Threads run
+  in Argus's background process, so they keep going when you close the window, and use your usual permission mode: a
+  thread that needs approval waits under **Waiting on you**. A thread's folder must be one of the project's folders.
+  Threads don't report back to the conversation yet.
 - A project is removed by deleting its folder. **Archive** in the Projects tab hides it from the list instead.
 - A fork of a project chat stays in the project. A chat that isn't in a project behaves as before.
 

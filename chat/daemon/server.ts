@@ -7,7 +7,9 @@ import { daemonPaths } from "../../src/chat/daemonPaths";
 import { DAEMON_PROTOCOL, QUERY_UNSUPPORTED, SESSION_METHODS, encodeFrame, frameReader, type ClientFrame, type DaemonFrame, type HelloResult, type OpenOptions } from "../../src/chat/daemonProtocol";
 import { killProcessTree } from "../../src/chat/processTree";
 import { hasTranscript } from "../host/restore";
+import { projectOfSession } from "../../src/services/argusProjects";
 import { AgentSession } from "./AgentSession";
+import { projectThreads } from "./projects";
 
 const EXIT_GRACE_MS = 10_000;
 const MAX_LOG_BYTES = 5 * 1024 * 1024;
@@ -164,7 +166,7 @@ function createEntry(options: OpenOptions): Entry {
         send(client, { event: "newAgent", sessionId, request });
       }
       return Boolean(client);
-    } }),
+    }, threads: projectThreads(options, { live: (id) => entries.get(id)?.session, open: openDetached }, () => projectOfSession(sessionId)?.project) }),
     idleMinutes: options.idleMinutes,
     subscribers: new Set(),
     lastState: ""
@@ -182,6 +184,22 @@ function createEntry(options: OpenOptions): Entry {
   entries.set(sessionId, entry);
   log(`open ${sessionId} cwd=${options.cwd}`);
   return entry;
+}
+
+// Starts a session for a project thread with no window attached; the idle rule stops it once it's done.
+function openDetached(options: OpenOptions): AgentSession {
+  const existing = entries.get(options.sessionId);
+  const entry = existing ?? createEntry({ ...options, resume: options.resume && hasTranscript(options.sessionId) });
+  try {
+    entry.session.start();
+  } catch (error) {
+    if (!existing) {
+      closeSession(entry);
+    }
+    throw error;
+  }
+  clearTimeout(exitTimer);
+  return entry.session;
 }
 
 function sessionOf(sessionId: string): AgentSession {

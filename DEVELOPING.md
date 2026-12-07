@@ -107,6 +107,7 @@ src/services/
   chatExtensions.ts               plugin scripts that run in the chat webview (registerChatExtension)
   search.ts                       Argus search over chats and plugin items (registerSearchSource)
   argusProjects.ts                projects on disk (~/.claude/argus/projects): project.json, instructions, notes, threads; no vscode import; tested modules import siblings with a `.ts` extension
+  claudeSettings.ts               model, effort, permission mode and Remote Control read from Claude Code's settings files; shared by the host and the daemon
   projectThreads.ts               thread state groups for the Projects tab and the in-memory session-to-project index; no vscode import
   importChats.ts                  builds session records from existing Claude Code transcripts (Import Existing Claude Chats)
   PrLinkParser.ts                 PR URL parsing, exposed as api.prs.parse
@@ -125,6 +126,7 @@ media/search.js, search.css      the search overlay, loaded by the Control Cente
 chat/host/ChatSession.ts         window-side stand-in for a chat: forwards its calls to the daemon
 chat/host/daemonClient.ts        the window's connection to the daemon: spawn, hello, reconnect
 chat/daemon/AgentSession.ts      the session that runs the Agent SDK query
+chat/daemon/projects.ts          the project conversation's thread tools: start_thread, list_threads, message_thread; the daemon opens threads itself, with no window
 chat/daemon/server.ts            socket server, idle rule, restart when idle
 chat/daemon/main.ts              daemon entry point
 chat/webview/                    the chat UI (Preact), bundled by scripts/build-chat.mjs

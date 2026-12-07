@@ -260,6 +260,7 @@ machine. Full page: [Projects](docs/features/projects.md).
   project's `instructions.md` in the editor; the first 16,000 characters reach Claude.
 - New chats are told the goal, the instructions and the notes index, and save shared notes to the project's `memory`
   folder without asking for approval. A fork of a project chat stays in the project. Changes to the setup always reach new chats; a started chat may pick them up when it restarts or compacts. A chat outside a project is unchanged.
+- **Argus: Open Project Conversation** opens the project's one conversation, which has `start_thread`, `list_threads` and `message_thread` tools (run without asking) to start chats in the project's folders and message them. Threads keep running when the window closes. Reports back to the conversation aren't built yet.
 - The **Projects** tab in the Control Center lists projects and groups each one's chats as Ready for review, Waiting on you, Working, Idle and Resolved (resolve archives a chat). Its **Settings** edit the name, goal, folders and the model and effort for new chats (`threadModel` and `threadEffort` in `project.json`); unset follows your defaults. Project chats carry a project label on their Sessions board card. **Archive** hides a project; delete its folder to remove it.
 - Projects are stored in `~/.claude/argus/projects/<id>/` (`project.json`, `instructions.md`, `memory/`, `threads/`).
 
@@ -401,6 +402,7 @@ See [DEVELOPING.md](DEVELOPING.md#writing-a-plugin) for the API, the manifest an
 - **Argus: New Chat** (`argus.chat.new`)
 - **Argus: New Project** (`argus.projects.new`)
 - **Argus: New Chat in Project** (`argus.projects.newChat`)
+- **Argus: Open Project Conversation** (`argus.projects.openConversation`)
 - **Argus: Edit Project Instructions** (`argus.projects.editInstructions`)
 - **Argus: Install or Update Claude Code** (`argus.chat.installClaude`)
 - **Argus: Sign In to Claude** (`argus.chat.signIn`)

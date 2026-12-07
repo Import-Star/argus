@@ -14,6 +14,7 @@ import type { PanelKind } from "../../src/chat/panels";
 import type { NewAgentRequest, SessionState } from "../../src/chat/daemonProtocol";
 import { countMcpIssues, toMcpServers, type McpStatus } from "../../src/chat/panels/mcp";
 import { isSignInError, signedOut } from "../../src/chat/claudeLogin";
+import { PROJECT_TOOLS, type projectThreads } from "./projects";
 import { projectPrompt } from "../../src/chat/projectPrompt";
 import { isProjectNote, notesDir, projectOfSession, readInstructions, readMemoryIndex } from "../../src/services/argusProjects";
 import { uniquePaths } from "../../src/services/paths";
@@ -41,6 +42,8 @@ export interface AgentSessionOptions {
   refreshPanel(kind: PanelKind): void;
   // Returns false when no window has this chat open to start the agent.
   newAgent(request: NewAgentRequest): boolean;
+  // The project conversation's thread tools.
+  threads?: ReturnType<typeof projectThreads>;
 }
 
 // The SDK runtime has these, but sdk.d.ts doesn't declare them.
@@ -152,6 +155,8 @@ export class AgentSession {
   private pendingName?: string;
   private sentName?: string;
   private backgroundTasks = 0;
+  // The result text of the last finished turn.
+  public lastMessage?: string;
   // When the current Claude process started; until one starts, when the chat was created.
   public processStartedAt = Date.now();
   private historyLoaded?: Promise<SDKMessage[]>;
@@ -254,7 +259,7 @@ export class AgentSession {
         // SDK sessions leave the to-do tools off; the transcript's to-do card needs them.
         // Under the SDK's default "sdk-ts" entrypoint the CLI turns the Artifact tools off; the to-do tools are off by default too.
         env: { ...this.options.env, CLAUDE_CODE_ENTRYPOINT: "claude-vscode", CLAUDE_CODE_ENABLE_TODO_TOOLS: "1", CLAUDE_CODE_ENABLE_TASKS: "1", CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1" },
-        mcpServers: { argus: this.argusTools() },
+        mcpServers: { argus: this.argusTools(membership?.role === "conversation") },
         includePartialMessages: true,
         hooks: { Stop: [{ hooks: [async (input) => {
           this.sessionCrons = (input as StopHookInput).session_crons ?? this.sessionCrons;
@@ -264,7 +269,7 @@ export class AgentSession {
         // The widget is sandboxed away from the chat, files and network, so there's nothing to approve.
         // Notes are the project's shared memory, so writing one in default mode doesn't ask either.
         canUseTool: (toolName, input, { signal, suggestions, decisionReason, blockedPath, toolUseID }) =>
-          toolName === SHOW_HTML_TOOL || (membership && EDIT_TOOLS.has(toolName) && typeof input.file_path === "string" && isProjectNote(membership.project.id, input.file_path)) ? Promise.resolve({ behavior: "allow", updatedInput: input }) : this.ask({ toolName, input, suggestions, decisionReason, blockedPath, toolUseId: toolUseID, signal }),
+          toolName === SHOW_HTML_TOOL || PROJECT_TOOLS.has(toolName) || (membership && EDIT_TOOLS.has(toolName) && typeof input.file_path === "string" && isProjectNote(membership.project.id, input.file_path)) ? Promise.resolve({ behavior: "allow", updatedInput: input }) : this.ask({ toolName, input, suggestions, decisionReason, blockedPath, toolUseId: toolUseID, signal }),
         stderr: (data) => log(`[${this.sessionId}] ${data.trimEnd()}`)
       }
     });
@@ -278,7 +283,7 @@ export class AgentSession {
     }
   }
 
-  private argusTools() {
+  private argusTools(projectConversation: boolean) {
     const newAgent = tool(
       "new_agent",
       "Start another Argus chat agent with a first message. Use only when the user asks for another Argus agent. inThisChat true (they say \"in this chat\") adds it to this chat's side-by-side grid; false opens it in its own tab. Pass cwd only to start it somewhere else, e.g. a git worktree you created for it when the user wants it isolated. Pass model or effort only when the user asks for them; otherwise the new agent uses the user's defaults.",
@@ -308,7 +313,29 @@ export class AgentSession {
       },
       async () => ({ content: [{ type: "text", text: "Shown in the chat." }] })
     );
-    return createSdkMcpServer({ name: "argus", tools: [newAgent, showHtml] });
+    const { threads } = this.options;
+    const projectTools = projectConversation && threads ? [
+      tool(
+        "start_thread",
+        "Start a thread: a separate Argus chat that works on one task for this project and reports back here when it finishes a turn. A thread can't see this conversation, so the prompt must hold the whole task. It already has the project's instructions and notes. Pass folder only to run it in one of the project's folders other than the first; pass model or effort only when the user asks for them.",
+        {
+          title: z.string().min(1).describe("Short name for the thread."),
+          prompt: z.string().min(1).describe("The thread's first message: the whole task."),
+          folder: z.string().optional().describe("One of the project's folders; defaults to the first."),
+          model: z.string().min(1).optional().describe("Model alias or ID, e.g. opus, sonnet or haiku, or a full model ID."),
+          effort: z.enum(["low", "medium", "high", "xhigh", "max"]).optional()
+        },
+        async (request) => ({ content: [{ type: "text", text: await threads.start(request) }] })
+      ),
+      tool("list_threads", "List this project's threads with their id, title, state and last message.", {}, async () => ({ content: [{ type: "text", text: await threads.list() }] })),
+      tool(
+        "message_thread",
+        "Send a message to one of this project's threads, e.g. a follow-up or an answer to what it reported. Use the id from list_threads or start_thread.",
+        { threadId: z.string().min(1), text: z.string().min(1) },
+        async ({ threadId, text }) => ({ content: [{ type: "text", text: await threads.message(threadId, text) }] })
+      )
+    ] : [];
+    return createSdkMcpServer({ name: "argus", tools: [newAgent, showHtml, ...projectTools] });
   }
 
   // Session-only loops as of the last finished turn; undefined until the first one ends.
@@ -697,6 +724,7 @@ export class AgentSession {
       this.historyLoaded = undefined;
       this.options.resume = true;
       this.markResponse(null);
+      this.lastMessage = message.subtype === "success" ? message.result : this.lastMessage;
       this.queue.turnEnded();
       this.setStatus(this.pending.size > 0 ? "needs-you" : "idle");
       void this.loadContext();

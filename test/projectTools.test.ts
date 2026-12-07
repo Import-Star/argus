@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { describe, it } from "node:test";
+import { projectThreads, type ThreadHost, type ThreadSession } from "../chat/daemon/projects.ts";
+import type { OpenOptions } from "../src/chat/daemonProtocol.ts";
+import { createProject, listThreads, readThread } from "../src/services/argusProjects.ts";
+
+function setup() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "argus-tools-"));
+  const folder = path.join(root, "acme");
+  fs.mkdirSync(folder);
+  const project = createProject({ name: "Acme", goal: "", folders: [folder] }, root);
+  const opened: OpenOptions[] = [];
+  const sent: string[] = [];
+  const live = new Map<string, ThreadSession>();
+  const host: ThreadHost = {
+    live: (id) => live.get(id),
+    open: (options) => {
+      opened.push(options);
+      return { meta: { status: "idle" }, send: (text) => sent.push(text) };
+    }
+  };
+  const base = { claudePath: "claude", env: {}, hiddenModels: [], idleMinutes: 60, textOnly: false } as unknown as OpenOptions;
+  return { root, folder, project, opened, sent, live, tools: projectThreads(base, host, () => project, root) };
+}
+
+describe("project conversation tools", () => {
+  it("starts a thread in a project folder and refuses another folder", async () => {
+    const { root, folder, project, opened, sent, tools } = setup();
+    assert.match(await tools.start({ title: "Elsewhere", prompt: "x", folder: os.tmpdir() }), /not one of the project's folders/);
+    assert.equal(opened.length, 0);
+    await tools.start({ title: "Fix it", prompt: "Fix the bug", model: "haiku" });
+    const [id] = listThreads(project.id, root);
+    assert.equal(opened[0].sessionId, id);
+    assert.equal(opened[0].cwd, folder);
+    assert.equal(opened[0].model, "haiku");
+    assert.equal(opened[0].resume, false);
+    assert.deepEqual(sent, ["Fix the bug"]);
+    assert.deepEqual(readThread(project.id, id, root), { title: "Fix it", cwd: folder, startedByConversation: true });
+  });
+
+  it("resumes a thread the daemon has closed and rejects an unknown id", async () => {
+    const { root, project, opened, sent, tools } = setup();
+    await tools.start({ title: "Fix it", prompt: "go" });
+    const [id] = listThreads(project.id, root);
+    opened.length = 0;
+    await tools.message(id, "also add a test");
+    assert.equal(opened[0].resume, true);
+    assert.deepEqual(sent.at(-1), "also add a test");
+    assert.match(await tools.message("nope", "hi"), /not a thread of this project/);
+  });
+});

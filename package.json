@@ -175,6 +175,10 @@
         "title": "Argus: New Chat in Project"
       },
       {
+        "command": "argus.projects.openConversation",
+        "title": "Argus: Open Project Conversation"
+      },
+      {
         "command": "argus.projects.editInstructions",
         "title": "Argus: Edit Project Instructions"
       },

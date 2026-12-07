@@ -1,0 +1,121 @@
+import { randomUUID } from "crypto";
+import * as fs from "fs";
+import { getSessionMessages } from "@anthropic-ai/claude-agent-sdk";
+import type { OpenOptions } from "../../src/chat/daemonProtocol.ts";
+import type { ChatMeta, EffortLevel } from "../../src/chat/protocol.ts";
+import { addThread, listThreads, readThread, type ArgusProject } from "../../src/services/argusProjects.ts";
+import { readClaudeSettings } from "../../src/services/claudeSettings.ts";
+import { pathKey } from "../../src/services/paths.ts";
+
+export interface StartThreadRequest {
+  title: string;
+  prompt: string;
+  folder?: string;
+  model?: string;
+  effort?: EffortLevel;
+}
+
+// The part of AgentSession the tools use, so they can run against a stand-in.
+export interface ThreadSession {
+  meta: Pick<ChatMeta, "status">;
+  lastMessage?: string;
+  send(prompt: string): void;
+}
+
+export interface ThreadHost {
+  live(sessionId: string): ThreadSession | undefined;
+  // Opens the session in the daemon with no window attached, or returns the one already open.
+  open(options: OpenOptions): ThreadSession;
+}
+
+// The tools only exist in the project conversation, which has nobody to click Allow when a report wakes it.
+export const PROJECT_TOOLS = new Set(["start_thread", "list_threads", "message_thread"].map((name) => `mcp__argus__${name}`));
+
+const STATES: Record<string, string> = { working: "working", "needs-you": "waiting on you", idle: "idle", starting: "working", ended: "stopped", error: "stopped" };
+
+function textOf(messages: unknown[]): string | undefined {
+  for (const message of [...messages].reverse()) {
+    const { type, message: body } = message as { type?: string; message?: { content?: unknown } };
+    if (type === "assistant" && Array.isArray(body?.content)) {
+      const text = body.content.flatMap((part: { type?: string; text?: string }) => (part.type === "text" && part.text ? [part.text] : [])).join("\n");
+      if (text) {
+        return text;
+      }
+    }
+  }
+  return undefined;
+}
+
+// What the project conversation's tools do. Threads get the conversation's own claude path, env and idle time.
+export function projectThreads(base: OpenOptions, host: ThreadHost, project: () => ArgusProject | undefined, root?: string) {
+  const current = (): ArgusProject => {
+    const found = project();
+    if (!found) {
+      throw new Error("This project no longer exists.");
+    }
+    return found;
+  };
+
+  const open = (sessionId: string, cwd: string, resume: boolean, fields: Pick<OpenOptions, "title" | "model" | "effort">): ThreadSession => {
+    const claude = readClaudeSettings(cwd);
+    return host.open({
+      ...base,
+      ...fields,
+      sessionId,
+      cwd,
+      resume,
+      additionalDirectories: [],
+      permissionMode: claude.permissionMode ?? "default",
+      remoteControlAtStartup: claude.remoteControlAtStartup,
+      color: undefined
+    });
+  };
+
+  return {
+    async start(request: StartThreadRequest): Promise<string> {
+      const { folders, threadModel, threadEffort, id } = current();
+      const folder = request.folder ?? folders[0];
+      if (!folder || !folders.some((allowed) => pathKey(allowed) === pathKey(folder))) {
+        return folders.length > 0 ? `${folder ?? "No folder"} is not one of the project's folders: ${folders.join(", ")}.` : "The project has no folders, so a thread has nowhere to run. Ask the user to add one.";
+      }
+      if (!fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory()) {
+        return `No folder at ${folder}.`;
+      }
+      const claude = readClaudeSettings(folder);
+      const sessionId = randomUUID();
+      addThread(id, sessionId, { title: request.title, cwd: folder, startedByConversation: true }, root);
+      open(sessionId, folder, false, { title: request.title, model: request.model ?? threadModel ?? claude.model, effort: request.effort ?? (threadEffort as EffortLevel | undefined) ?? claude.effort }).send(request.prompt);
+      return `Started thread ${sessionId} "${request.title}" in ${folder}. Its report arrives here when it finishes a turn.`;
+    },
+
+    async list(): Promise<string> {
+      const { id, folders } = current();
+      const rows = await Promise.all(
+        listThreads(id, root).map(async (sessionId) => {
+          const thread = readThread(id, sessionId, root);
+          const session = host.live(sessionId);
+          const cwd = thread?.cwd ?? folders[0];
+          const last = session?.lastMessage ?? (cwd ? textOf(await getSessionMessages(sessionId, { dir: cwd }).catch(() => [])) : undefined);
+          return `- ${sessionId} "${thread?.title ?? "Untitled"}" (${session ? (STATES[session.meta.status] ?? session.meta.status) : "not running"}): ${last?.trim().slice(0, 500) ?? "no message yet"}`;
+        })
+      );
+      return rows.length > 0 ? rows.join("\n") : "No threads yet.";
+    },
+
+    async message(threadId: string, text: string): Promise<string> {
+      const { id, folders } = current();
+      const thread = readThread(id, threadId, root);
+      if (!thread) {
+        return `${threadId} is not a thread of this project. Use list_threads for the ids.`;
+      }
+      const cwd = thread.cwd ?? folders[0];
+      const session = host.live(threadId) ?? (cwd ? open(threadId, cwd, true, { title: thread.title }) : undefined);
+      if (!session) {
+        return "The thread has no folder to resume in.";
+      }
+      addThread(id, threadId, { ...thread, startedByConversation: true }, root);
+      session.send(text);
+      return `Sent to thread ${threadId}.`;
+    }
+  };
+}
