@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as vscode from "vscode";
 import type { ChatLoader } from "../chat/loader";
-import { PROJECTS_DIR, createProject, instructionsFile, listProjects } from "./argusProjects";
+import { createProject, instructionsFile, listProjects, readProject } from "./argusProjects";
 
 async function pickProject(arg: unknown): Promise<string | undefined> {
   if (typeof arg === "string") {
@@ -17,8 +17,10 @@ async function pickProject(arg: unknown): Promise<string | undefined> {
 }
 
 async function editInstructions(id: string): Promise<void> {
+  if (!readProject(id)) {
+    return;
+  }
   const file = instructionsFile(id);
-  fs.mkdirSync(PROJECTS_DIR, { recursive: true });
   if (!fs.existsSync(file)) {
     fs.writeFileSync(file, "");
   }

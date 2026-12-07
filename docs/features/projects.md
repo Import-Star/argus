@@ -19,7 +19,7 @@ It is a local copy of Claude Code's cloud Projects, so a chat on this machine ca
   chat in the project should know as a note in the project's `memory` folder. Writing there doesn't ask for
   approval. Claude Code's own `CLAUDE.md` and memory still apply as usual.
 - Changing the instructions changes new chats only. A chat that has already started keeps the setup it began with.
-- A chat that isn't in a project behaves as before.
+- A fork of a project chat stays in the project. A chat that isn't in a project behaves as before.
 
 Projects live in `~/.claude/argus/projects/<id>/`: `project.json`, `instructions.md`, `memory/` and one file per
 chat in `threads/`. Nothing is sent anywhere.

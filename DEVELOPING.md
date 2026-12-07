@@ -105,7 +105,7 @@ src/services/
   chatDetails.ts                  plugin sections for the chat Details pane (registerChatDetails)
   chatExtensions.ts               plugin scripts that run in the chat webview (registerChatExtension)
   search.ts                       Argus search over chats and plugin items (registerSearchSource)
-  argusProjects.ts                projects on disk (~/.claude/argus/projects): project.json, instructions, notes, threads; no vscode import
+  argusProjects.ts                projects on disk (~/.claude/argus/projects): project.json, instructions, notes, threads; no vscode import; tested modules import siblings with a `.ts` extension
   importChats.ts                  builds session records from existing Claude Code transcripts (Import Existing Claude Chats)
   PrLinkParser.ts                 PR URL parsing, exposed as api.prs.parse
   UsageService.ts                 Claude plan usage, reads from Anthropic's OAuth endpoint

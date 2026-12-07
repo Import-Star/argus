@@ -12,7 +12,7 @@ import type { NewAgentRequest } from "../../src/chat/daemonProtocol";
 import type { CardInfo, ChatGroup, ChatStatus, EffortLevel, PermissionDecision, PermissionMode, PermissionRequest, PlanUsage, RailSession } from "../../src/chat/protocol";
 import { findClaude } from "../../src/services/claudeCli";
 import { configuredClaude, promptMissingClaude } from "../../src/services/claudeSetup";
-import { addThread, readProject } from "../../src/services/argusProjects";
+import { addThread, projectOfSession, readProject } from "../../src/services/argusProjects";
 import { pathKey, uniquePaths } from "../../src/services/paths";
 import { BranchCache } from "./branchCache";
 import { ChatPanel } from "./ChatPanel";
@@ -441,6 +441,10 @@ export class ChatManager implements vscode.Disposable {
       return;
     }
     const sessionId = await forkTranscript(from, messageId, before);
+    const membership = projectOfSession(fromSessionId);
+    if (membership?.role === "thread") {
+      addThread(membership.project.id, sessionId);
+    }
     const session = this.add(new ChatSession(this.client, { sessionId, cwd: from.meta.cwd, resume: true, ...this.defaults(from.meta.cwd, fromSessionId), title: from.meta.title && `${from.meta.title} (fork)` }));
     this.deps.addToGroup(session.sessionId, fromSessionId);
     await this.showGroupFrom(fromSessionId);

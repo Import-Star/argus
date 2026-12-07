@@ -1,6 +1,7 @@
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+import { pathKey, replaceFileSync } from "./paths.ts";
 
 export const PROJECTS_DIR = path.join(os.homedir(), ".claude", "argus", "projects");
 
@@ -37,7 +38,7 @@ function writeJson(file: string, value: unknown): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(value, null, 2));
-  fs.renameSync(tmp, file);
+  replaceFileSync(tmp, file);
 }
 
 function readJson(file: string): Record<string, unknown> | undefined {
@@ -138,9 +139,15 @@ export function projectOfSession(sessionId: string, root = PROJECTS_DIR): { proj
 }
 
 // Whether a file is inside the project's notes folder, so a note can be written without asking.
-// Case is folded where the file system ignores it, as pathKey in paths.ts does (kept apart so tests can import this).
+// Real paths are compared so a symlink inside the folder can't point a note outside it.
 export function isProjectNote(projectId: string, file: string, root = PROJECTS_DIR): boolean {
-  const key = (value: string) => (process.platform === "win32" || process.platform === "darwin" ? path.resolve(value).toLowerCase() : path.resolve(value));
-  const relative = path.relative(key(notesDir(projectId, root)), key(file));
+  const real = (target: string): string => {
+    try {
+      return fs.realpathSync(target);
+    } catch {
+      return path.join(real(path.dirname(target)), path.basename(target));
+    }
+  };
+  const relative = path.relative(pathKey(real(notesDir(projectId, root))), pathKey(real(path.resolve(file))));
   return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
 }

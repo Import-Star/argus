@@ -259,7 +259,7 @@ machine. Full page: [Projects](docs/features/projects.md).
   a chat in the project's first folder, with its other folders added. **Argus: Edit Project Instructions** opens the
   project's `instructions.md` in the editor; the first 16,000 characters reach Claude.
 - New chats are told the goal, the instructions and the notes index, and save shared notes to the project's `memory`
-  folder without asking for approval. Changes to the setup reach new chats only. A chat outside a project is unchanged.
+  folder without asking for approval. A fork of a project chat stays in the project. Changes to the setup reach new chats only. A chat outside a project is unchanged.
 - Projects are stored in `~/.claude/argus/projects/<id>/` (`project.json`, `instructions.md`, `memory/`, `threads/`).
 
 ### Search

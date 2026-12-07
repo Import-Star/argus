@@ -47,6 +47,15 @@ describe("project store", () => {
     assert.ok(!isProjectNote("acme", path.join(notes, "..", "instructions.md"), dir));
     assert.ok(!isProjectNote("acme", path.join(dir, "acme-two", "memory", "a.md"), dir));
   });
+
+  it("does not follow a symlink out of the notes folder", { skip: process.platform === "win32" }, () => {
+    const dir = root();
+    const notes = notesDir("acme", dir);
+    fs.mkdirSync(notes, { recursive: true });
+    fs.symlinkSync(os.tmpdir(), path.join(notes, "link"));
+    assert.ok(!isProjectNote("acme", path.join(notes, "link", "a.md"), dir));
+    assert.ok(isProjectNote("acme", path.join(notes, "new", "a.md"), dir));
+  });
 });
 
 describe("projectPrompt", () => {
