@@ -14,6 +14,9 @@ import type { PanelKind } from "../../src/chat/panels";
 import type { NewAgentRequest, SessionState } from "../../src/chat/daemonProtocol";
 import { countMcpIssues, toMcpServers, type McpStatus } from "../../src/chat/panels/mcp";
 import { isSignInError, signedOut } from "../../src/chat/claudeLogin";
+import { projectPrompt } from "../../src/chat/projectPrompt";
+import { isProjectNote, notesDir, projectOfSession, readInstructions, readMemoryIndex } from "../../src/services/argusProjects";
+import { uniquePaths } from "../../src/services/paths";
 import { MAX_WIDGET_HEIGHT, SHOW_HTML_TOOL, WIDGET_SCRIPT_HOSTS, type ChatMeta, type ChatStatus, type EffortLevel, type HostMessage, type PermissionDecision, type PermissionMode, type PermissionRequest, type QueuedMessage } from "../../src/chat/protocol";
 
 export interface AgentSessionOptions {
@@ -221,7 +224,9 @@ export class AgentSession {
     this.processStartedAt = Date.now();
     // A chat killed during its first turn has a transcript but no result yet; starting it as new fails "already in use".
     this.options.resume ||= hasTranscript(this.sessionId);
-    const { cwd, resume, claudePath, additionalDirectories, model, effort, permissionMode, log } = this.options;
+    const { cwd, resume, claudePath, model, effort, permissionMode, log } = this.options;
+    const membership = projectOfSession(this.sessionId);
+    const additionalDirectories = membership ? uniquePaths([...this.options.additionalDirectories, ...membership.project.folders, notesDir(membership.project.id)]) : this.options.additionalDirectories;
     this.q = query({
       prompt: this.input,
       options: {
@@ -229,6 +234,13 @@ export class AgentSession {
         additionalDirectories,
         resume: resume ? this.sessionId : undefined,
         resumeSessionAt: resumeAt,
+        // The project conversation passes snapshot: false so edits to its instructions reach it on resume.
+        systemPrompt: membership && {
+          type: "preset",
+          preset: "claude_code",
+          append: projectPrompt(membership.project, membership.role, readInstructions(membership.project.id), readMemoryIndex(membership.project.id), notesDir(membership.project.id)),
+          snapshot: membership.role === "conversation" ? false : undefined
+        },
         enableFileCheckpointing: true,
         sessionId: resume ? undefined : this.sessionId,
         model,
@@ -247,8 +259,9 @@ export class AgentSession {
           return {};
         }] }] },
         // The widget is sandboxed away from the chat, files and network, so there's nothing to approve.
+        // Notes are the project's shared memory, so writing one in default mode doesn't ask either.
         canUseTool: (toolName, input, { signal, suggestions, decisionReason, blockedPath, toolUseID }) =>
-          toolName === SHOW_HTML_TOOL ? Promise.resolve({ behavior: "allow", updatedInput: input }) : this.ask({ toolName, input, suggestions, decisionReason, blockedPath, toolUseId: toolUseID, signal }),
+          toolName === SHOW_HTML_TOOL || (membership && EDIT_TOOLS.has(toolName) && typeof input.file_path === "string" && isProjectNote(membership.project.id, input.file_path)) ? Promise.resolve({ behavior: "allow", updatedInput: input }) : this.ask({ toolName, input, suggestions, decisionReason, blockedPath, toolUseId: toolUseID, signal }),
         stderr: (data) => log(`[${this.sessionId}] ${data.trimEnd()}`)
       }
     });

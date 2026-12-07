@@ -105,6 +105,7 @@ src/services/
   chatDetails.ts                  plugin sections for the chat Details pane (registerChatDetails)
   chatExtensions.ts               plugin scripts that run in the chat webview (registerChatExtension)
   search.ts                       Argus search over chats and plugin items (registerSearchSource)
+  argusProjects.ts                projects on disk (~/.claude/argus/projects): project.json, instructions, notes, threads; no vscode import
   importChats.ts                  builds session records from existing Claude Code transcripts (Import Existing Claude Chats)
   PrLinkParser.ts                 PR URL parsing, exposed as api.prs.parse
   UsageService.ts                 Claude plan usage, reads from Anthropic's OAuth endpoint
@@ -128,6 +129,7 @@ src/chat/                        chat pieces the window uses: local slash comman
 src/diffReview/                  diff review
 src/services/claudeSetup.ts      finds, installs and updates Claude Code
 src/chat/daemonProtocol.ts       message format between a window and the daemon
+src/chat/projectPrompt.ts        the text appended to the system prompt of a chat that belongs to a project
 ```
 
 Data flow: Claude Code fires a hook, `session-tracker` writes `~/.claude/argus/sessions/<id>.json`,

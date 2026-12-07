@@ -5,6 +5,7 @@ export const activateChat: ActivateChat = (context, deps) => {
   const manager = new ChatManager(context, deps);
   return {
     open: (sessionId, prompt, column, options, draft) => manager.open(sessionId, prompt, column, options, draft),
+    openInProject: (projectId) => manager.openInProject(projectId),
     openGrid: (sessionIds, groupId) => manager.openGrid(sessionIds, groupId),
     review: (sessionId, target) => manager.review(sessionId, target),
     isChatSession: (sessionId) => manager.isChatSession(sessionId),

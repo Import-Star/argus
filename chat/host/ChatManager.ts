@@ -1,4 +1,5 @@
 import { execFileSync } from "child_process";
+import { randomUUID } from "crypto";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
@@ -11,6 +12,7 @@ import type { NewAgentRequest } from "../../src/chat/daemonProtocol";
 import type { CardInfo, ChatGroup, ChatStatus, EffortLevel, PermissionDecision, PermissionMode, PermissionRequest, PlanUsage, RailSession } from "../../src/chat/protocol";
 import { findClaude } from "../../src/services/claudeCli";
 import { configuredClaude, promptMissingClaude } from "../../src/services/claudeSetup";
+import { addThread, readProject } from "../../src/services/argusProjects";
 import { pathKey, uniquePaths } from "../../src/services/paths";
 import { BranchCache } from "./branchCache";
 import { ChatPanel } from "./ChatPanel";
@@ -336,7 +338,22 @@ export class ChatManager implements vscode.Disposable {
 
   // Opens a session in its own tab: an existing chat, a board session resumed here, or a new chat when no id is given.
   public async open(sessionId?: string, prompt?: string, column?: vscode.ViewColumn, options?: NewChatOptions, draft?: string): Promise<void> {
-    const session = sessionId ? await this.resume(sessionId) : await this.create(options);
+    await this.show(sessionId ? await this.resume(sessionId) : await this.create(options), prompt, column, draft);
+  }
+
+  public async openInProject(projectId: string): Promise<void> {
+    const project = readProject(projectId);
+    if (!project || !this.claudeReady()) {
+      return;
+    }
+    const sessionId = randomUUID();
+    addThread(projectId, sessionId);
+    const cwd = project.folders[0] ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? os.homedir();
+    const defaults = this.defaults(cwd);
+    await this.show(this.add(new ChatSession(this.client, { sessionId, cwd, resume: false, ...defaults, model: project.threadModel ?? defaults.model, effort: (project.threadEffort as EffortLevel | undefined) ?? defaults.effort })));
+  }
+
+  private async show(session: ChatSession | undefined, prompt?: string, column?: vscode.ViewColumn, draft?: string): Promise<void> {
     if (!session) {
       return;
     }

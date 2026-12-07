@@ -20,6 +20,7 @@ import { KeepAwake } from "./services/KeepAwake";
 import { chooseKeepAwakeMode } from "./services/keepAwakeMode";
 import { registerClaudeSetup } from "./services/claudeSetup";
 import { findChats, readChat, writeChats } from "./services/importChats";
+import { registerProjectCommands } from "./services/projectCommands";
 import { newChat, openSession, openWorktree, routeChatsTo, routeCloseTo } from "./services/openSession";
 import { PluginHost, PLUGINS_DIR } from "./services/PluginHost";
 import { renameSessionPrompt, SessionStore, SESSIONS_DIR } from "./services/SessionStore";
@@ -170,6 +171,7 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   registerClaudeSetup(context);
   chat.apply();
   register("argus.chat.new", () => chat.host?.open());
+  registerProjectCommands(context, chat);
   register("argus.chat.openGrid", () => chat.host?.openGrid());
   register("argus.chat.copyLink", (context) => vscode.env.clipboard.writeText((context as { url: string }).url));
   register("argus.chat.copyLinkText", (context) => vscode.env.clipboard.writeText((context as { text: string }).text));

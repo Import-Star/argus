@@ -167,6 +167,18 @@
         "title": "Argus: New Chat"
       },
       {
+        "command": "argus.projects.new",
+        "title": "Argus: New Project"
+      },
+      {
+        "command": "argus.projects.newChat",
+        "title": "Argus: New Chat in Project"
+      },
+      {
+        "command": "argus.projects.editInstructions",
+        "title": "Argus: Edit Project Instructions"
+      },
+      {
         "command": "argus.chat.signIn",
         "title": "Argus: Sign In to Claude"
       },

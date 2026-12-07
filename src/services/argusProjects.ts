@@ -1,0 +1,146 @@
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+
+export const PROJECTS_DIR = path.join(os.homedir(), ".claude", "argus", "projects");
+
+export interface ArgusProject {
+  id: string;
+  name: string;
+  goal: string;
+  folders: string[];
+  // The project conversation's model, and the model and effort every thread starts with; unset follows the defaults.
+  conversationModel?: string;
+  threadModel?: string;
+  threadEffort?: string;
+  conversationSessionId?: string;
+  worktrees: boolean;
+  paused: boolean;
+  archived: boolean;
+}
+
+// One file per thread, so the daemon adding a thread never overwrites a window's edit of another.
+export interface ProjectThread {
+  title?: string;
+  // Whether the project conversation started the thread's current turn, and so wants its report.
+  startedByConversation?: boolean;
+}
+
+export type ProjectRole = "conversation" | "thread";
+
+export const projectDir = (id: string, root = PROJECTS_DIR) => path.join(root, id);
+export const instructionsFile = (id: string, root = PROJECTS_DIR) => path.join(projectDir(id, root), "instructions.md");
+export const notesDir = (id: string, root = PROJECTS_DIR) => path.join(projectDir(id, root), "memory");
+const threadFile = (id: string, sessionId: string, root: string) => path.join(projectDir(id, root), "threads", `${sessionId}.json`);
+
+function writeJson(file: string, value: unknown): void {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2));
+  fs.renameSync(tmp, file);
+}
+
+function readJson(file: string): Record<string, unknown> | undefined {
+  try {
+    const value: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
+    return value && typeof value === "object" ? (value as Record<string, unknown>) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
+
+export function readProject(id: string, root = PROJECTS_DIR): ArgusProject | undefined {
+  const raw = readJson(path.join(projectDir(id, root), "project.json"));
+  if (!raw) {
+    return undefined;
+  }
+  return {
+    id,
+    name: text(raw.name) ?? id,
+    goal: text(raw.goal) ?? "",
+    folders: Array.isArray(raw.folders) ? raw.folders.filter((folder): folder is string => typeof folder === "string" && folder !== "") : [],
+    conversationModel: text(raw.conversationModel),
+    threadModel: text(raw.threadModel),
+    threadEffort: text(raw.threadEffort),
+    conversationSessionId: text(raw.conversationSessionId),
+    worktrees: raw.worktrees === true,
+    paused: raw.paused === true,
+    archived: raw.archived === true
+  };
+}
+
+export function writeProject(project: ArgusProject, root = PROJECTS_DIR): void {
+  const { id, ...fields } = project;
+  writeJson(path.join(projectDir(id, root), "project.json"), fields);
+}
+
+export function listProjects(root = PROJECTS_DIR): ArgusProject[] {
+  let ids: string[];
+  try {
+    ids = fs.readdirSync(root, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+  } catch {
+    return [];
+  }
+  return ids.flatMap((id) => readProject(id, root) ?? []).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// The folder name comes from the project name, with a number added when it's taken.
+export function createProject(fields: Pick<ArgusProject, "name" | "goal" | "folders">, root = PROJECTS_DIR): ArgusProject {
+  const slug = fields.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "project";
+  let id = slug;
+  for (let n = 2; fs.existsSync(projectDir(id, root)); n++) {
+    id = `${slug}-${n}`;
+  }
+  const project: ArgusProject = { id, ...fields, worktrees: false, paused: false, archived: false };
+  writeProject(project, root);
+  fs.mkdirSync(notesDir(id, root), { recursive: true });
+  return project;
+}
+
+export function readInstructions(id: string, root = PROJECTS_DIR): string {
+  try {
+    return fs.readFileSync(instructionsFile(id, root), "utf8");
+  } catch {
+    return "";
+  }
+}
+
+export function readMemoryIndex(id: string, root = PROJECTS_DIR): string {
+  try {
+    return fs.readFileSync(path.join(notesDir(id, root), "MEMORY.md"), "utf8");
+  } catch {
+    return "";
+  }
+}
+
+export function addThread(projectId: string, sessionId: string, thread: ProjectThread = {}, root = PROJECTS_DIR): void {
+  writeJson(threadFile(projectId, sessionId, root), thread);
+}
+
+export function readThread(projectId: string, sessionId: string, root = PROJECTS_DIR): ProjectThread | undefined {
+  const raw = readJson(threadFile(projectId, sessionId, root));
+  return raw && { title: text(raw.title), startedByConversation: raw.startedByConversation === true };
+}
+
+// The project a session belongs to, by its thread file or as the project conversation.
+export function projectOfSession(sessionId: string, root = PROJECTS_DIR): { project: ArgusProject; role: ProjectRole } | undefined {
+  for (const project of listProjects(root)) {
+    if (project.conversationSessionId === sessionId) {
+      return { project, role: "conversation" };
+    }
+    if (fs.existsSync(threadFile(project.id, sessionId, root))) {
+      return { project, role: "thread" };
+    }
+  }
+  return undefined;
+}
+
+// Whether a file is inside the project's notes folder, so a note can be written without asking.
+// Case is folded where the file system ignores it, as pathKey in paths.ts does (kept apart so tests can import this).
+export function isProjectNote(projectId: string, file: string, root = PROJECTS_DIR): boolean {
+  const key = (value: string) => (process.platform === "win32" || process.platform === "darwin" ? path.resolve(value).toLowerCase() : path.resolve(value));
+  const relative = path.relative(key(notesDir(projectId, root)), key(file));
+  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
+}

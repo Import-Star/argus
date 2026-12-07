@@ -6,6 +6,7 @@ glance, know which ones are waiting on you, and work with them in Argus's own ch
 - **Sessions board**: every session sorted into **Needs you**, **Working**, **Scheduled**, **Idle**, **PR open** and
   **Archived**, updating live as Claude works.
 - **Chat**: sessions open in Argus's own chat, with permission prompts, plan approvals, rewind, fork and review.
+- **Projects**: start chats that share a goal, instructions, notes and folders.
 - **Notifications**: when a session needs permission, asks a question or finishes, with a button straight to it.
 - **PRs and worktrees**: each card shows the PRs and git worktrees the session made, including PRs its sub-agents
   and workflow agents open.
@@ -28,6 +29,7 @@ glance, know which ones are waiting on you, and work with them in Argus's own ch
   - [Settings tab](#settings-tab)
   - [Diff review](#diff-review)
   - [Argus chat](#argus-chat)
+  - [Projects](#projects)
   - [Search](#search)
   - [Claude plan usage](#claude-plan-usage)
   - [Start a chat from a link](#start-a-chat-from-a-link)
@@ -248,6 +250,18 @@ Anthropic's official installer in a terminal (`irm https://claude.ai/install.ps1
 and every 4 hours Argus compares `claude --version` with the newest release on your `autoUpdatesChannel` and, once
 per release, says when it's out of date; **Update** (or the same command) runs `claude update` in a terminal. New chats take their model, effort and permission mode from your Claude Code settings (`model`, `effortLevel`, `permissions.defaultMode`); a reopened chat keeps the model and effort last picked in it.
 
+### Projects
+
+A project gives every chat you start in it the same setup, like Claude Code's cloud Projects but for sessions on this
+machine. Full page: [Projects](docs/features/projects.md).
+
+- **Argus: New Project** asks for a name, an optional goal and optional folders. **Argus: New Chat in Project** starts
+  a chat in the project's first folder, with its other folders added. **Argus: Edit Project Instructions** opens the
+  project's `instructions.md` in the editor; the first 16,000 characters reach Claude.
+- New chats are told the goal, the instructions and the notes index, and save shared notes to the project's `memory`
+  folder without asking for approval. Changes to the setup reach new chats only. A chat outside a project is unchanged.
+- Projects are stored in `~/.claude/argus/projects/<id>/` (`project.json`, `instructions.md`, `memory/`, `threads/`).
+
 ### Search
 
 `Cmd+K` (`Ctrl+K` on Windows and Linux) in the Control Center or an Argus chat, or **Argus: Search** from anywhere,
@@ -384,6 +398,9 @@ See [DEVELOPING.md](DEVELOPING.md#writing-a-plugin) for the API, the manifest an
 - **Argus: Import Existing Claude Chats** (`argus.sessions.importChats`)
 - **Argus: Remove Session Tracking** (`argus.sessions.removeHooks`)
 - **Argus: New Chat** (`argus.chat.new`)
+- **Argus: New Project** (`argus.projects.new`)
+- **Argus: New Chat in Project** (`argus.projects.newChat`)
+- **Argus: Edit Project Instructions** (`argus.projects.editInstructions`)
 - **Argus: Install or Update Claude Code** (`argus.chat.installClaude`)
 - **Argus: Sign In to Claude** (`argus.chat.signIn`)
 - **Argus: Keep Machine Awake…** (`argus.keepAwake.choose`)
@@ -411,6 +428,7 @@ Argus is local-only. It has no telemetry.
 | `~/.claude/argus/sessions/<id>.json` | One record per session, written by the hook on SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PermissionRequest, Notification, Stop, SubagentStart, SubagentStop and SessionEnd. It holds prompt snippets, the last assistant message and any pending tool command in plain text. Deleted `argus.sessions.retentionDays` days after the session closes. |
 | `~/.claude/argus/sessions/<id>.prs` | The URLs of PRs that a session's sub-agents and workflow agents opened, one per line. The board shows them on the session's card. Deleted with the record. |
 | `~/.claude/argus/prs.json` | The last synced state of each linked PR, so cards show it on startup before the first `gh` lookup finishes. |
+| `~/.claude/argus/projects/<id>/` | One folder per project: `project.json` (name, goal, folders, models), `instructions.md`, `memory/` (notes Claude writes for the project) and `threads/<sessionId>.json` (which chats belong to it). Instructions and notes are sent to Claude in the system prompt of the project's chats. |
 | `~/.claude/argus/chat.sock` | Local socket the chat background process listens on (macOS and Linux). Windows uses a named pipe instead. |
 | `~/.claude/argus/chat-daemon.json` | Random token that windows send to connect to the chat background process. Readable only by your user. |
 | `~/.claude/argus/chat-daemon.log` | Log of the chat background process. |
