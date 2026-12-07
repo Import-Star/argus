@@ -108,6 +108,7 @@ src/services/
   search.ts                       Argus search over chats and plugin items (registerSearchSource)
   argusProjects.ts                projects on disk (~/.claude/argus/projects): project.json, instructions, notes, threads; no vscode import; tested modules import siblings with a `.ts` extension
   claudeSettings.ts               model, effort, permission mode and Remote Control read from Claude Code's settings files; shared by the host and the daemon
+  threadWorktree.ts               `createThreadWorktree` (git worktree add through `execFile`, for `start_thread` when a project's `worktrees` is on) and `worktreeSlug`; no vscode import
   projectThreads.ts               thread state groups for the Projects tab and the in-memory session-to-project index; no vscode import
   importChats.ts                  builds session records from existing Claude Code transcripts (Import Existing Claude Chats)
   PrLinkParser.ts                 PR URL parsing, exposed as api.prs.parse

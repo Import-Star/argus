@@ -17,6 +17,7 @@ type FromWebview =
   | { type: "openNotes"; id: string }
   | { type: "archiveProject"; id: string; archived: boolean }
   | { type: "saveProject"; id: string; fields: Record<string, unknown> }
+  | { type: "setWorktrees"; id: string; on: boolean }
   | { type: "addFolder"; id: string }
   | { type: "removeFolder"; id: string; folder: string }
   | { type: "archiveThread"; sessionId: string }
@@ -68,6 +69,7 @@ export function createProjectsTab(
         threadModel: project.threadModel,
         threadEffort: project.threadEffort,
         conversationSessionId: conversation?.record.sessionId,
+        worktrees: project.worktrees,
         archived: project.archived,
         notes: notesDir(project.id),
         groups: groupThreads(threads).map((group) => ({ id: group.id, label: group.label, threads: group.cards.map(wireThread) }))
@@ -184,6 +186,9 @@ export function createProjectsTab(
           return;
         case "archiveProject":
           writeProject({ ...project, archived: msg.archived === true });
+          return;
+        case "setWorktrees":
+          writeProject({ ...project, worktrees: msg.on === true });
           return;
         case "saveProject": {
           const { name, goal, conversationModel, threadModel, threadEffort } = msg.fields ?? {};

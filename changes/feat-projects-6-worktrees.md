@@ -1,0 +1,1 @@
+- Add **Worktree per thread** to a project's Settings. When on, `start_thread` creates a git worktree for the thread on a new `argus/<title>` branch under `<folder>/.claude/worktrees/` and starts the thread there; with a folder that isn't a git repo it reports git's error and starts nothing.

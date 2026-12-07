@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import * as fs from "fs";
+import * as path from "path";
 import { getSessionInfo, getSessionMessages, type SDKMessageOrigin } from "@anthropic-ai/claude-agent-sdk";
 import type { OpenOptions } from "../../src/chat/daemonProtocol.ts";
 import { threadReportText, type ChatMeta, type EffortLevel } from "../../src/chat/protocol.ts";
@@ -7,6 +8,7 @@ import { addThread, listThreads, readThread, removeThread, threadSetup, type Arg
 import { textOf } from "../../src/chat/conversationText.ts";
 import { readClaudeSettings } from "../../src/services/claudeSettings.ts";
 import { pathKey } from "../../src/services/paths.ts";
+import { createThreadWorktree } from "../../src/services/threadWorktree.ts";
 
 export interface StartThreadRequest {
   title: string;
@@ -92,6 +94,9 @@ export function reportMessage(threadId: string, title: string, body: string, thr
   return { text: threadReportText(title, body.trim()), origin: { kind: "peer", from: threadId, name: title, fromMode: bypass ? "bypass" : "prompting" } };
 }
 
+// A thread's worktree sits under one of the project's folders, so it stays resumable after the daemon closes it.
+const inWorktree = (folders: string[], cwd: string): boolean => folders.some((folder) => pathKey(path.dirname(cwd)) === pathKey(path.join(folder, ".claude", "worktrees")));
+
 // What the project conversation's tools do. Threads get the conversation's own claude path, env and idle time.
 export function projectThreads(base: OpenOptions, host: ThreadHost, project: () => ArgusProject | undefined, root?: string) {
   const current = (): ArgusProject => {
@@ -120,7 +125,16 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
       if ("error" in found) {
         return found.error;
       }
-      const { folder } = found;
+      let { folder } = found;
+      let worktree = "";
+      if (project.worktrees) {
+        const created = await createThreadWorktree(folder, request.title);
+        if ("error" in created) {
+          return created.error;
+        }
+        folder = created.path;
+        worktree = ` on branch ${created.branch}`;
+      }
       const claude = readClaudeSettings(folder);
       const sessionId = randomUUID();
       const { model, effort } = threadSetup(project, { model: request.model, effort: request.effort }, claude);
@@ -134,7 +148,7 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
       }
       session.syncName(request.title);
       session.send(request.prompt, [], undefined, true);
-      return `Started thread ${sessionId} "${request.title}" in ${folder}. It reports its last message back to you when its turn ends.`;
+      return `Started thread ${sessionId} "${request.title}" in ${folder}${worktree}. It reports its last message back to you when its turn ends.`;
     },
 
     async list(): Promise<string> {
@@ -160,7 +174,7 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
         return `${threadId} is not a thread of this project. Use list_threads for the ids.`;
       }
       const live = host.live(threadId);
-      const found = live ? undefined : projectFolder(folders, thread.cwd ?? folders[0]);
+      const found = live ? undefined : projectFolder([...folders, ...(thread.cwd && inWorktree(folders, thread.cwd) ? [thread.cwd] : [])], thread.cwd ?? folders[0]);
       if (found && "error" in found) {
         return found.error;
       }

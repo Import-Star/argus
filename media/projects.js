@@ -53,6 +53,7 @@
           ${this.field("Project conversation model", "conversationModel", project.conversationModel, "Your default")}
           ${this.field("Thread model", "threadModel", project.threadModel, "Your default")}
           ${this.field("Thread effort", "threadEffort", project.threadEffort, "Your default, e.g. high")}
+          <label class="toggle"><input type="checkbox" id="pj-worktrees"${project.worktrees ? " checked" : ""}> Worktree per thread</label>
           <div class="pj-field"><span class="muted">Folders</span><ul class="pj-folders">${folders || `<li class="muted">None: chats start in your workspace folder.</li>`}</ul><div><button id="pj-add-folder">Add folder</button></div></div>
           <div><button class="primary" id="pj-save">Save</button></div>
         </details>`;
@@ -133,6 +134,7 @@
       on("#pj-instructions", () => post({ type: "editInstructions", id }));
       on("#pj-notes", () => post({ type: "openNotes", id }));
       on("#pj-archive", () => post({ type: "archiveProject", id, archived: !project.archived }));
+      this.root.querySelector("#pj-worktrees")?.addEventListener("change", (event) => post({ type: "setWorktrees", id, on: event.target.checked }));
       on("#pj-add-folder", () => post({ type: "addFolder", id }));
       on("#pj-save", () => {
         const fields = {};
