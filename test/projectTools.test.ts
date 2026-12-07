@@ -42,7 +42,7 @@ describe("project conversation tools", () => {
     assert.deepEqual(named, ["Fix it"]);
     assert.equal(opened[0].textOnly, true);
     assert.equal(opened[0].chrome, true);
-    assert.deepEqual(readThread(project.id, id, root), { title: "Fix it", cwd: folder, model: "haiku", effort: opened[0].effort, startedByConversation: true });
+    assert.deepEqual(readThread(project.id, id, root), { title: "Fix it", cwd: folder, model: "haiku", effort: opened[0].effort });
   });
 
   it("resumes a thread the daemon has closed and rejects an unknown id", async () => {
@@ -108,18 +108,17 @@ describe("project conversation tools", () => {
 });
 
 describe("thread reports", () => {
-  const idle = { status: "idle", backgroundTasks: 0, text: "Done." };
+  const idle = { reportTurn: true, status: "idle", backgroundTasks: 0, text: "Done." };
 
   it("reports only a finished turn the conversation started", () => {
-    assert.equal(shouldReport({ startedByConversation: true }, idle), true);
-    assert.equal(shouldReport({ startedByConversation: false }, idle), false);
-    assert.equal(shouldReport(undefined, idle), false);
-    assert.equal(shouldReport({ startedByConversation: true }, { ...idle, backgroundTasks: 1 }), false);
-    assert.equal(shouldReport({ startedByConversation: true }, { ...idle, status: "needs-you" }), false);
-    assert.equal(shouldReport({ startedByConversation: true }, { ...idle, text: " " }), false);
+    assert.equal(shouldReport(idle), true);
+    assert.equal(shouldReport({ ...idle, reportTurn: false }), false);
+    assert.equal(shouldReport({ ...idle, backgroundTasks: 1 }), false);
+    assert.equal(shouldReport({ ...idle, status: "needs-you" }), false);
+    assert.equal(shouldReport({ ...idle, text: " " }), false);
   });
 
-  it("declares the receiver's permission class so a bypassing conversation doesn't hold it", () => {
+  it("declares the thread's own permission class", () => {
     assert.equal((reportMessage("t1", "Fix it", "Done.\n", "bypassPermissions").origin as { fromMode: string }).fromMode, "bypass");
     assert.equal((reportMessage("t1", "Fix it", "Done.\n", "default").origin as { fromMode: string }).fromMode, "prompting");
     assert.equal(reportMessage("t1", "Fix it", "Done.\n", "default").text, 'Report from thread "Fix it":\n\nDone.');

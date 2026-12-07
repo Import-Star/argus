@@ -14,6 +14,7 @@ export interface QueueEntry {
   images: QueuedImage[];
   sent: boolean;
   origin?: SDKMessageOrigin;
+  report?: boolean;
 }
 
 export interface QueueBackend {
@@ -40,9 +41,9 @@ export class MessageQueue {
     return this.entries.map(({ id, text, images, sent }) => ({ id, text, images: images.length, sent }));
   }
 
-  public add(text: string, images: QueuedImage[], origin?: SDKMessageOrigin): void {
+  public add(text: string, images: QueuedImage[], origin?: SDKMessageOrigin, report?: boolean): void {
     this.run(async () => {
-      const entry = { id: randomUUID(), uuid: randomUUID(), text, images, sent: false, origin };
+      const entry = { id: randomUUID(), uuid: randomUUID(), text, images, sent: false, origin, report };
       this.entries.push(entry);
       this.backend.submit(entry);
     });

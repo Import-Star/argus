@@ -156,6 +156,9 @@ export class AgentSession {
   private sentName?: string;
   private backgroundTasks = 0;
   public lastMessage?: string;
+  // Whether the turn now running was started by the project conversation, and the last top-level text it wrote.
+  public reportTurn = false;
+  public turnReply?: string;
   // When the current Claude process started; until one starts, when the chat was created.
   public processStartedAt = Date.now();
   private historyLoaded?: Promise<SDKMessage[]>;
@@ -165,7 +168,10 @@ export class AgentSession {
     submit: (entry) => this.input.push(this.userMessage(entry.uuid, entry.text, entry.images, entry.origin)),
     cancel: (uuid) => this.cancelQueued(uuid),
     interrupt: () => this.interrupt().catch((error) => this.options.log(`interrupt ${this.sessionId}: ${error instanceof Error ? error.message : String(error)}`)),
-    started: (entry) => this.emit({ type: "sdk", sessionId: this.sessionId, message: this.userMessage(entry.uuid, entry.text, entry.images, entry.origin) }),
+    started: (entry) => {
+      this.beginTurn(entry.report);
+      this.emit({ type: "sdk", sessionId: this.sessionId, message: this.userMessage(entry.uuid, entry.text, entry.images, entry.origin) });
+    },
     changed: (items) => this.emit({ type: "queue", sessionId: this.sessionId, items })
   });
   public readonly shell: ShellRunner;
@@ -424,19 +430,26 @@ export class AgentSession {
     return [...this.pending.values()].map((entry) => entry.request);
   }
 
-  public send(prompt: string, images: { mediaType: string; data: string }[] = [], origin?: SDKMessageOrigin): void {
-    const text = [this.shell.takeHeld(), prompt].filter(Boolean).join("\n\n");
+  public send(prompt: string, images: { mediaType: string; data: string }[] = [], origin?: SDKMessageOrigin, report = false): void {
+    const held = origin && origin.kind !== "human" ? undefined : this.shell.takeHeld();
+    const text = [held, prompt].filter(Boolean).join("\n\n");
     this.start();
     if (this.meta.status === "working" || this.meta.status === "needs-you") {
-      this.queue.add(text, images, origin);
+      this.queue.add(text, images, origin, report);
       return;
     }
+    this.beginTurn(report);
     this.turnFiles = new Set();
     const message = this.userMessage(randomUUID(), text, images, origin);
     this.input.push(message);
     // The SDK doesn't echo prompts back, so the transcript gets them from here.
     this.emit({ type: "sdk", sessionId: this.sessionId, message });
     this.setStatus("working");
+  }
+
+  private beginTurn(report = false): void {
+    this.reportTurn = report;
+    this.turnReply = undefined;
   }
 
   public queued(): QueuedMessage[] {
@@ -724,6 +737,7 @@ export class AgentSession {
       this.markResponse(message.parent_tool_use_id);
       const text = message.parent_tool_use_id ? "" : textOf(message.message.content);
       this.lastMessage = text || this.lastMessage;
+      this.turnReply = text || this.turnReply;
     } else if (message.type === "system" && message.subtype === "init") {
       this.update({ model: this.modelValue(message.model), permissionMode: message.permissionMode });
     } else if (message.type === "system" && message.subtype === "commands_changed") {

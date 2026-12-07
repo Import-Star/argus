@@ -126,7 +126,7 @@ media/search.js, search.css      the search overlay, loaded by the Control Cente
 chat/host/ChatSession.ts         window-side stand-in for a chat: forwards its calls to the daemon
 chat/host/daemonClient.ts        the window's connection to the daemon: spawn, hello, reconnect
 chat/daemon/AgentSession.ts      the session that runs the Agent SDK query
-chat/daemon/projects.ts          the project conversation's thread tools: start_thread, list_threads, message_thread; the daemon opens threads itself, with no window; `shouldReport` is the rule for when a thread's turn reports to the conversation (`reportBack` in `server.ts` sends it)
+chat/daemon/projects.ts          the project conversation's thread tools: start_thread, list_threads, message_thread; the daemon opens threads itself, with no window; `shouldReport` is the rule for when a thread's turn reports to the conversation (`reportBack` in `server.ts` sends it); the session's `reportTurn` is set when the conversation's message starts its turn, so a queued message or one you type never takes another turn's report
 chat/daemon/server.ts            socket server, idle rule, restart when idle
 chat/daemon/main.ts              daemon entry point
 chat/webview/                    the chat UI (Preact), bundled by scripts/build-chat.mjs

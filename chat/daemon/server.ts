@@ -7,7 +7,7 @@ import { daemonPaths } from "../../src/chat/daemonPaths";
 import { DAEMON_PROTOCOL, QUERY_UNSUPPORTED, SESSION_METHODS, encodeFrame, frameReader, type ClientFrame, type DaemonFrame, type HelloResult, type OpenOptions } from "../../src/chat/daemonProtocol";
 import { killProcessTree } from "../../src/chat/processTree";
 import { hasTranscript } from "../host/restore";
-import { markConversationTurn, projectOfSession, readThread } from "../../src/services/argusProjects";
+import { projectOfSession, readThread } from "../../src/services/argusProjects";
 import { AgentSession } from "./AgentSession";
 import { projectThreads, reportMessage, sessionOptions, shouldReport } from "./projects";
 
@@ -34,6 +34,8 @@ interface Entry {
 const paths = daemonPaths();
 const clients = new Set<Client>();
 const entries = new Map<string, Entry>();
+// What a closed session was last opened with, so a background reopen keeps the user's permission mode, effort and folders.
+const closedOptions = new Map<string, OpenOptions>();
 const token = randomBytes(32).toString("hex");
 const build = createHash("sha1").update(fs.readFileSync(__filename)).digest("hex");
 const builtAt = fs.statSync(__filename).mtimeMs;
@@ -131,6 +133,7 @@ function forEach(entry: Entry, frame: DaemonFrame): void {
 function closeSession(entry: Entry): void {
   const { sessionId } = entry.session;
   clearTimeout(entry.idleTimer);
+  closedOptions.set(sessionId, { ...entry.options, permissionMode: entry.session.meta.permissionMode, resume: true });
   entry.session.dispose();
   entries.delete(sessionId);
   for (const client of entry.subscribers) {
@@ -200,7 +203,7 @@ function reportBack(entry: Entry): void {
   const { session } = entry;
   const membership = projectOfSession(session.sessionId);
   const thread = membership?.role === "thread" ? readThread(membership.project.id, session.sessionId) : undefined;
-  if (!membership || !shouldReport(thread, { status: session.meta.status, backgroundTasks: session.runningBackgroundTasks, text: session.lastMessage })) {
+  if (!membership || !thread || !shouldReport({ reportTurn: session.reportTurn, status: session.meta.status, backgroundTasks: session.runningBackgroundTasks, text: session.turnReply })) {
     return;
   }
   const { project } = membership;
@@ -210,10 +213,10 @@ function reportBack(entry: Entry): void {
     return;
   }
   try {
-    const conversation = entries.get(target)?.session ?? openDetached(sessionOptions(entry.options, target, cwd, true, { title: `${project.name} conversation`, model: project.conversationModel }));
-    const report = reportMessage(session.sessionId, session.meta.title ?? thread?.title ?? "Untitled", session.lastMessage as string, conversation.meta.permissionMode);
-    markConversationTurn(project.id, session.sessionId, false);
+    const conversation = entries.get(target)?.session ?? openDetached(closedOptions.get(target) ?? sessionOptions(entry.options, target, cwd, true, { title: `${project.name} conversation`, model: project.conversationModel }));
+    const report = reportMessage(session.sessionId, session.meta.title ?? thread.title ?? "Untitled", session.turnReply as string, session.meta.permissionMode);
     conversation.send(report.text, [], report.origin);
+    session.reportTurn = false;
     log(`report ${session.sessionId} to ${target}`);
   } catch (error) {
     log(`report ${session.sessionId} failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -300,12 +303,6 @@ async function handle(client: Client, frame: ClientFrame): Promise<unknown> {
         throw new Error(`Unknown method ${frame.method}`);
       }
       const session = sessionOf(frame.sessionId);
-      if (frame.method === "send") {
-        const membership = projectOfSession(frame.sessionId);
-        if (membership?.role === "thread") {
-          markConversationTurn(membership.project.id, frame.sessionId, false);
-        }
-      }
       try {
         return await (session[frame.method] as (...args: unknown[]) => unknown).apply(session, frame.args);
       } catch (error) {

@@ -3,7 +3,7 @@ import * as fs from "fs";
 import { getSessionInfo, getSessionMessages, type SDKMessageOrigin } from "@anthropic-ai/claude-agent-sdk";
 import type { OpenOptions } from "../../src/chat/daemonProtocol.ts";
 import { threadReportText, type ChatMeta, type EffortLevel } from "../../src/chat/protocol.ts";
-import { addThread, listThreads, readThread, removeThread, threadSetup, type ArgusProject, type ProjectThread } from "../../src/services/argusProjects.ts";
+import { addThread, listThreads, readThread, removeThread, threadSetup, type ArgusProject } from "../../src/services/argusProjects.ts";
 import { textOf } from "../../src/chat/conversationText.ts";
 import { readClaudeSettings } from "../../src/services/claudeSettings.ts";
 import { pathKey } from "../../src/services/paths.ts";
@@ -20,7 +20,7 @@ export interface StartThreadRequest {
 export interface ThreadSession {
   meta: Pick<ChatMeta, "status" | "title">;
   lastMessage?: string;
-  send(prompt: string, images?: { mediaType: string; data: string }[], origin?: SDKMessageOrigin): void;
+  send(prompt: string, images?: { mediaType: string; data: string }[], origin?: SDKMessageOrigin, report?: boolean): void;
   syncName(name: string): void;
 }
 
@@ -68,13 +68,13 @@ export function sessionOptions(base: OpenOptions, sessionId: string, cwd: string
 }
 
 // A thread reports when it ends a turn the project conversation started, with nothing left running and something to say.
-export function shouldReport(thread: ProjectThread | undefined, state: { status: string; backgroundTasks: number; text?: string }): boolean {
-  return thread?.startedByConversation === true && state.status === "idle" && state.backgroundTasks === 0 && Boolean(state.text?.trim());
+export function shouldReport(state: { reportTurn: boolean; status: string; backgroundTasks: number; text?: string }): boolean {
+  return state.reportTurn && state.status === "idle" && state.backgroundTasks === 0 && Boolean(state.text?.trim());
 }
 
-// Argus sends the report, so it declares the receiver's own permission class: an undeclared sender is held while the receiver bypasses permissions.
-export function reportMessage(threadId: string, title: string, body: string, receiverMode: string): { text: string; origin: SDKMessageOrigin } {
-  return { text: threadReportText(title, body.trim()), origin: { kind: "peer", from: threadId, name: title, fromMode: receiverMode === "bypassPermissions" ? "bypass" : "prompting" } };
+// Declares the thread's own permission class, so the SDK holds a prompting thread's report at a conversation that bypasses permissions.
+export function reportMessage(threadId: string, title: string, body: string, senderMode: string): { text: string; origin: SDKMessageOrigin } {
+  return { text: threadReportText(title, body.trim()), origin: { kind: "peer", from: threadId, name: title, fromMode: senderMode === "bypassPermissions" ? "bypass" : "prompting" } };
 }
 
 // What the project conversation's tools do. Threads get the conversation's own claude path, env and idle time.
@@ -109,7 +109,7 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
       const claude = readClaudeSettings(folder);
       const sessionId = randomUUID();
       const { model, effort } = threadSetup(project, { model: request.model, effort: request.effort }, claude);
-      addThread(id, sessionId, { title: request.title, cwd: folder, model, effort, startedByConversation: true }, root);
+      addThread(id, sessionId, { title: request.title, cwd: folder, model, effort, }, root);
       let session: ThreadSession;
       try {
         session = open(sessionId, folder, false, { title: request.title, model, effort });
@@ -118,8 +118,8 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
         throw error;
       }
       session.syncName(request.title);
-      session.send(request.prompt);
-      return `Started thread ${sessionId} "${request.title}" in ${folder}. Use list_threads to check on it.`;
+      session.send(request.prompt, [], undefined, true);
+      return `Started thread ${sessionId} "${request.title}" in ${folder}. It reports its last message back to you when its turn ends.`;
     },
 
     async list(): Promise<string> {
@@ -153,9 +153,8 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
       const claude = cwd ? readClaudeSettings(cwd) : undefined;
       const { model, effort } = threadSetup(project, thread, claude ?? {});
       const session = live ?? open(threadId, cwd as string, true, { title: thread.title, model, effort });
-      addThread(id, threadId, { ...thread, startedByConversation: true }, root);
       const { status } = session.meta;
-      session.send(text);
+      session.send(text, [], undefined, true);
       if (status === "needs-you") {
         return `Queued for thread ${threadId}: it is waiting on an approval, so the message is delivered once the user answers it in the Projects tab.`;
       }

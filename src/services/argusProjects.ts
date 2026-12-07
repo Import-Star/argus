@@ -31,8 +31,6 @@ export interface ProjectThread {
   // The model and effort the thread started with, so a resume after the daemon closed it keeps them.
   model?: string;
   effort?: string;
-  // Whether the project conversation started the thread's current turn, and so wants its report.
-  startedByConversation?: boolean;
 }
 
 export type ProjectRole = "conversation" | "thread";
@@ -135,15 +133,7 @@ export function removeThread(projectId: string, sessionId: string, root = PROJEC
 
 export function readThread(projectId: string, sessionId: string, root = PROJECTS_DIR): ProjectThread | undefined {
   const raw = readJson(threadFile(projectId, sessionId, root));
-  return raw && { title: text(raw.title), cwd: text(raw.cwd), model: text(raw.model), effort: text(raw.effort), startedByConversation: raw.startedByConversation === true };
-}
-
-// Whether the project conversation started the thread's current turn. Does nothing for a thread with no file.
-export function markConversationTurn(projectId: string, sessionId: string, started: boolean, root = PROJECTS_DIR): void {
-  const thread = readThread(projectId, sessionId, root);
-  if (thread && thread.startedByConversation !== started) {
-    addThread(projectId, sessionId, { ...thread, startedByConversation: started }, root);
-  }
+  return raw && { title: text(raw.title), cwd: text(raw.cwd), model: text(raw.model), effort: text(raw.effort) };
 }
 
 export function listThreads(projectId: string, root = PROJECTS_DIR): string[] {

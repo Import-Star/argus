@@ -403,11 +403,11 @@ export function buildItems(messages: SDKMessage[]): Item[] {
       return;
     }
     const { text: raw, images } = userContent(content);
-    if (raw.startsWith(THREAD_REPORT_START)) {
+    const origin = message.origin as { kind?: string } | undefined;
+    if (origin?.kind === "peer" && raw.startsWith(THREAD_REPORT_START)) {
       items.push({ kind: "note", id: str(message.uuid) || `u${items.length}`, text: raw.split("\n")[0].replace(/:$/, ""), tone: "muted" });
       return;
     }
-    const origin = message.origin as { kind?: string } | undefined;
     if (origin && origin.kind !== "human") {
       return;
     }

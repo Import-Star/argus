@@ -36,6 +36,8 @@ It is a local copy of Claude Code's cloud Projects, so a chat on this machine ca
   as a report, once, and the conversation tells you what it says. Typing into a thread yourself starts a turn that
   doesn't report. If the conversation has been closed, Argus reopens it in the background to receive the report, so it
   works with no window open. The transcript shows a report as one line, `Report from thread "<title>"`.
+  The report carries the thread's own permission class, so a conversation that bypasses permissions holds a report
+  from a thread that doesn't until you release it.
 - A project is removed by deleting its folder. **Archive** in the Projects tab hides it from the list instead.
 - A fork of a project chat stays in the project. A chat that isn't in a project behaves as before.
 
