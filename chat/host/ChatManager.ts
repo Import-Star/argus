@@ -346,9 +346,13 @@ export class ChatManager implements vscode.Disposable {
     if (!project || !this.claudeReady()) {
       return;
     }
+    const cwd = project.folders[0] ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? os.homedir();
+    if (!fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) {
+      void vscode.window.showWarningMessage(`Argus: ${cwd} is not a folder, so a chat can't start in project ${project.name}.`);
+      return;
+    }
     const sessionId = randomUUID();
     addThread(projectId, sessionId);
-    const cwd = project.folders[0] ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? os.homedir();
     const defaults = this.defaults(cwd);
     await this.show(this.add(new ChatSession(this.client, { sessionId, cwd, resume: false, ...defaults, model: project.threadModel ?? defaults.model, effort: (project.threadEffort as EffortLevel | undefined) ?? defaults.effort })));
   }
