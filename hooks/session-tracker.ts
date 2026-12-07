@@ -356,11 +356,17 @@ function apply(record: SessionRecord, input: HookInput, now: number): void {
       setState(record, "working", now);
       return;
     case "PermissionRequest":
+      // An Argus chat asks permission for the question tool too: that is still a question, not an approval.
+      if (input.tool_name === "AskUserQuestion") {
+        record.pending = questionSummary(input.tool_input);
+        setState(record, "question", now);
+        return;
+      }
       record.pending = toolSummary(input.tool_name ?? "tool", input.tool_input);
       setState(record, "permission", now);
       return;
     case "Notification":
-      if (input.notification_type === "permission_prompt" && record.state !== "permission") {
+      if (input.notification_type === "permission_prompt" && record.state !== "permission" && record.state !== "question") {
         setState(record, "permission", now);
       }
       return;
