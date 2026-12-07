@@ -37,6 +37,9 @@ function wireThread(card: SessionCard) {
   };
 }
 
+// The Details pane keeps 40 items; this leaves room for the state labels and the trailing note.
+const MAX_DETAIL_THREADS = 30;
+
 // Lists every project on this machine with its threads grouped by state. Threads come from the project's own files,
 // not the board, so they show whichever VS Code window they belong to.
 export function createProjectsTab(
@@ -86,10 +89,14 @@ export function createProjectsTab(
       }
       const ids = index.projects.find((entry) => entry.project.id === member.project.id)?.threadIds ?? [];
       const threads = byRecency(sessions.cardsFor(ids));
-      const items: ChatDetailsItem[] = groupThreads(threads).flatMap((group) => [
+      const shown = threads.slice(0, MAX_DETAIL_THREADS);
+      const items: ChatDetailsItem[] = groupThreads(shown).flatMap((group) => [
         { type: "note", text: group.label },
         ...group.cards.map((thread): ChatDetailsItem => ({ type: "button", id: `open-${thread.record.sessionId}`, label: thread.record.title || "New chat" }))
       ]);
+      if (threads.length > shown.length) {
+        items.push({ type: "note", text: `${threads.length - shown.length} older threads in the Projects tab.` });
+      }
       return [{ id: "threads", title: "Threads", items: items.length > 0 ? items : [{ type: "note", text: "No threads yet. Ask the conversation to start one." }] }];
     },
     onAction: async (_sessionId, _sectionId, itemId) => {

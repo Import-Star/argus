@@ -147,7 +147,7 @@
       for (const card of this.state.cards) {
         if (!grouped.has(card.record.sessionId)) items.push({ lead: card, members: [card], column: card.column, since: card.record.stateSince, latest: latestOf(card) });
       }
-      for (const item of items) item.lane = this.state.groupBy === "project" ? item.lead.project || "No project" : item.lead.repo;
+      for (const item of items) item.lane = this.groupMode() === "project" ? item.lead.project || "No project" : item.lead.repo;
       return items.sort((a, b) => b.latest - a.latest);
     },
 
@@ -256,6 +256,10 @@
       this.state.groupBy = this.state.groupBy === mode ? "" : mode;
       this.persist();
       this.render();
+    },
+
+    groupMode() {
+      return this.state.groupBy === "project" && !this.hasProjects() ? "" : this.state.groupBy;
     },
 
     hasProjects() {
@@ -479,7 +483,7 @@
         `<h2>${esc(col.name)}${col.id in FOLDED && this.state[FOLDED[col.id]] ? ` <button class="link" data-rail="${esc(col.id)}">hide</button>` : ""}<span class="c mono">${col.cards.length}</span></h2>`;
       const rows = (cards, extra = "") => `<div class="rows${extra}">${cards.map((item) => this.renderCard(item)).join("")}</div>`;
 
-      if (!this.state.groupBy) {
+      if (!this.groupMode()) {
         const cells = columns.map((col) => (col.collapsed ? rail(col) : `<section class="scol col-${esc(col.id)}">${heading(col)}${rows(col.cards)}</section>`));
         return `<section class="sboard" data-columns="${esc(tracks.join(" "))}">${cells.join("")}</section>`;
       }
@@ -537,8 +541,8 @@
         <div class="sessions-toolbar">
           <label class="search"><input id="session-search" type="search" placeholder="Search agents…" value="${esc(this.state.query)}" /><kbd>/</kbd></label>
           <button id="new-chat" class="primary">+ New chat</button>
-          <button id="group-repo" class="icon${this.state.groupBy === "repo" ? " on" : ""}" title="Group by repo (g)">⊞ by repo</button>
-          ${this.hasProjects() ? `<button id="group-project" class="icon${this.state.groupBy === "project" ? " on" : ""}" title="Group by project (p)">⊞ by project</button>` : ""}
+          <button id="group-repo" class="icon${this.groupMode() === "repo" ? " on" : ""}" title="Group by repo (g)">⊞ by repo</button>
+          ${this.hasProjects() ? `<button id="group-project" class="icon${this.groupMode() === "project" ? " on" : ""}" title="Group by project (p)">⊞ by project</button>` : ""}
           <button id="refresh-sessions" class="icon${this.state.refreshing ? " refreshing" : ""}" title="${this.state.refreshing ? "Refreshing PR states…" : "Refresh PR states"}" aria-busy="${this.state.refreshing}" ${this.state.refreshing ? "disabled" : ""}><span class="refresh-glyph">↻</span></button>
         </div>
         ${this.state.tracking ? `<div class="tracking-notice" role="status"><span>⚠ ${esc(this.state.tracking)}</span><button id="set-up-tracking" class="primary">Set Up Session Tracking</button></div>` : ""}
