@@ -387,8 +387,7 @@
       ].join("");
       const unread = item.members.some((member) => member.column === "needs-you" && member.record.state === "done");
       const actions = [
-        `<button data-action="open-card" data-session-id="${id}">open ↵</button>`,
-        unread ? `<button data-action="read-session" data-session-id="${id}">read</button>` : "",
+        unread ? `<button data-action="read-session" data-session-id="${id}">mark read</button>` : "",
         item.column === "archived"
           ? `<button data-action="unarchive-session" data-session-id="${id}">unarchive</button>`
           : archiving
@@ -411,18 +410,17 @@
       const sid = esc(card.record.sessionId);
       return card.pending.map((req) => {
         const ids = `data-session-id="${sid}" data-request-id="${esc(req.id)}"`;
-        const open = `<button data-action="open-session" data-session-id="${sid}">Open chat</button>`;
         if (req.questions && req.questions.length) {
           const questions = req.questions.map((q, qi) => this.renderQuestion(card.record.sessionId, req.id, q, qi, req.questions.length)).join("");
           const ready = req.questions.every((q, qi) => this.pickedAnswer(card.record.sessionId, req.id, q, qi));
-          return `<div class="pending question" ${ids}>${questions}<div class="pending-actions"><button class="primary" data-action="chat-answer" ${ids}${ready ? "" : " disabled"}>Send answer</button>${open}</div></div>`;
+          return `<div class="pending question" ${ids}>${questions}<div class="pending-actions"><button class="primary" data-action="chat-answer" ${ids}${ready ? "" : " disabled"}>Send answer</button></div></div>`;
         }
         if (req.toolName === "ExitPlanMode") {
-          return `<div class="pending"><div class="pending-title">Plan ready for approval</div><div class="pending-actions">${open}</div></div>`;
+          return `<div class="pending"><div class="pending-title">Plan ready for approval</div></div>`;
         }
-        const always = req.alwaysLabel ? `<button data-action="chat-always" ${ids} title="${esc(`Remember ${req.alwaysLabel}`)}">Always allow</button>` : "";
+        const always = req.alwaysLabel ? `<button data-action="chat-always" ${ids} title="${esc(`Remember ${req.alwaysLabel}`)}">Always allow <span class="pending-rule mono">${esc(req.alwaysLabel)}</span></button>` : "";
         return `<div class="pending"><div class="pending-title">${esc(req.toolName)}</div>${req.summary ? `<div class="pending-code mono">${esc(req.summary)}</div>` : ""}
-          <div class="pending-actions"><button class="primary" data-action="chat-allow" ${ids}>Allow once</button>${always}<button data-action="chat-deny" ${ids}>Deny</button>${open}</div></div>`;
+          <div class="pending-actions"><button class="primary" data-action="chat-allow" ${ids}>Allow once</button>${always}<button data-action="chat-deny" ${ids}>Deny</button></div></div>`;
       }).join("");
     },
 
@@ -573,7 +571,6 @@
     bindEvents() {
       const actions = {
         "open-session": () => (sessionId) => this.ctx.openSession(sessionId),
-        "open-card": () => (sessionId) => this.openCard(sessionId),
         "read-session": () => (sessionId) => this.readCard(sessionId),
         "archive-session": () => (sessionId) => this.archiveCard(sessionId),
         "unarchive-session": () => (sessionId) => this.unarchiveCard(sessionId)
@@ -642,7 +639,7 @@
       for (const row of this.root.querySelectorAll(".row[data-session-id]")) {
         row.addEventListener("click", (event) => {
           const id = row.getAttribute("data-session-id");
-          if (event.target.closest("button, .chip, .pending")) return;
+          if (event.target.closest("button, .chip, input, label, .pending-code")) return;
           if (event.metaKey || event.ctrlKey || event.shiftKey || this.state.picked.size) {
             if (event.shiftKey) window.getSelection()?.removeAllRanges();
             this.state.selected = id;
