@@ -14,7 +14,8 @@ import type { PanelKind } from "../../src/chat/panels";
 import type { NewAgentRequest, SessionState } from "../../src/chat/daemonProtocol";
 import { countMcpIssues, toMcpServers, type McpStatus } from "../../src/chat/panels/mcp";
 import { isSignInError, signedOut } from "../../src/chat/claudeLogin";
-import { PROJECT_TOOLS, textOfContent, type projectThreads } from "./projects";
+import { textOf } from "../../src/chat/conversationText";
+import { PROJECT_TOOLS, type projectThreads } from "./projects";
 import { projectPrompt } from "../../src/chat/projectPrompt";
 import { addThread, isProjectNote, notesDir, projectOfSession, readInstructions, readMemoryIndex, readThread } from "../../src/services/argusProjects";
 import { uniquePaths } from "../../src/services/paths";
@@ -328,7 +329,7 @@ export class AgentSession {
       tool("list_threads", "List this project's threads with their id, title, state and last message.", {}, async () => ({ content: [{ type: "text", text: await threads.list() }] })),
       tool(
         "message_thread",
-        "Send a message to one of this project's threads, e.g. a follow-up or an answer to what it reported. Use the id from list_threads or start_thread.",
+        "Send a message to one of this project's threads, e.g. a follow-up. Threads don't report back: check progress with list_threads. Use the id from list_threads or start_thread.",
         { threadId: z.string().min(1), text: z.string().min(1) },
         async ({ threadId, text }) => ({ content: [{ type: "text", text: await threads.message(threadId, text) }] })
       )
@@ -719,7 +720,7 @@ export class AgentSession {
       this.trackSignIn(message.error, message.message.model);
       this.trackEdits(message.message.content);
       this.markResponse(message.parent_tool_use_id);
-      const text = message.parent_tool_use_id ? "" : textOfContent(message.message.content);
+      const text = message.parent_tool_use_id ? "" : textOf(message.message.content);
       this.lastMessage = text || this.lastMessage;
     } else if (message.type === "system" && message.subtype === "init") {
       this.update({ model: this.modelValue(message.model), permissionMode: message.permissionMode });

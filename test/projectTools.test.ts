@@ -92,4 +92,17 @@ describe("project conversation tools", () => {
     await assert.rejects(failing.start({ title: "Fix it", prompt: "go" }), /claude not found/);
     assert.deepEqual(listThreads(project.id, root), []);
   });
+
+  it("says when a message only queued, and won't resume in a folder the project dropped", async () => {
+    const { root, folder, project, opened, live, tools } = setup();
+    addThread(project.id, "s1", { cwd: folder }, root);
+    live.set("s1", { meta: { status: "needs-you" }, send: () => {}, syncName: () => {} });
+    assert.match(await tools.message("s1", "hi"), /^Queued.*waiting on an approval/);
+    live.set("s1", { meta: { status: "working" }, send: () => {}, syncName: () => {} });
+    assert.match(await tools.message("s1", "hi"), /^Queued.*working/);
+    live.clear();
+    addThread(project.id, "s2", { cwd: os.tmpdir() }, root);
+    assert.match(await tools.message("s2", "hi"), /not one of the project's folders/);
+    assert.equal(opened.length, 0);
+  });
 });

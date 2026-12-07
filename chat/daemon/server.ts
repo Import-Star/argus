@@ -26,6 +26,8 @@ interface Entry {
   subscribers: Set<Client>;
   lastState: string;
   idleTimer?: NodeJS.Timeout;
+  // Started by a project tool and never opened by a window.
+  detached?: boolean;
 }
 
 const paths = daemonPaths();
@@ -110,8 +112,8 @@ function checkExit(): void {
 }
 
 function checkRestart(): void {
-  // A window-less thread waiting on a prompt nobody sees can't hold the restart; message_thread resumes it.
-  const restartable = (entry: Entry) => entry.session.stoppable || (entry.subscribers.size === 0 && entry.session.meta.status === "needs-you");
+  // A thread no window ever opened, waiting on a prompt nobody sees, can't hold the restart; message_thread resumes it.
+  const restartable = (entry: Entry) => entry.session.stoppable || (entry.detached && entry.subscribers.size === 0 && entry.session.meta.status === "needs-you");
   if (nextScript && [...entries.values()].every(restartable)) {
     log("restarting: every session is idle");
     shutdown(0);
@@ -188,19 +190,28 @@ function createEntry(options: OpenOptions): Entry {
   return entry;
 }
 
-// Starts a session for a project thread with no window attached; the idle rule stops it once it's done.
-function openDetached(options: OpenOptions): AgentSession {
+function startEntry(options: OpenOptions): Entry {
   const existing = entries.get(options.sessionId);
   const entry = existing ?? createEntry({ ...options, resume: options.resume && hasTranscript(options.sessionId) });
   try {
     entry.session.start();
   } catch (error) {
+    // Kept, it would answer every later open with this open's options (e.g. a claude path that wasn't found) and
+    // its first history load, so the chat could never start or show turns written since.
     if (!existing) {
       closeSession(entry);
     }
     throw error;
   }
   clearTimeout(exitTimer);
+  return entry;
+}
+
+// Starts a session for a project thread with no window attached; the idle rule stops it once it's done.
+function openDetached(options: OpenOptions): AgentSession {
+  const fresh = !entries.has(options.sessionId);
+  const entry = startEntry(options);
+  entry.detached ||= fresh;
   return entry.session;
 }
 
@@ -233,23 +244,12 @@ async function handle(client: Client, frame: ClientFrame): Promise<unknown> {
     }
     case "open": {
       // A window reopening after a restart can't tell whether the chat ever sent a message.
-      const existing = entries.get(frame.options.sessionId);
-      const entry = existing ?? createEntry({ ...frame.options, resume: frame.options.resume && hasTranscript(frame.options.sessionId) });
+      const entry = startEntry(frame.options);
       entry.idleMinutes = frame.options.idleMinutes;
-      try {
-        entry.session.start();
-      } catch (error) {
-        // Kept, it would answer every later open with this open's options (e.g. a claude path that wasn't found) and
-        // its first history load, so the chat could never start or show turns written since.
-        if (!existing) {
-          closeSession(entry);
-        }
-        throw error;
-      }
+      entry.detached = false;
       entry.subscribers.add(client);
       client.sessions.add(frame.options.sessionId);
       clearTimeout(entry.idleTimer);
-      clearTimeout(exitTimer);
       const state = entry.session.state();
       entry.lastState = JSON.stringify(state);
       return state;

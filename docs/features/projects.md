@@ -27,7 +27,10 @@ It is a local copy of Claude Code's cloud Projects, so a chat on this machine ca
   `list_threads` shows each thread's state and last message, and `message_thread` sends a thread a message. Ask it to
   take a task and it starts a thread for it. These tools run without asking, and only this chat has them. Threads run
   in Argus's background process, so they keep going when you close the window, and use your usual permission mode: a
-  thread that needs approval waits under **Waiting on you**. A thread's folder must be one of the project's folders.
+  thread that needs approval waits under **Waiting on you**. If you update Argus while a thread nobody has opened is
+  waiting on an approval, the update stops it; `message_thread` or opening it from the Projects tab resumes it. A
+  thread's folder must be one of the project's folders. `message_thread` says when a message was only queued because
+  the thread is working or waiting on an approval.
   Threads don't report back to the conversation yet.
 - A project is removed by deleting its folder. **Archive** in the Projects tab hides it from the list instead.
 - A fork of a project chat stays in the project. A chat that isn't in a project behaves as before.

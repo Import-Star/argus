@@ -4,6 +4,7 @@ import { getSessionInfo, getSessionMessages } from "@anthropic-ai/claude-agent-s
 import type { OpenOptions } from "../../src/chat/daemonProtocol.ts";
 import type { ChatMeta, EffortLevel } from "../../src/chat/protocol.ts";
 import { addThread, listThreads, readThread, removeThread, type ArgusProject } from "../../src/services/argusProjects.ts";
+import { textOf } from "../../src/chat/conversationText.ts";
 import { readClaudeSettings } from "../../src/services/claudeSettings.ts";
 import { pathKey } from "../../src/services/paths.ts";
 
@@ -29,19 +30,15 @@ export interface ThreadHost {
   open(options: OpenOptions): ThreadSession;
 }
 
-// The tools only exist in the project conversation, which has nobody to click Allow when a report wakes it.
+// The tools only exist in the project conversation, so they run without asking.
 export const PROJECT_TOOLS = new Set(["start_thread", "list_threads", "message_thread"].map((name) => `mcp__argus__${name}`));
 
 const STATES: Record<string, string> = { working: "working", "needs-you": "waiting on you", idle: "idle", starting: "working", ended: "stopped", error: "stopped" };
 
-export function textOfContent(content: unknown): string {
-  return Array.isArray(content) ? content.flatMap((part: { type?: string; text?: string }) => (part.type === "text" && part.text ? [part.text] : [])).join("\n") : "";
-}
-
-function textOf(messages: unknown[]): string | undefined {
+function lastReply(messages: unknown[]): string | undefined {
   for (const message of [...messages].reverse()) {
     const { type, message: body } = message as { type?: string; message?: { content?: unknown } };
-    const text = type === "assistant" ? textOfContent(body?.content) : "";
+    const text = type === "assistant" ? textOf(body?.content) : "";
     if (text) {
       return text;
     }
@@ -79,17 +76,22 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
     });
   };
 
+  const projectFolder = (folders: string[], requested: string | undefined): { folder: string } | { error: string } => {
+    const folder = requested ? folders.find((allowed) => pathKey(allowed) === pathKey(requested)) : undefined;
+    if (!folder) {
+      return { error: folders.length > 0 ? `${requested ?? "No folder"} is not one of the project's folders: ${folders.join(", ")}.` : "The project has no folders, so a thread has nowhere to run. Ask the user to add one." };
+    }
+    return fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory() ? { folder } : { error: `No folder at ${folder}.` };
+  };
+
   return {
     async start(request: StartThreadRequest): Promise<string> {
       const { folders, threadModel, threadEffort, id } = current();
-      const requested = request.folder ?? folders[0];
-      const folder = requested ? folders.find((allowed) => pathKey(allowed) === pathKey(requested)) : undefined;
-      if (!folder) {
-        return folders.length > 0 ? `${requested ?? "No folder"} is not one of the project's folders: ${folders.join(", ")}.` : "The project has no folders, so a thread has nowhere to run. Ask the user to add one.";
+      const found = projectFolder(folders, request.folder ?? folders[0]);
+      if ("error" in found) {
+        return found.error;
       }
-      if (!fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory()) {
-        return `No folder at ${folder}.`;
-      }
+      const { folder } = found;
       const claude = readClaudeSettings(folder);
       const sessionId = randomUUID();
       const model = request.model ?? threadModel ?? claude.model;
@@ -113,7 +115,7 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
           const thread = readThread(id, sessionId, root);
           const session = host.live(sessionId);
           const cwd = thread?.cwd ?? folders[0];
-          const last = session?.lastMessage ?? (cwd ? textOf(await getSessionMessages(sessionId, { dir: cwd }).catch(() => [])) : undefined);
+          const last = session?.lastMessage ?? (cwd ? lastReply(await getSessionMessages(sessionId, { dir: cwd }).catch(() => [])) : undefined);
           const title = session?.meta.title ?? thread?.title ?? (cwd ? (await getSessionInfo(sessionId, { dir: cwd }).catch(() => undefined))?.summary : undefined);
           return `- ${sessionId} "${title ?? "Untitled"}" (${session ? (STATES[session.meta.status] ?? session.meta.status) : "not running"}): ${last?.trim().slice(0, 500) ?? "no message yet"}`;
         })
@@ -127,17 +129,23 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
       if (!thread) {
         return `${threadId} is not a thread of this project. Use list_threads for the ids.`;
       }
-      const cwd = thread.cwd ?? folders[0];
+      const live = host.live(threadId);
+      const found = live ? undefined : projectFolder(folders, thread.cwd ?? folders[0]);
+      if (found && "error" in found) {
+        return found.error;
+      }
+      const cwd = found?.folder;
       const claude = cwd ? readClaudeSettings(cwd) : undefined;
       const model = thread.model ?? threadModel ?? claude?.model;
       const effort = (thread.effort as EffortLevel | undefined) ?? (threadEffort as EffortLevel | undefined) ?? claude?.effort;
-      const session = host.live(threadId) ?? (cwd ? open(threadId, cwd, true, { title: thread.title, model, effort }) : undefined);
-      if (!session) {
-        return "The thread has no folder to resume in.";
-      }
+      const session = live ?? open(threadId, cwd as string, true, { title: thread.title, model, effort });
       addThread(id, threadId, { ...thread, startedByConversation: true }, root);
+      const { status } = session.meta;
       session.send(text);
-      return `Sent to thread ${threadId}.`;
+      if (status === "needs-you") {
+        return `Queued for thread ${threadId}: it is waiting on an approval, so the message is delivered once the user answers it in the Projects tab.`;
+      }
+      return status === "working" ? `Queued for thread ${threadId}: it is working, so the message is delivered when its turn ends.` : `Sent to thread ${threadId}.`;
     }
   };
 }
