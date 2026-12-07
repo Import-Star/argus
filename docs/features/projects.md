@@ -51,7 +51,9 @@ The **Projects** tab in the Control Center lists your projects as pills; pick on
 The tab shows a project's chats from every VS Code window, not only the folders of this one. A chat that has no
 session record yet isn't listed. A project's buttons start a chat, edit its instructions, open its notes folder and
 archive it. **Settings** edits the name, goal, models and folders. Each project chat's card on the Sessions board
-carries a label with the project's name; click it to open this tab.
+carries a label with the project's name; click it to open this tab. On the Sessions board, **by project** (`p`) splits
+the columns into one row per project, with chats outside a project under "No project". The project conversation's
+Details pane has a **Threads** section: its threads by state, each a button that opens the thread.
 
 Projects live in `~/.claude/argus/projects/<id>/`: `project.json`, `instructions.md`, `memory/` and one file per
 chat in `threads/`. The goal, instructions and notes index are sent to Claude in the system prompt of the project's chats; Argus sends them nowhere else.

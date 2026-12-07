@@ -94,7 +94,7 @@ src/providers/
   AttentionNotifier.ts            notifications when a session needs you or finishes
   SettingsTab.ts                  the Settings tab: package.json settings in, user-level edits out
   PluginsTab.ts                   the Plugins tab: marketplace and installed plugins, install/update/uninstall
-  ProjectsTab.ts                  the Projects tab: projects and their threads grouped by state; also registers the project label chip on board cards
+  ProjectsTab.ts                  the Projects tab: projects and their threads grouped by state; also registers the project label chip on board cards and the Threads section of the project conversation's Details pane (`registerChatDetails`); `projectOf` gives the Sessions tab each card's project for group by project
   UsageStatusBar.ts               Claude plan usage status bar item
 src/services/
   SessionStore.ts                 merges hook records + Claude Code's session registry into cards and columns; `cardsFor(ids)` builds cards outside the window scope, which the Projects tab needs

@@ -1,8 +1,10 @@
 import * as fs from "fs";
 import * as vscode from "vscode";
-import { ArgusTab, SessionCard, SessionChip, TabHandle } from "../types";
+import { ArgusTab, ChatDetailsItem, SessionCard, SessionChip, TabHandle } from "../types";
 import { SessionChipsRegistry } from "../api";
 import { ArchiveCleanupRegistry, archiveManyWithCleanup } from "../services/archiveSession";
+import { ChatDetailsRegistry } from "../services/chatDetails";
+import { openSession } from "../services/openSession";
 import { ArgusProject, notesDir, PROJECTS_DIR, readProject, writeProject } from "../services/argusProjects";
 import { groupThreads, indexProjects, ProjectIndex, waitingReason } from "../services/projectThreads";
 import { SessionStore } from "../services/SessionStore";
@@ -41,16 +43,19 @@ export function createProjectsTab(
   extensionUri: vscode.Uri,
   sessions: SessionStore,
   archiveCleanup: ArchiveCleanupRegistry,
-  chips: SessionChipsRegistry
-): { tab: ArgusTab; attach(handle: TabHandle): void; disposables: vscode.Disposable[] } {
+  chips: SessionChipsRegistry,
+  chatDetails: ChatDetailsRegistry
+): { tab: ArgusTab; attach(handle: TabHandle): void; projectOf(sessionId: string): string | undefined; disposables: vscode.Disposable[] } {
   let handle: TabHandle | undefined;
   let index: ProjectIndex = indexProjects();
+
+  const byRecency = (cards: SessionCard[]) => cards.sort((a, b) => (b.record.lastMessageAt ?? b.record.startedAt) - (a.record.lastMessageAt ?? a.record.startedAt));
 
   const push = () => {
     const cards = new Map(sessions.cardsFor(index.membership.keys()).map((card) => [card.record.sessionId, card]));
     const projects = index.projects.map(({ project, threadIds }) => {
       const conversation = project.conversationSessionId ? cards.get(project.conversationSessionId) : undefined;
-      const threads = threadIds.flatMap((id) => cards.get(id) ?? []).sort((a, b) => (b.record.lastMessageAt ?? b.record.startedAt) - (a.record.lastMessageAt ?? a.record.startedAt));
+      const threads = byRecency(threadIds.flatMap((id) => cards.get(id) ?? []));
       return {
         id: project.id,
         name: project.name,
@@ -73,14 +78,37 @@ export function createProjectsTab(
     return member && [{ text: member.project.name, tooltip: `Project: ${member.project.name}`, command: { command: "argus.openControlCenter", arguments: ["projects"] } }];
   });
 
+  const detailsHandle = chatDetails.register({
+    sections: (card) => {
+      const member = index.membership.get(card.record.sessionId);
+      if (member?.role !== "conversation") {
+        return undefined;
+      }
+      const ids = index.projects.find((entry) => entry.project.id === member.project.id)?.threadIds ?? [];
+      const threads = byRecency(sessions.cardsFor(ids));
+      const items: ChatDetailsItem[] = groupThreads(threads).flatMap((group) => [
+        { type: "note", text: group.label },
+        ...group.cards.map((thread): ChatDetailsItem => ({ type: "button", id: `open-${thread.record.sessionId}`, label: thread.record.title || "New chat" }))
+      ]);
+      return [{ id: "threads", title: "Threads", items: items.length > 0 ? items : [{ type: "note", text: "No threads yet. Ask the conversation to start one." }] }];
+    },
+    onAction: async (_sessionId, _sectionId, itemId) => {
+      const id = itemId.replace(/^open-/, "");
+      if (index.membership.get(id)?.role === "thread") {
+        await openSession(id);
+      }
+    }
+  });
+
   const reload = () => {
     index = indexProjects();
     chipHandle.refresh();
+    detailsHandle.refresh();
     push();
   };
 
   let debounce: NodeJS.Timeout | undefined;
-  const disposables: vscode.Disposable[] = [chipHandle, sessions.onDidChange(() => push())];
+  const disposables: vscode.Disposable[] = [chipHandle, detailsHandle, sessions.onDidChange(() => push())];
   try {
     fs.mkdirSync(PROJECTS_DIR, { recursive: true });
     const watcher = fs.watch(PROJECTS_DIR, { recursive: true }, (_event, filename) => {
@@ -176,6 +204,7 @@ export function createProjectsTab(
     attach(h: TabHandle) {
       handle = h;
     },
+    projectOf: (sessionId) => index.membership.get(sessionId)?.project.name,
     disposables
   };
 }

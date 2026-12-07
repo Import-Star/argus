@@ -1,0 +1,1 @@
+- The project conversation's Details pane lists its threads by state; press one to open it. The Sessions board gets **by project** (`p`) beside **by repo**, splitting the columns into one row per project.

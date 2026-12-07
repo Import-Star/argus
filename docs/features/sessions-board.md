@@ -58,6 +58,7 @@ example `Ubuntu`): Argus then runs `wsl.exe -d <distro> -- docker` and maps its 
 | `Esc` | Clear the selection |
 | `n` | New chat |
 | `g` | Group by repo (Control Center) |
+| `p` | Group by project (Control Center, once a chat is in a project) |
 
 ## Archiving
 

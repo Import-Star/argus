@@ -15,6 +15,7 @@ interface WireChip {
 
 interface WireSessionCard extends SessionCard {
   chips: WireChip[];
+  project?: string;
   pending?: WirePending[];
 }
 
@@ -42,7 +43,8 @@ export function createSessionsTab(
   chips: SessionChipsRegistry,
   archiveCleanup: ArchiveCleanupRegistry,
   chat: ChatLoader,
-  tracking: TrackingMonitor
+  tracking: TrackingMonitor,
+  projectOf: (sessionId: string) => string | undefined
 ): { tab: ArgusTab; attach(handle: TabHandle): void; disposables: vscode.Disposable[] } {
   let handle: TabHandle | undefined;
 
@@ -56,6 +58,7 @@ export function createSessionsTab(
       const pending = host?.isChatSession(card.record.sessionId) ? host.pendingFor(card.record.sessionId).map(toWirePending) : [];
       return {
         ...card,
+        project: projectOf(card.record.sessionId),
         chips: chips.chipsFor(card).map((chip) => ({ text: chip.text, tooltip: chip.tooltip })),
         pending: pending.length ? pending : undefined
       };

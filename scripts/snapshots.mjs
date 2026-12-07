@@ -133,6 +133,8 @@ async function workflowConversationSteps(page) {
 async function boardSteps(page) {
   await page.getByLabel("Expand then contract").check();
   await page.locator(".pending-opt.on").waitFor();
+  await page.getByRole("button", { name: "by project" }).click();
+  await page.locator(".lane-label").first().waitFor();
 }
 
 async function findingsSteps(page) {
