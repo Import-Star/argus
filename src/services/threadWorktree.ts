@@ -45,8 +45,8 @@ export async function createThreadWorktree(folder: string, title: string): Promi
     if ((await git(folder, ["rev-parse", "--show-prefix"])).stdout.trim()) {
       return { error: `${folder} is inside a git repo but is not its top level, so a thread worktree can't start there. Use the repo root as the project folder.` };
     }
-    await git(folder, ["worktree", "add", "-b", branch, dir]);
     await ignoreWorktrees(folder);
+    await git(folder, ["worktree", "add", "-b", branch, dir]);
   } catch (error) {
     const { stderr } = error as { stderr?: string };
     return { error: `Could not create a worktree in ${folder}: ${(stderr || (error as Error).message).trim()}` };
