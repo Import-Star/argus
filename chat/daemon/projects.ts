@@ -67,19 +67,26 @@ export function sessionOptions(base: OpenOptions, sessionId: string, cwd: string
   };
 }
 
-// A thread reports when it ends or fails a turn the project conversation started, with nothing left running.
-export function shouldReport(state: { reportTurn: boolean; status: string; backgroundTasks: number }): boolean {
-  return state.reportTurn && (state.status === "idle" || state.status === "error") && state.backgroundTasks === 0;
+// A thread reports when it ends or fails a turn the project conversation started, with nothing left running; a stopped one reports at once.
+export function shouldReport(state: { reportTurn: boolean; status: string; backgroundTasks: number; turnsOpen?: number }): boolean {
+  return state.reportTurn && (state.status === "ended" || ((state.status === "idle" || state.status === "error") && state.backgroundTasks === 0 && !state.turnsOpen));
 }
 
 // What the report says: the thread's last message, or why it has none.
 export function reportBody(state: { status: string; text?: string; error?: string }): string {
+  if (state.status === "ended") {
+    return `The thread was stopped before its turn ended.${state.text?.trim() ? ` Its last message: ${state.text.trim()}` : ""}`;
+  }
   return state.text?.trim() || (state.status === "error" ? `The thread stopped with an error: ${state.error ?? "unknown"}.` : "The thread's turn ended without a message.");
 }
 
-// The daemon sends this itself, so it declares the recipient's permission class: the SDK would otherwise hold it at a conversation that bypasses permissions, with nothing in Argus to release it.
-export function reportMessage(threadId: string, title: string, body: string, recipientMode: string): { text: string; origin: SDKMessageOrigin } {
-  return { text: threadReportText(title, body.trim()), origin: { kind: "peer", from: threadId, name: title, fromMode: recipientMode === "bypassPermissions" ? "bypass" : "prompting" } };
+// The SDK holds a peer message from a prompting sender at a bypass recipient, so a thread's text is never sent there: the conversation gets a fixed note and reads the thread with list_threads.
+export function reportMessage(threadId: string, title: string, body: string, threadMode: string, recipientMode: string): { text: string; origin?: SDKMessageOrigin } {
+  const bypass = threadMode === "bypassPermissions";
+  if (recipientMode === "bypassPermissions" && !bypass) {
+    return { text: `Thread ${threadId} "${title}" has a report for you, but it runs with permission prompts and you don't, so Argus did not send it. Use list_threads to read its last message.` };
+  }
+  return { text: threadReportText(title, body.trim()), origin: { kind: "peer", from: threadId, name: title, fromMode: bypass ? "bypass" : "prompting" } };
 }
 
 // What the project conversation's tools do. Threads get the conversation's own claude path, env and idle time.

@@ -124,9 +124,18 @@ describe("thread reports", () => {
     assert.match(reportBody({ status: "idle" }), /ended without a message/);
   });
 
-  it("declares the recipient's permission class", () => {
-    assert.equal((reportMessage("t1", "Fix it", "Done.\n", "bypassPermissions").origin as { fromMode: string }).fromMode, "bypass");
-    assert.equal((reportMessage("t1", "Fix it", "Done.\n", "default").origin as { fromMode: string }).fromMode, "prompting");
-    assert.equal(reportMessage("t1", "Fix it", "Done.\n", "default").text, 'Report from thread "Fix it":\n\nDone.');
+  it("holds off while an earlier turn's result is still coming, and reports a stopped thread at once", () => {
+    assert.equal(shouldReport({ ...idle, turnsOpen: 1 }), false);
+    assert.equal(shouldReport({ ...idle, status: "ended", backgroundTasks: 1 }), true);
+    assert.match(reportBody({ status: "ended", text: "Half done." }), /stopped before.*Half done\./);
+  });
+
+  it("declares the thread's own permission class and never sends a prompting thread's text to a bypass conversation", () => {
+    const origin = (thread: string, conversation: string) => reportMessage("t1", "Fix it", "Done.\n", thread, conversation).origin as { fromMode: string } | undefined;
+    assert.equal(origin("bypassPermissions", "default")?.fromMode, "bypass");
+    assert.equal(origin("default", "default")?.fromMode, "prompting");
+    assert.equal(origin("default", "bypassPermissions"), undefined);
+    assert.doesNotMatch(reportMessage("t1", "Fix it", "Done.", "default", "bypassPermissions").text, /Done\./);
+    assert.equal(reportMessage("t1", "Fix it", "Done.\n", "default", "default").text, 'Report from thread "Fix it":\n\nDone.');
   });
 });

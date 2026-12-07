@@ -134,6 +134,7 @@ function closeSession(entry: Entry): void {
   const { sessionId } = entry.session;
   clearTimeout(entry.idleTimer);
   const { meta } = entry.session;
+  reportBack(entry, true);
   closedOptions.set(sessionId, { ...entry.options, model: meta.model, effort: meta.effort, permissionMode: meta.permissionMode, additionalDirectories: entry.session.additionalDirectories, resume: true });
   entry.session.dispose();
   entries.delete(sessionId);
@@ -191,7 +192,7 @@ function createEntry(options: OpenOptions): Entry {
       reportBack(entry);
       checkIdle(entry);
       checkRestart();
-    } else if (message.type === "sdk" && (message.message.type === "result" || (message.message.type === "system" && message.message.subtype === "background_tasks_changed"))) {
+    } else if (message.type === "sdk" && message.message.type === "result") {
       reportBack(entry);
     }
   });
@@ -201,11 +202,12 @@ function createEntry(options: OpenOptions): Entry {
 }
 
 // Runs here because every window with the chat open sees its turns end, so a window would report once each, or never with none.
-function reportBack(entry: Entry): void {
+function reportBack(entry: Entry, stopped = false): void {
   const { session } = entry;
+  const status = stopped ? "ended" : session.meta.status;
   const membership = projectOfSession(session.sessionId);
   const thread = membership?.role === "thread" ? readThread(membership.project.id, session.sessionId) : undefined;
-  if (!membership || !thread || !shouldReport({ reportTurn: session.reportTurn, status: session.meta.status, backgroundTasks: session.runningBackgroundTasks })) {
+  if (!membership || !thread || !shouldReport({ reportTurn: session.reportTurn, status, backgroundTasks: session.runningBackgroundTasks, turnsOpen: session.openTurns })) {
     return;
   }
   const { project } = membership;
@@ -216,8 +218,8 @@ function reportBack(entry: Entry): void {
   }
   try {
     const conversation = entries.get(target)?.session ?? openDetached(closedOptions.get(target) ?? sessionOptions(entry.options, target, cwd, true, { title: `${project.name} conversation`, model: project.conversationModel }));
-    const body = reportBody({ status: session.meta.status, text: session.turnReply, error: session.meta.error });
-    const report = reportMessage(session.sessionId, session.meta.title ?? thread.title ?? "Untitled", body, conversation.meta.permissionMode);
+    const body = reportBody({ status, text: session.turnReply, error: session.meta.error });
+    const report = reportMessage(session.sessionId, session.meta.title ?? thread.title ?? "Untitled", body, session.meta.permissionMode, conversation.meta.permissionMode);
     conversation.send(report.text, [], report.origin);
     session.reportTurn = false;
     log(`report ${session.sessionId} to ${target}`);

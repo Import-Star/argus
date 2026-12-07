@@ -72,9 +72,12 @@ export class MessageQueue {
     }
   }
 
-  public clear(): void {
+  // Returns whether a dropped message was owed a report.
+  public clear(): boolean {
+    const owed = this.entries.some((entry) => entry.report);
     this.entries = [];
     this.emit();
+    return owed;
   }
 
   private run(step: () => Promise<void>): void {
@@ -93,7 +96,7 @@ export class MessageQueue {
     }
     const order = [...this.entries];
     if (action === "edit") {
-      order[index] = { ...entry, text: text ?? entry.text };
+      order[index] = { ...entry, text: text ?? entry.text, origin: undefined, report: false };
     } else if (action === "remove") {
       order.splice(index, 1);
     } else if (action === "sendNow") {

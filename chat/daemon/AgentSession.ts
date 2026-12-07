@@ -159,6 +159,8 @@ export class AgentSession {
   // Whether the turn now running was started by the project conversation, and the last top-level text it wrote.
   public reportTurn = false;
   public turnReply?: string;
+  // Turns the CLI has announced as started and not yet finished; above 0 at a result, an earlier turn's result is arriving.
+  public openTurns = 0;
   // When the current Claude process started; until one starts, when the chat was created.
   public processStartedAt = Date.now();
   private historyLoaded?: Promise<SDKMessage[]>;
@@ -495,6 +497,7 @@ export class AgentSession {
     }
     // After an interrupt the CLI sends "running" before the stopped turn's result, so a queued message starts unannounced.
     if (event.state === "started") {
+      this.openTurns++;
       this.setStatus(this.pending.size > 0 ? "needs-you" : "working");
     }
     return true;
@@ -726,7 +729,8 @@ export class AgentSession {
     this.q = undefined;
     this.input.close();
     this.input = new InputQueue();
-    this.queue.clear();
+    this.reportTurn ||= this.queue.clear();
+    this.openTurns = 0;
     this.update({ remoteControlUrl: undefined });
   }
 
@@ -752,6 +756,7 @@ export class AgentSession {
       this.historyLoaded = undefined;
       this.options.resume = true;
       this.markResponse(null);
+      this.openTurns = Math.max(0, this.openTurns - 1);
       this.queue.turnEnded();
       this.setStatus(this.pending.size > 0 ? "needs-you" : "idle");
       void this.loadContext();
