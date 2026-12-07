@@ -118,13 +118,16 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
     },
 
     async message(threadId: string, text: string): Promise<string> {
-      const { id, folders } = current();
+      const { id, folders, threadModel, threadEffort } = current();
       const thread = listThreads(id, root).includes(threadId) ? readThread(id, threadId, root) : undefined;
       if (!thread) {
         return `${threadId} is not a thread of this project. Use list_threads for the ids.`;
       }
       const cwd = thread.cwd ?? folders[0];
-      const session = host.live(threadId) ?? (cwd ? open(threadId, cwd, true, { title: thread.title, model: thread.model, effort: thread.effort as EffortLevel | undefined }) : undefined);
+      const claude = cwd ? readClaudeSettings(cwd) : undefined;
+      const model = thread.model ?? threadModel ?? claude?.model;
+      const effort = (thread.effort as EffortLevel | undefined) ?? (threadEffort as EffortLevel | undefined) ?? claude?.effort;
+      const session = host.live(threadId) ?? (cwd ? open(threadId, cwd, true, { title: thread.title, model, effort }) : undefined);
       if (!session) {
         return "The thread has no folder to resume in.";
       }

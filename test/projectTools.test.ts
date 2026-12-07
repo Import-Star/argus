@@ -5,7 +5,7 @@ import * as path from "node:path";
 import { describe, it } from "node:test";
 import { projectThreads, type ThreadHost, type ThreadSession } from "../chat/daemon/projects.ts";
 import type { OpenOptions } from "../src/chat/daemonProtocol.ts";
-import { createProject, listThreads, readThread } from "../src/services/argusProjects.ts";
+import { addThread, createProject, listThreads, readThread } from "../src/services/argusProjects.ts";
 
 function setup() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "argus-tools-"));
@@ -56,6 +56,16 @@ describe("project conversation tools", () => {
     assert.equal(opened[0].effort, effort);
     assert.deepEqual(sent.at(-1), "also add a test");
     assert.match(await tools.message("nope", "hi"), /not a thread of this project/);
+  });
+
+  it("resumes a thread started outside the tools with the project's model and effort", async () => {
+    const { root, folder, project, opened, tools } = setup();
+    project.threadModel = "haiku";
+    project.threadEffort = "low";
+    addThread(project.id, "s1", { cwd: folder }, root);
+    await tools.message("s1", "hi");
+    assert.equal(opened[0].model, "haiku");
+    assert.equal(opened[0].effort, "low");
   });
 
   it("refuses an id that points outside the threads folder", async () => {
