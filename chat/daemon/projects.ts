@@ -3,7 +3,7 @@ import * as fs from "fs";
 import { getSessionMessages } from "@anthropic-ai/claude-agent-sdk";
 import type { OpenOptions } from "../../src/chat/daemonProtocol.ts";
 import type { ChatMeta, EffortLevel } from "../../src/chat/protocol.ts";
-import { addThread, listThreads, readThread, type ArgusProject } from "../../src/services/argusProjects.ts";
+import { addThread, listThreads, readThread, removeThread, type ArgusProject } from "../../src/services/argusProjects.ts";
 import { readClaudeSettings } from "../../src/services/claudeSettings.ts";
 import { pathKey } from "../../src/services/paths.ts";
 
@@ -84,8 +84,13 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
       const claude = readClaudeSettings(folder);
       const sessionId = randomUUID();
       addThread(id, sessionId, { title: request.title, cwd: folder, startedByConversation: true }, root);
-      open(sessionId, folder, false, { title: request.title, model: request.model ?? threadModel ?? claude.model, effort: request.effort ?? (threadEffort as EffortLevel | undefined) ?? claude.effort }).send(request.prompt);
-      return `Started thread ${sessionId} "${request.title}" in ${folder}. Its report arrives here when it finishes a turn.`;
+      try {
+        open(sessionId, folder, false, { title: request.title, model: request.model ?? threadModel ?? claude.model, effort: request.effort ?? (threadEffort as EffortLevel | undefined) ?? claude.effort }).send(request.prompt);
+      } catch (error) {
+        removeThread(id, sessionId, root);
+        throw error;
+      }
+      return `Started thread ${sessionId} "${request.title}" in ${folder}. Use list_threads to check on it.`;
     },
 
     async list(): Promise<string> {
@@ -104,7 +109,7 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
 
     async message(threadId: string, text: string): Promise<string> {
       const { id, folders } = current();
-      const thread = readThread(id, threadId, root);
+      const thread = listThreads(id, root).includes(threadId) ? readThread(id, threadId, root) : undefined;
       if (!thread) {
         return `${threadId} is not a thread of this project. Use list_threads for the ids.`;
       }

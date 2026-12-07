@@ -317,7 +317,7 @@ export class AgentSession {
     const projectTools = projectConversation && threads ? [
       tool(
         "start_thread",
-        "Start a thread: a separate Argus chat that works on one task for this project and reports back here when it finishes a turn. A thread can't see this conversation, so the prompt must hold the whole task. It already has the project's instructions and notes. Pass folder only to run it in one of the project's folders other than the first; pass model or effort only when the user asks for them.",
+        "Start a thread: a separate Argus chat that works on one task for this project. A thread can't see this conversation, so the prompt must hold the whole task. It already has the project's instructions and notes. Pass folder only to run it in one of the project's folders other than the first; pass model or effort only when the user asks for them.",
         {
           title: z.string().min(1).describe("Short name for the thread."),
           prompt: z.string().min(1).describe("The thread's first message: the whole task."),

@@ -51,4 +51,19 @@ describe("project conversation tools", () => {
     assert.deepEqual(sent.at(-1), "also add a test");
     assert.match(await tools.message("nope", "hi"), /not a thread of this project/);
   });
+
+  it("refuses an id that points outside the threads folder", async () => {
+    const { root, project, opened, tools } = setup();
+    const before = fs.readFileSync(path.join(root, project.id, "project.json"), "utf8");
+    assert.match(await tools.message("../project", "hi"), /not a thread of this project/);
+    assert.equal(opened.length, 0);
+    assert.equal(fs.readFileSync(path.join(root, project.id, "project.json"), "utf8"), before);
+  });
+
+  it("leaves no thread behind when the session fails to open", async () => {
+    const { root, project } = setup();
+    const failing = projectThreads({} as OpenOptions, { live: () => undefined, open: () => { throw new Error("claude not found"); } }, () => project, root);
+    await assert.rejects(failing.start({ title: "Fix it", prompt: "go" }), /claude not found/);
+    assert.deepEqual(listThreads(project.id, root), []);
+  });
 });

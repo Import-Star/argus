@@ -122,6 +122,10 @@ export function addThread(projectId: string, sessionId: string, thread: ProjectT
   writeJson(threadFile(projectId, sessionId, root), thread);
 }
 
+export function removeThread(projectId: string, sessionId: string, root = PROJECTS_DIR): void {
+  fs.rmSync(threadFile(projectId, sessionId, root), { force: true });
+}
+
 export function readThread(projectId: string, sessionId: string, root = PROJECTS_DIR): ProjectThread | undefined {
   const raw = readJson(threadFile(projectId, sessionId, root));
   return raw && { title: text(raw.title), cwd: text(raw.cwd), startedByConversation: raw.startedByConversation === true };

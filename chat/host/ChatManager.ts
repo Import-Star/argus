@@ -353,7 +353,7 @@ export class ChatManager implements vscode.Disposable {
       return;
     }
     const sessionId = randomUUID();
-    addThread(projectId, sessionId);
+    addThread(projectId, sessionId, { cwd });
     const defaults = this.defaults(cwd);
     await this.show(this.add(new ChatSession(this.client, { sessionId, cwd, resume: false, ...defaults, model: project.threadModel ?? defaults.model, effort: (project.threadEffort as EffortLevel | undefined) ?? defaults.effort })));
   }
@@ -364,7 +364,7 @@ export class ChatManager implements vscode.Disposable {
     if (!project || !this.claudeReady()) {
       return;
     }
-    const existing = project.conversationSessionId && this.sessions.get(project.conversationSessionId);
+    const existing = project.conversationSessionId && (this.sessions.get(project.conversationSessionId) ?? this.revive(project.conversationSessionId));
     if (existing) {
       await this.show(existing);
       return;
@@ -378,7 +378,7 @@ export class ChatManager implements vscode.Disposable {
     if (!project.conversationSessionId) {
       writeProject({ ...project, conversationSessionId: sessionId });
     }
-    const defaults = this.defaults(cwd);
+    const defaults = this.defaults(cwd, sessionId);
     await this.show(this.add(new ChatSession(this.client, { sessionId, cwd, resume: hasTranscript(sessionId), ...defaults, model: project.conversationModel ?? defaults.model, title: `${project.name} conversation` })));
   }
 
@@ -472,7 +472,7 @@ export class ChatManager implements vscode.Disposable {
     const sessionId = await forkTranscript(from, messageId, before);
     const membership = projectOfSession(fromSessionId);
     if (membership?.role === "thread") {
-      addThread(membership.project.id, sessionId);
+      addThread(membership.project.id, sessionId, { cwd: from.meta.cwd });
     }
     const session = this.add(new ChatSession(this.client, { sessionId, cwd: from.meta.cwd, resume: true, ...this.defaults(from.meta.cwd, fromSessionId), title: from.meta.title && `${from.meta.title} (fork)` }));
     this.deps.addToGroup(session.sessionId, fromSessionId);
