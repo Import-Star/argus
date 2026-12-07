@@ -5,6 +5,7 @@
       this.ctx = ctx;
       this.state = { projects: [] };
       this.view = ctx.getState() || {};
+      this.draft = {};
       this.render();
       ctx.post({ type: "ready" });
     },
@@ -38,12 +39,12 @@
 
     field(label, name, value, hint) {
       const { esc } = this.ctx;
-      return `<label class="pj-field"><span class="muted">${esc(label)}</span><input type="text" data-field="${name}" value="${esc(value || "")}" placeholder="${esc(hint || "")}"></label>`;
+      return `<label class="pj-field"><span class="muted">${esc(label)}</span><input type="text" data-field="${name}" value="${esc(name in this.draft ? this.draft[name] : value || "")}" placeholder="${esc(hint || "")}"></label>`;
     },
 
     settings(project) {
       const { esc } = this.ctx;
-      const folders = project.folders.map((folder, index) => `<li><span class="mono">${esc(folder)}</span><button class="link" data-remove-folder="${index}">remove</button></li>`).join("");
+      const folders = project.folders.map((folder) => `<li><span class="mono">${esc(folder)}</span><button class="link" data-remove-folder="${esc(folder)}">remove</button></li>`).join("");
       return `
         <details class="pj-settings"${this.view.settingsOpen ? " open" : ""}>
           <summary>Settings</summary>
@@ -83,6 +84,9 @@
 
     render() {
       const { esc } = this.ctx;
+      const focused = document.activeElement;
+      const focusedField = this.root.contains(focused) && focused.getAttribute ? focused.getAttribute("data-field") : null;
+      const caret = focusedField ? [focused.selectionStart, focused.selectionEnd] : null;
       const all = this.state.projects;
       const shown = all.filter((project) => !project.archived || this.view.showArchived || project.id === this.view.selected);
       const project = all.find((candidate) => candidate.id === this.view.selected) || shown[0];
@@ -99,6 +103,11 @@
           ${project ? this.detail(project) : ""}
         </div>`;
       this.bind(project);
+      if (focusedField) {
+        const input = this.root.querySelector(`[data-field="${focusedField}"]`);
+        input?.focus();
+        input?.setSelectionRange(caret[0], caret[1]);
+      }
     },
 
     bind(project) {
@@ -113,6 +122,7 @@
       for (const button of this.root.querySelectorAll("[data-select]")) {
         button.addEventListener("click", () => {
           this.view.selected = button.getAttribute("data-select");
+          this.draft = {};
           this.save();
           this.render();
         });
@@ -127,14 +137,18 @@
       on("#pj-save", () => {
         const fields = {};
         for (const input of this.root.querySelectorAll("[data-field]")) fields[input.getAttribute("data-field")] = input.value;
+        this.draft = {};
         post({ type: "saveProject", id, fields });
       });
+      for (const input of this.root.querySelectorAll("[data-field]")) {
+        input.addEventListener("input", () => (this.draft[input.getAttribute("data-field")] = input.value));
+      }
       this.root.querySelector(".pj-settings")?.addEventListener("toggle", (event) => {
         this.view.settingsOpen = event.target.open;
         this.save();
       });
       for (const button of this.root.querySelectorAll("[data-remove-folder]")) {
-        button.addEventListener("click", () => post({ type: "removeFolder", id, index: Number(button.getAttribute("data-remove-folder")) }));
+        button.addEventListener("click", () => post({ type: "removeFolder", id, folder: button.getAttribute("data-remove-folder") }));
       }
       for (const row of this.root.querySelectorAll("article[data-open]")) {
         row.addEventListener("click", () => this.ctx.openSession(row.getAttribute("data-open")));

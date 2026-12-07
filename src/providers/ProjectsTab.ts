@@ -16,7 +16,7 @@ type FromWebview =
   | { type: "archiveProject"; id: string; archived: boolean }
   | { type: "saveProject"; id: string; fields: Record<string, unknown> }
   | { type: "addFolder"; id: string }
-  | { type: "removeFolder"; id: string; index: number }
+  | { type: "removeFolder"; id: string; folder: string }
   | { type: "archiveThread"; sessionId: string }
   | { type: "unarchiveThread"; sessionId: string };
 
@@ -83,7 +83,10 @@ export function createProjectsTab(
   const disposables: vscode.Disposable[] = [chipHandle, sessions.onDidChange(() => push())];
   try {
     fs.mkdirSync(PROJECTS_DIR, { recursive: true });
-    const watcher = fs.watch(PROJECTS_DIR, { recursive: true }, () => {
+    const watcher = fs.watch(PROJECTS_DIR, { recursive: true }, (_event, filename) => {
+      if (filename && /(^|[\\/])(memory|instructions\.md)([\\/]|$)/.test(filename)) {
+        return;
+      }
       clearTimeout(debounce);
       debounce = setTimeout(reload, 300);
     });
@@ -119,7 +122,11 @@ export function createProjectsTab(
           return;
         }
         if (msg.type === "archiveThread") {
-          await archiveManyWithCleanup(sessions, archiveCleanup, [msg.sessionId]);
+          if (sessions.getCards().some((card) => card.record.sessionId === msg.sessionId)) {
+            await archiveManyWithCleanup(sessions, archiveCleanup, [msg.sessionId]);
+          } else {
+            sessions.setArchived(msg.sessionId, true);
+          }
         } else {
           sessions.setArchived(msg.sessionId, false);
         }
@@ -156,7 +163,7 @@ export function createProjectsTab(
           return;
         }
         case "removeFolder":
-          writeProject({ ...project, folders: project.folders.filter((_, position) => position !== msg.index) });
+          writeProject({ ...project, folders: project.folders.filter((folder) => folder !== msg.folder) });
           return;
         default:
           return;
