@@ -1,2 +1,0 @@
-- The project conversation's Overview pane lists its threads by state; press one to open it. The Sessions board gets **by project** (`p`) beside **by repo**, splitting the columns into one row per project.
-- A saved **by project** grouping no longer leaves the board in a single "No project" lane once no card is in a project.
