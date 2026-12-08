@@ -360,9 +360,9 @@ It is released with the extension (same version and tag); see "Packaging Argus D
     `terminal.exit`. Main to host: `terminal.exit` (`code`), `terminal.interacted`. Page to main: `terminal.input`,
     `terminal.resize`, `terminal.focused`. Page to host: `terminal.viewState`, `terminal.closeRequest`. Keystrokes and output
     never pass through the extension host.
-  - **Ending.** Closing the tab, `dispose()`, closing the window and quitting kill the process **tree** (`killProcessTree`:
+  - **Ending.** Closing the terminal's entry in the panel list, `dispose()`, closing the window and quitting kill the process **tree** (`killProcessTree`:
     `taskkill /T /F` on Windows, descendants then root with SIGKILL elsewhere, then `pty.kill()`). A process that exits with
-    code 0 closes its tab; any other code keeps the tab with "[Process exited with code N]" until it is closed (the
+    code 0 removes its entry from the panel list; any other code keeps the entry with "[Process exited with code N]" until it is closed (the
     extension host already saw `onDidCloseTerminal`). Panel terminals are not in `tabGroups` (showing one leaves `activeTextEditor` alone) and not in the
     saved layout: nothing is restored after a relaunch.
   - **Keys.** While a terminal has the focus the shell gets the keys: Ctrl+W, Ctrl+S, Ctrl+O and the like are not app shortcuts

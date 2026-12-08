@@ -228,6 +228,20 @@ await sandbox.run(async ({ work, work2 }) => {
     await new Promise((resolve) => setTimeout(resolve, 600));
     assert.ok(await first.evaluate(() => Boolean(document.activeElement?.closest(".explorer-body"))), `focus left the tree after renaming to ${to}`);
   }
+  // Renaming a folder that holds the active file keeps the keyboard and the selection on the folder.
+  await row(first, "notes").click();
+  for (const [from, to] of [["notes", "notes2"], ["notes2", "notes"]]) {
+    await first.keyboard.press("F2");
+    await nameBox.waitFor({ timeout: 5000 });
+    await nameBox.fill(to);
+    await nameBox.press("Enter");
+    await wait(`folder ${to} on disk`, async () => fs.existsSync(path.join(work, to)) && !fs.existsSync(path.join(work, from)));
+    await wait("tab follows the folder rename", async () => (await tabs(first)).some((label) => label.trim() === "renamed.md"));
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    assert.ok(await first.evaluate(() => Boolean(document.activeElement?.closest(".explorer-body"))), `focus left the tree after renaming the folder to ${to}`);
+    assert.equal(await first.evaluate(() => document.querySelector(".explorer-row.selected")?.getAttribute("data-explorer-name")), to, "selection left the renamed folder");
+  }
+  await wait("notes open again", async () => (await rowNames(first)).includes("renamed.md") || ((await row(first, "notes").click(), false)));
   console.log("Rename... and F2 work, and Escape cancels");
 
   // 8f. Delete: a declined confirmation keeps the file; a confirmed one moves it to the trash (stubbed here).
@@ -401,7 +415,12 @@ await sandbox.run(async ({ work, work2 }) => {
   console.log("in a workspace both folders' files are listed, prefixed with the folder name");
   // The Explorer then has a root row for each folder, opened.
   await wait("two root rows", async () => (await first.locator("[data-explorer-path][data-explorer-name]").evaluateAll((els) => els.map((el) => el.getAttribute("data-explorer-name")))).filter((n) => n === "work" || n === "work2").length === 2);
-  await wait("work2's files", async () => (await rowNames(first)).includes("src"));
+  await wait("work2's root open with its files", async () => first.evaluate((dir) => {
+    const norm = (value) => String(value).split(String.fromCharCode(92)).join("/").toLowerCase();
+    const root = [...document.querySelectorAll("[data-explorer-path]")].find((el) => norm(el.getAttribute("data-explorer-path")) === norm(dir));
+    const child = [...document.querySelectorAll("[data-explorer-path]")].some((el) => norm(el.getAttribute("data-explorer-path")).startsWith(norm(dir) + "/"));
+    return Boolean(root) && child;
+  }, work2));
   console.log("in a workspace the Explorer has one root per folder");
 
   // 8. A window with no folder: a hint to open one.

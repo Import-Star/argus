@@ -23,6 +23,10 @@ let lastSaved = "";
 let lastActive = "";
 let restored: { expanded: string[]; open: boolean } | undefined;
 let hadSavedState = false;
+// Until this time (after a folder rename) the tabs that close and reopen do not move the selection off the folder.
+let keepSelection = 0;
+// The folders of the last sync, to tell which roots are new.
+let prevFolders: string[] = [];
 let scrollTo = "";
 
 const caseless = () => state.platform === "win32" || state.platform === "darwin";
@@ -119,10 +123,22 @@ function sync(): void {
   const m = getModel();
   const folders = JSON.stringify(state.folders);
   if (folders !== lastFolders && restored) {
+    const first = lastFolders === "";
     lastFolders = folders;
+    const before = prevFolders;
+    prevFolders = [...state.folders];
     m.setRoots(state.folders);
-    if (!hadSavedState && state.folders.length > 1) {
-      state.folders.forEach((root) => void m.toggle(root, true));
+    if (state.folders.length > 1) {
+      // First sight of the window: open every root unless a saved state says otherwise. Later: open the roots that are
+      // new, and the former single root when the window goes to several (its children were the top level); roots that
+      // were already there keep the state the user left them in.
+      const known = new Set(before.map(focusKey));
+      const wasSingle = before.length === 1;
+      for (const root of state.folders) {
+        if (first ? !hadSavedState : wasSingle || !known.has(focusKey(root))) {
+          void m.toggle(root, true);
+        }
+      }
     }
   }
   const exclude = JSON.stringify(state.settings["argus.desktop.explorer.exclude"] ?? null);
@@ -136,7 +152,8 @@ function sync(): void {
   const active = state.panels.find((panel) => panel.id === state.active && panel.kind === "editor")?.uri ?? "";
   if (active !== lastActive) {
     lastActive = active;
-    if (active && restored) {
+    const held = Date.now() < keepSelection;
+    if (active && restored && !held) {
       void revealAndSelect(active, false);
     }
   }
@@ -202,9 +219,12 @@ function commit(row: ExplorerRow, value: string): string | undefined {
   if (row.editing === "rename") {
     if (value !== row.name) {
       // The renamed file's editor tab reopens under the new name without taking the keyboard from the tree.
-      if (!row.dir) {
-        const sep = row.path.includes("\\") ? "\\" : "/";
-        state.keepFocus = { file: focusKey(parentOf(row.path) + sep + value), until: Date.now() + 5000 };
+      // A renamed folder: its open files reopen under it, and the selection stays on the folder.
+      const sep = row.path.includes("\\") ? "\\" : "/";
+      const renamed = parentOf(row.path) + sep + value;
+      state.keepFocus = { file: focusKey(renamed), until: Date.now() + 5000, under: row.dir };
+      if (row.dir) {
+        keepSelection = Date.now() + 3000;
       }
       sendEvent("explorer.rename", { path: row.path, name: value });
     }
@@ -308,7 +328,7 @@ const rowId = (file: string) => `explorer-row-${file.replace(/[^A-Za-z0-9_-]/g, 
 
 function Row({ row }: { row: ExplorerRow }) {
   const m = getModel();
-  const label = row.root ? row.name : row.name;
+  const label = row.name;
   const select = () => {
     selectedPath = row.path;
     changed();
@@ -406,7 +426,8 @@ function onKey(event: KeyboardEvent): void {
       }
       break;
     case "Delete":
-      if (row && !row.root) {
+    case "Backspace":
+      if ((event.key === "Delete" || (state.platform === "darwin" && event.metaKey)) && row && !row.root) {
         sendEvent("explorer.delete", { path: row.path });
       }
       break;

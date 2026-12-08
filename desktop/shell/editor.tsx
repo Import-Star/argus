@@ -225,7 +225,7 @@ function takesFocus(uri: unknown): boolean {
   if (!keep) {
     return true;
   }
-  if (typeof uri === "string" && focusKey(uri) === keep.file) {
+  if (typeof uri === "string" && (focusKey(uri) === keep.file || (keep.under && focusKey(uri).startsWith(keep.file + "/")))) {
     state.keepFocus = undefined;
     return Date.now() > keep.until;
   }

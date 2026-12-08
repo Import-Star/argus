@@ -163,9 +163,8 @@ export interface ShellState {
   // When the start screen was pinned: panels opened in the first moments (the board, restored tabs) stay behind it, but
   // later ones (a command, a board click) come to the front.
   welcomePinnedAt: number;
-  // Until this time an editor that opens or comes to the front does not take the keyboard focus (a click in the Explorer).
   // The file a click in the Explorer is opening: that editor does not take the keyboard (once, within a few seconds).
-  keepFocus: { file: string; until: number } | undefined;
+  keepFocus: { file: string; until: number; under?: boolean } | undefined;
   initialised: boolean;
   // The terminal panel under the editor area: shown or not, its height in px, maximised (it fills the editor's space)
   // and which terminal it shows. Terminals are PanelState entries (kind "terminal") that are not editor tabs.
