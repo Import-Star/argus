@@ -61,7 +61,8 @@ try {
     assert.ok(labels.includes(`Restart to Update (${NEWER})`) && labels.includes("Check for Updates..."), labels.join(" | "));
 
     await toast.getByRole("button", { name: "Restart to update" }).click();
-    for (let i = 0; i < 50; i++) {
+    // The install first asks the daemon how many chats are open (up to 3 s each try), so allow for a busy machine.
+    for (let i = 0; i < 150; i++) {
       if ((await sandbox.app.evaluate(() => globalThis.__argusDesktopUpdate())).installs === 1) break;
       await win.waitForTimeout(100);
     }

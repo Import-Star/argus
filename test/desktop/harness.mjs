@@ -84,9 +84,13 @@ export function createSandbox(name, { titles, stopLast = false, deadlineMs = 100
   // A missed daemon stops itself 10s after the app goes away; the default keeps it for an hour.
   // A runner (CI) has no Claude Code installed, and without one the chat refuses to start. Such a machine gets a stand-in that
   // only has to exist: the scripts open and restore chats but never send a prompt. A machine that has one uses its own.
-  const hasClaude = spawnSync(process.platform === "win32" ? "where" : "which", [process.platform === "win32" ? "claude.exe" : "claude"], { encoding: "utf8" }).status === 0 || fs.existsSync(path.join(os.homedir(), ".local", "bin", process.platform === "win32" ? "claude.exe" : "claude"));
+  const onPath = spawnSync(process.platform === "win32" ? "where" : "which", [process.platform === "win32" ? "claude.exe" : "claude"], { encoding: "utf8" }).status === 0;
+  // The app runs on a temp HOME, so it can't find one that is only in the real ~/.local/bin: point it there.
+  const local = path.join(os.homedir(), ".local", "bin", process.platform === "win32" ? "claude.exe" : "claude");
   let claudeLine = "";
-  if (!hasClaude) {
+  if (!onPath && fs.existsSync(local)) {
+    claudeLine = `\n  "argus.chat.claudePath": ${JSON.stringify(local)},`;
+  } else if (!onPath) {
     const stub = path.join(tmp, "bin", process.platform === "win32" ? "claude.exe" : "claude");
     fs.mkdirSync(path.dirname(stub), { recursive: true });
     if (process.platform === "win32") {

@@ -131,8 +131,17 @@ describe("menus and the palette", () => {
     const entries = paletteEntries(contributes, lookupFrom({}));
     const all = (contributes.commands ?? []).map((command) => command.command);
     const hidden = ["argus.chat.copyLink", "argus.chat.copyLinkText"];
-    assert.deepEqual(entries.map((entry) => entry.command).sort(), all.filter((command) => !hidden.includes(command)).sort());
+    // Palette entries that depend on a setting (when: config.x) stay hidden while the setting is off, here unset.
+    const gated = (contributes.menus?.commandPalette ?? []).filter((entry) => entry.when?.startsWith("config."));
+    const gatedCommands = gated.map((entry) => entry.command);
+    assert.deepEqual(entries.map((entry) => entry.command).sort(), all.filter((command) => !hidden.includes(command) && !gatedCommands.includes(command)).sort());
     assert.ok(entries.some((entry) => entry.label === "Argus: Open Control Center"));
+    // Turning the setting on shows them, as VS Code does with config.* context keys.
+    const settings = Object.fromEntries(gated.map((entry) => [entry.when!.slice("config.".length), true]));
+    const enabled = paletteEntries(contributes, lookupFrom({}, settings)).map((entry) => entry.command);
+    for (const command of gatedCommands) {
+      assert.ok(enabled.includes(command), `${command} shows when its setting is on`);
+    }
   });
 
   it("puts the category in front of a title that lacks it", () => {
