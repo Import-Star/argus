@@ -28,6 +28,7 @@ glance, know which ones are waiting on you, and work with them in Argus's own ch
   - [Settings tab](#settings-tab)
   - [Diff review](#diff-review)
   - [Argus chat](#argus-chat)
+  - [Chat widgets](#chat-widgets)
   - [Search](#search)
   - [Claude plan usage](#claude-plan-usage)
   - [Start a chat from a link](#start-a-chat-from-a-link)
@@ -208,10 +209,6 @@ processes and everything they started, such as background commands. Its log is `
 - ` ```mermaid ` blocks in replies are drawn as diagrams in your theme's colours, with **Show source** to see the
   code. A block that doesn't parse stays as code, with the error above it. Mermaid loads the first time a reply has
   a diagram.
-- Claude can show a small interactive widget (a slider, calculator, form or chart) as a card in the chat with its
-  `show_html` tool. It runs in a sandboxed frame that can't reach the chat, your files or the network: scripts can
-  only be inline or come from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com or cdn.tailwindcss.com, and
-  images only from `data:` URLs. A widget can put text in the message box for you to send, or add to what's there, but can't send it. Links in it open in your browser. **Show source** shows its HTML.
 - The details pane shows the latest plan (click to reopen it), plan usage, background shells, monitors and agents
   (with their output and a stop button), and the worktrees linked to the session.
 - A workflow or background agent opens in a side pane with its phases and agents. Click an agent for its result and
@@ -247,6 +244,16 @@ Anthropic's official installer in a terminal (`irm https://claude.ai/install.ps1
 `curl -fsSL https://claude.ai/install.sh | bash` elsewhere), then opens `claude` once so you can sign in. On startup
 and every 4 hours Argus compares `claude --version` with the newest release on your `autoUpdatesChannel` and, once
 per release, says when it's out of date; **Update** (or the same command) runs `claude update` in a terminal. New chats take their model, effort and permission mode from your Claude Code settings (`model`, `effortLevel`, `permissions.defaultMode`); a reopened chat keeps the model and effort last picked in it.
+
+### Chat widgets
+
+![A Celsius to Fahrenheit slider widget in an Argus chat](docs/assets/widget.png)
+
+Claude can show a small interactive widget (a slider, calculator, form or chart) as a card in the chat with its
+`show_html` tool. It runs in a sandboxed frame that can't reach the chat, your files or the network: scripts can
+only be inline or come from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com or cdn.tailwindcss.com, and
+images only from `data:` URLs. A widget can put text in the message box for you to send, or add to what's there,
+but can't send it. Links in it open in your browser. **Show source** shows its HTML.
 
 ### Search
 
