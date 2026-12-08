@@ -19,6 +19,8 @@ export interface PanelState {
   placeholder?: boolean;
   // A text editor tab (CodeMirror, desktop/shell/editor.tsx) rather than a webview.
   kind?: "webview" | "editor" | "terminal";
+  // The file an editor tab shows (absolute path), for the Explorer to highlight.
+  uri?: string;
   // Unsaved changes (editor tabs).
   dirty?: boolean;
   // A terminal whose process has ended (its tab stays so the output can be read).

@@ -235,7 +235,7 @@ function openPanel(params: any): void {
       resetText(ed, params.text, params.version);
     }
   }
-  const entry: PanelState = { id: params.id, viewType: "argus.editor", title: params.title, retain: true, src: undefined, placeholder: Boolean(params.placeholder), kind: "editor", dirty: Boolean(params.dirty) };
+  const entry: PanelState = { id: params.id, viewType: "argus.editor", title: params.title, retain: true, src: undefined, placeholder: Boolean(params.placeholder), kind: "editor", dirty: Boolean(params.dirty), uri: typeof params.uri === "string" ? params.uri : undefined };
   const existing = state.panels.some((panel) => panel.id === params.id);
   state.panels = existing ? state.panels.map((panel) => (panel.id === params.id ? entry : panel)) : [...state.panels, entry];
   if (params.replay) {

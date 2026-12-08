@@ -165,7 +165,8 @@ function registerDesktopCommands(shim: Shim, bridge: Bridge): void {
     }
     await vscode.window.showTextDocument(vscode.Uri.file(String(file)));
   });
-  shim.commands.registerCommand("argus.desktop.newTerminal", () => {
-    vscode.window.createTerminal().show();
+  shim.commands.registerCommand("argus.desktop.newTerminal", (cwd?: unknown) => {
+    // A folder (the Explorer's Open in Terminal) starts the shell there.
+    vscode.window.createTerminal(typeof cwd === "string" && cwd ? { cwd } : undefined).show();
   });
 }

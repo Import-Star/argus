@@ -150,3 +150,14 @@ body {
 .start-name { flex: none; }
 .start-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; color: var(--vscode-descriptionForeground); font-size: 0.9em; }
 .start-clear { margin-top: 8px; color: var(--vscode-descriptionForeground); }
+
+/* Explorer */
+.explorer-header { cursor: pointer; user-select: none; }
+.explorer-header:focus-visible, .explorer-body:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.explorer-body { max-height: 45vh; padding-bottom: 4px; }
+.explorer-row.ignored { opacity: 0.6; }
+.explorer-row.error { color: var(--vscode-errorForeground); }
+.explorer-label { flex: 0 1 auto; max-width: none; }
+.explorer-input { flex: 1; min-width: 0; height: 20px; box-sizing: border-box; padding: 0 4px; font: inherit; background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-focusBorder); outline: none; }
+.explorer-input.invalid { border-color: var(--vscode-errorForeground); }
+.explorer-empty .welcome-button { margin-top: 4px; }

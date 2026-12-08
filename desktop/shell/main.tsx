@@ -15,6 +15,7 @@ import { StatusBar } from "./statusbar.tsx";
 import { handleTreeEvent, setSidebarVisible, Sidebar } from "./views.tsx";
 import type { ThemeKind } from "../shared/theme.ts";
 import { handleTerminalEvent, requestTerminalClose, TerminalPane, terminalHasFocus } from "./terminal.tsx";
+import { handleExplorerEvent, initExplorer } from "./explorer.tsx";
 import { handleQuickOpenEvent } from "./quickopen.tsx";
 import { EditorPane, handleEditorEvent, requestClose, requestSave } from "./editor.tsx";
 import { closeWelcome, handleFolderEvent, initFolders, StartScreen } from "./folders.tsx";
@@ -153,6 +154,7 @@ function onHostEvent(name: string, params: any): void {
       state.settings = params.settings ?? {};
       state.commands = params.commands ?? [];
       initFolders(params);
+      initExplorer(params.explorer);
       if (params.host?.kind === "failed") {
         addToast({ severity: "error", message: "Argus could not start.", detail: params.host.error, items: [] });
       }
@@ -276,7 +278,7 @@ function onHostEvent(name: string, params: any): void {
       changed();
       break;
     default:
-      if (!handleFolderEvent(name, params) && !handleEditorEvent(name, params) && !handleTerminalEvent(name, params) && !handleTreeEvent(name, params) && !handleQuickOpenEvent(name, params)) {
+      if (!handleFolderEvent(name, params) && !handleEditorEvent(name, params) && !handleTerminalEvent(name, params) && !handleTreeEvent(name, params) && !handleQuickOpenEvent(name, params) && !handleExplorerEvent(name, params)) {
         handleQuickEvent(name, params);
       }
       break;

@@ -15,6 +15,7 @@ import type { Keybinding } from "../shared/keybinding.ts";
 import type { ThemeKind } from "../shared/theme.ts";
 import { folderKey, rewriteArgusUri } from "../shared/argusUri.ts";
 import { openDialogOptions, saveDialogOptions } from "../shared/dialogs.ts";
+import { parseExclude } from "../shared/explorer.ts";
 import { folderLabel, windowTitleFor } from "../shared/folders.ts";
 import type { RecentEntry } from "../shared/folders.ts";
 import { layoutFileName } from "../shared/layout.ts";
@@ -24,6 +25,7 @@ import type { WorkspaceFolderEntry } from "../shared/workspaceFile.ts";
 import { writeFileAtomic } from "./atomicWrite.ts";
 import { HostHub } from "./hostHub.ts";
 import { StateFile, writeJsonAtomic } from "./jsonFile.ts";
+import { ExplorerService } from "./explorer.ts";
 import { FileIndex, INDEX_CAP } from "./fileIndex.ts";
 import { LayoutStore } from "./layoutStore.ts";
 import { LogFiles } from "./logFiles.ts";
@@ -36,6 +38,7 @@ import { TerminalManager } from "./terminals.ts";
 import { attentionCount } from "./tray.ts";
 import type { PanelEntry } from "./webviewProtocol.ts";
 
+const EXPLORER_STATE_KEY = "argus.desktop.explorer";
 export const SHELL_CHANNEL = "argus:shell";
 const FORWARDED_FROM_SHELL = new Set(["shell.ready", "webview.loaded", "webview.message", "webview.viewState", "webview.state", "webview.closed", "statusbar.click", "tree.event", "quickinput.event", "progress.cancel", "command.run", "editor.change", "editor.selection", "editor.visible", "editor.viewState", "editor.saveRequest", "editor.closeRequest", "terminal.viewState", "terminal.closeRequest"]);
 const FORWARDED_TO_SHELL = new Set([
@@ -127,6 +130,35 @@ export class AppWindow {
   private removeFromHub: (() => void) | undefined;
   // The files Go to File searches (built on demand, cached) and the ones opened lately (workspace state).
   private readonly fileIndex = new FileIndex(() => this.folders);
+  // The Explorer's listings, watchers and file operations (desktop/main/explorer.ts).
+  private readonly explorer = new ExplorerService({
+    folders: () => this.folders,
+    exclude: () => parseExclude(this.flatSettings()["argus.desktop.explorer.exclude"]),
+    send: (name, params) => {
+      if (name === "explorer.changed") {
+        this.fileIndex.invalidate();
+      }
+      this.shellEvent(name, params);
+    },
+    confirmTrash: async (file, isDir) => {
+      const trash = process.platform === "win32" ? "Recycle Bin" : "Trash";
+      const options: Electron.MessageBoxOptions = {
+        type: "warning",
+        buttons: [`Move to ${trash}`, "Cancel"],
+        defaultId: 0,
+        cancelId: 1,
+        message: `Are you sure you want to delete "${path.basename(file)}"${isDir ? " and its contents" : ""}?`,
+        detail: `It is moved to the ${trash}.`
+      };
+      const result = this.isAlive() ? await dialog.showMessageBox(this.window, options) : await dialog.showMessageBox(options);
+      return result.response === 0;
+    },
+    trash: (file) => shell.trashItem(file),
+    reveal: (file) => shell.showItemInFolder(file),
+    copy: (text) => clipboard.writeText(text),
+    openFile: (file) => this.runCommand("argus.desktop.openInEditor", [file]),
+    openTerminal: (dir) => this.runCommand("argus.desktop.newTerminal", [dir])
+  });
   private shutdownPromise: Promise<void> | undefined;
   private closeConfirmed = false;
   private askingUnsaved: Promise<boolean> | undefined;
@@ -1081,12 +1113,50 @@ export class AppWindow {
         }
         this.shellRequests.clear();
       }
-      this.shellEvent("shell.init", { recent: this.services.recent.entries(), folderLabel: this.label(), folders: this.folders, workspaceFile: this.codeWorkspace, untitled: this.untitled, theme: this.services.themeKind(), logs: this.logs.snapshot(), commands: this.knownCommands, folder: this.folder, host: this.hostState, contributes: this.services.contributes, keybindings: this.services.keybindings, platform: process.platform, settings: this.flatSettings() });
+      this.shellEvent("shell.init", { explorer: this.workspaceState.all()[EXPLORER_STATE_KEY], recent: this.services.recent.entries(), folderLabel: this.label(), folders: this.folders, workspaceFile: this.codeWorkspace, untitled: this.untitled, theme: this.services.themeKind(), logs: this.logs.snapshot(), commands: this.knownCommands, folder: this.folder, host: this.hostState, contributes: this.services.contributes, keybindings: this.services.keybindings, platform: process.platform, settings: this.flatSettings() });
       if (this.shellReadyCount === 1) {
         for (const listener of this.readyListeners.splice(0)) {
           listener();
         }
       }
+    }
+    if (message.name === "explorer.list") {
+      void this.explorer.list(Number(message.params?.seq), String(message.params?.dir ?? ""));
+      return;
+    }
+    if (message.name === "explorer.watch") {
+      this.explorer.watch(Array.isArray(message.params?.dirs) ? message.params.dirs.map(String) : []);
+      return;
+    }
+    if (message.name === "explorer.create") {
+      void this.explorer.create(String(message.params?.parent ?? ""), String(message.params?.name ?? ""), message.params?.kind === "folder" ? "folder" : "file");
+      return;
+    }
+    if (message.name === "explorer.rename") {
+      void this.explorer.rename(String(message.params?.path ?? ""), String(message.params?.name ?? ""));
+      return;
+    }
+    if (message.name === "explorer.delete") {
+      void this.explorer.remove(String(message.params?.path ?? ""));
+      return;
+    }
+    if (message.name === "explorer.copyPath") {
+      this.explorer.copyPath(String(message.params?.path ?? ""), Boolean(message.params?.relative));
+      return;
+    }
+    if (message.name === "explorer.reveal") {
+      this.explorer.reveal(String(message.params?.path ?? ""));
+      return;
+    }
+    if (message.name === "explorer.terminal") {
+      this.explorer.openTerminal(String(message.params?.path ?? ""), Boolean(message.params?.dir));
+      return;
+    }
+    if (message.name === "explorer.state") {
+      // Which folders are open in the Explorer, and whether its section is: kept with the window's workspace state.
+      const expanded = Array.isArray(message.params?.expanded) ? message.params.expanded.filter((entry: unknown) => typeof entry === "string") : [];
+      this.workspaceState.update(EXPLORER_STATE_KEY, { expanded, open: message.params?.open !== false });
+      return;
     }
     if (message.name === "files.request") {
       void this.sendFileList(Number(message.params?.seq));
@@ -1288,6 +1358,7 @@ export class AppWindow {
     this.shutdownPromise ??= (async () => {
       this.removeFromHub?.();
       this.fileIndex.dispose();
+      this.explorer.dispose();
       clearTimeout(this.settingsTimer);
       this.watchers.forEach((watcher) => watcher.close());
       this.watchers = [];

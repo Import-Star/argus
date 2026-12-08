@@ -30,6 +30,21 @@
           "default": [],
           "markdownDescription": "Arguments for `#argus.desktop.terminal.shell#`. Empty: none (a login shell, `-l`, on macOS when the shell is `$SHELL`)."
         },
+        "argus.desktop.explorer.exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "**/.git",
+            "**/.hg",
+            "**/.svn",
+            "**/.DS_Store",
+            "**/Thumbs.db",
+            "**/node_modules"
+          ],
+          "markdownDescription": "Globs for files and folders the Explorer in the sidebar hides, matched against the path under the folder (for example `**/dist`). Go to File has its own, fixed list. Files that `.gitignore` ignores are shown dimmed, not hidden. An empty list hides nothing."
+        },
         "argus.desktop.openFolderIn": {
           "type": "string",
           "enum": [
