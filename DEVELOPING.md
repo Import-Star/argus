@@ -258,6 +258,17 @@ It is released with the extension (same version and tag); see "Packaging Argus D
     which the shim's `getConfiguration(section, scope)` layers on top for a resource inside that folder. The file is watched like the
     settings files (`syncWorkspaceFile()`). Save Workspace As / unsaved-workspace prompt: `saveWorkspaceAs()`, `confirmUntitled()`
     (part of `confirmUnsaved()`). Events from the page: `folders.pickWorkspace`, `folders.add`, `folders.remove`, `folders.saveAs`.
+- **Explorer** (`shared/explorer.ts`, `main/explorer.ts`, `shell/explorer.tsx`). `ExplorerModel` (pure, lazy: `load`, `toggle`, `reveal`,
+  `rows()`) is the page's tree. The page asks main for one directory at a time (`explorer.list {seq, dir}` answered by
+  `explorer.listed`); `listDirectory` applies `argus.desktop.explorer.exclude` (picomatch on the path under the folder) and flags
+  git-ignored names with `git check-ignore --stdin -z` (dimmed, not hidden). `explorer.watch {dirs}` is the set of open directories;
+  `ExplorerService` keeps one non-recursive `fs.watch` each and sends a debounced `explorer.changed`, which also invalidates the Go
+  to File cache. The operations (`explorer.create`, `rename`, `delete` with a `dialog.showMessageBox` confirm and `shell.trashItem`,
+  `copyPath`, `reveal`, `terminal`) check every path is inside one of the window's folders; errors come back as `explorer.error`.
+  Open folders and the section's state are saved with `explorer.state` in the window's workspace state (key
+  `argus.desktop.explorer`), not in the layout file. The section is stacked above the extension's tree views in `Sidebar`.
+  `argus.desktop.newTerminal` takes an optional folder (Open in Terminal). Tests: `test/desktopExplorer.test.ts`, the Explorer part of
+  `test/desktop/files.mjs`.
 - **Go to File (Ctrl/Cmd+P)** (`main/fileIndex.ts`, `shared/fuzzy.ts`, `shell/quickopen.tsx`). Main builds the list with the shim's
   `findFilePaths` (git's list in a repository, a walk elsewhere; `INDEX_EXCLUDE`, cap `INDEX_CAP` = 50,000, `FileIndex` caches it per
   window and rebuilds when it is older than 2 s). The page sends `files.request {seq}`; main answers `files.list` twice, the cached

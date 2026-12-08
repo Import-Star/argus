@@ -85,8 +85,8 @@ async function revealAndSelect(file: string): Promise<void> {
   const m = getModel();
   if (await m.reveal(file)) {
     sectionOpen = true;
-    selectedPath = file;
-    scrollTo = file;
+    selectedPath = m.canonical(file);
+    scrollTo = selectedPath;
     changed();
   }
 }

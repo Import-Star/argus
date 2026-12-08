@@ -2,6 +2,8 @@
 // folder (not node_modules), matches by name and path, highlights the letters, opens the chosen file in an editor tab,
 // jumps to a line with file:line, shows recently opened files first when the box is empty, finds a file made after the
 // list was cached, prefixes the folder name in a workspace of two folders, and in a window with no folder shows a hint.
+// It also drives the Explorer in the sidebar: tree, expand, open, live updates, New File, Rename, Delete, keys, copy path,
+// kept state after a restart, one root per folder in a workspace, and the Open Folder button with no folder.
 // Native dialogs are stubbed, so nothing blocks. Not part of `npm test` (needs the Electron binary and a display).
 // Run `npm run compile` first.
 import assert from "node:assert/strict";
@@ -27,7 +29,7 @@ await sandbox.run(async ({ work, work2 }) => {
   write(work, ".git/config", "x\n");
   write(work2, "src/beta.ts", "export {};\n");
 
-  const first = await sandbox.launch();
+  let first = await sandbox.launch();
   await first.waitForSelector("iframe[data-panel]", { timeout: 30000 });
   const wait = async (what, check, ms = 20000) => {
     const until = Date.now() + ms;
@@ -117,6 +119,150 @@ await sandbox.run(async ({ work, work2 }) => {
   await closeQuick(first);
   console.log("a file created later shows up");
 
+
+// ---- the Explorer (sidebar file tree) ----
+  const row = (page, name) => page.locator(`[data-explorer-path][data-explorer-name="${name}"]`);
+  const rowNames = (page) => page.locator("[data-explorer-path]").evaluateAll((els) => els.map((el) => el.getAttribute("data-explorer-name")));
+  const menuItem = (page, text) => page.locator(".menu .menu-item", { hasText: text }).first();
+  const stubDialogs = (answer) =>
+    sandbox.app.evaluate(({ dialog, shell }, response) => {
+      dialog.showMessageBox = async () => ({ response, checkboxChecked: false });
+      // Not the real Recycle Bin or Trash: a throwaway folder in a sandbox must not touch the OS's.
+      shell.trashItem = async (file) => process.mainModule.require("node:fs").promises.rm(file, { recursive: true, force: true });
+    }, answer);
+
+  // 8a. The folder's children are the top level, folders first, without node_modules and .git; the open file is selected.
+  await first.locator("[data-explorer]").waitFor({ timeout: 10000 });
+  // alpha.ts was opened before, so its folder is already open (the active file's folders are revealed); latecomer.ts was
+  // made while it was open and arrives through the watcher.
+  await wait("the explorer rows", async () => (await rowNames(first)).includes("latecomer.ts"));
+  const top = await rowNames(first);
+  assert.deepEqual(top, ["notes", "src", "shell", "alpha.ts", "latecomer.ts", "README.md"], `top level: ${top}`);
+  assert.equal(await first.locator("[data-explorer-path].selected").getAttribute("data-explorer-name"), "README.md", "the active file is highlighted");
+  console.log("the Explorer lists the folder's children, folders first, without node_modules and .git, with the open file selected");
+
+  // 8b. Folders open and close with a click, files open in an editor tab, and the highlight follows the active editor.
+  await row(first, "src").click();
+  await wait("src collapsed", async () => !(await rowNames(first)).includes("alpha.ts"));
+  await row(first, "src").click();
+  await wait("src expanded", async () => (await rowNames(first)).includes("alpha.ts"));
+  await row(first, "shell").click();
+  await wait("shell expanded", async () => (await rowNames(first)).includes("main.tsx"));
+  await row(first, "main.tsx").click();
+  await waitTab(first, "main.tsx");
+  assert.equal(await first.locator("[data-explorer-path].selected").getAttribute("data-explorer-name"), "main.tsx");
+  await row(first, "alpha.ts").click();
+  await wait("alpha.ts tab in front", async () => (await first.locator(".tabs .tab.active .label").innerText()).includes("alpha.ts"));
+  // Another tab in front moves the highlight (Ctrl+P is the quickest way to bring a file forward).
+  input = await quickOpen(first);
+  await input.fill("main.tsx");
+  await itemFor(first, "main.tsx").waitFor();
+  await input.press("Enter");
+  await wait("the highlight follows the active editor", async () => (await first.locator("[data-explorer-path].selected").getAttribute("data-explorer-name")) === "main.tsx");
+  console.log("a click expands a folder or opens a file, and the active editor's file is highlighted");
+
+  // 8c. Live: files created and deleted outside the app appear and disappear.
+  write(work, "src/live.ts");
+  await wait("live.ts appears", async () => (await rowNames(first)).includes("live.ts"), 8000);
+  fs.rmSync(path.join(work, "src", "live.ts"));
+  await wait("live.ts disappears", async () => !(await rowNames(first)).includes("live.ts"), 8000);
+  write(work, "notes/outside.md");
+  console.log("the tree follows files created and removed on disk");
+
+  // 8d. New File from the context menu: an inline box, Enter creates the file and opens it.
+  await row(first, "notes").click({ button: "right" });
+  await menuItem(first, "New File...").click();
+  const nameBox = first.locator("[data-explorer-input]");
+  await nameBox.waitFor({ timeout: 5000 });
+  await nameBox.fill("bad/name");
+  await nameBox.press("Enter");
+  assert.ok(await nameBox.isVisible(), "an invalid name keeps the box open");
+  await nameBox.fill("fresh.md");
+  await nameBox.press("Enter");
+  await wait("fresh.md on disk", async () => fs.existsSync(path.join(work, "notes", "fresh.md")));
+  await waitTab(first, "fresh.md");
+  await wait("fresh.md in the tree", async () => (await rowNames(first)).includes("fresh.md"));
+  console.log("New File... names a file inline, creates it and opens it");
+
+  // 8e. Rename from the menu, and F2 with Escape to cancel.
+  await row(first, "fresh.md").click({ button: "right" });
+  await menuItem(first, "Rename...").click();
+  await nameBox.waitFor({ timeout: 5000 });
+  await nameBox.fill("renamed.md");
+  await nameBox.press("Enter");
+  await wait("renamed on disk", async () => fs.existsSync(path.join(work, "notes", "renamed.md")) && !fs.existsSync(path.join(work, "notes", "fresh.md")));
+  await wait("renamed in the tree", async () => (await rowNames(first)).includes("renamed.md") && !(await rowNames(first)).includes("fresh.md"));
+  // Opening a file moves the focus to its editor, so put it back on the tree for the keys.
+  await row(first, "renamed.md").click();
+  await first.locator(".explorer-body").focus();
+  await first.keyboard.press("F2");
+  await nameBox.waitFor({ timeout: 5000 });
+  await nameBox.press("Escape");
+  await nameBox.waitFor({ state: "detached", timeout: 5000 });
+  assert.ok(fs.existsSync(path.join(work, "notes", "renamed.md")));
+  console.log("Rename... and F2 work, and Escape cancels");
+
+  // 8f. Delete: a declined confirmation keeps the file; a confirmed one moves it to the trash (stubbed here).
+  await stubDialogs(1);
+  await row(first, "renamed.md").click({ button: "right" });
+  await menuItem(first, "Delete").click();
+  await first.waitForTimeout(500);
+  assert.ok(fs.existsSync(path.join(work, "notes", "renamed.md")), "Cancel kept the file");
+  await stubDialogs(0);
+  await row(first, "renamed.md").click();
+  await first.locator(".explorer-body").focus();
+  await first.keyboard.press("Delete");
+  await wait("deleted from disk", async () => !fs.existsSync(path.join(work, "notes", "renamed.md")));
+  await wait("gone from the tree", async () => !(await rowNames(first)).includes("renamed.md"));
+  console.log("Delete asks first and moves the file to the trash");
+
+  // 8g. Keyboard: arrows move, Right opens a folder, Left closes it, Enter on a file opens it.
+  await row(first, "notes").click();
+  await first.keyboard.press("ArrowLeft");
+  await wait("notes collapsed", async () => !(await rowNames(first)).includes("todo.md"));
+  await first.keyboard.press("ArrowRight");
+  await wait("notes expanded", async () => (await rowNames(first)).includes("todo.md"));
+  await first.keyboard.press("ArrowDown");
+  assert.equal(await first.locator("[data-explorer-path].selected").getAttribute("data-explorer-name"), "outside.md");
+  await first.keyboard.press("ArrowDown");
+  await first.keyboard.press("Enter");
+  await waitTab(first, "todo.md");
+  console.log("the arrow keys, Enter and F2 drive the tree");
+
+  // 8h. Copy Relative Path puts the path on the clipboard.
+  await row(first, "todo.md").click({ button: "right" });
+  await menuItem(first, "Copy Relative Path").click();
+  await wait("clipboard", async () => (await sandbox.app.evaluate(({ clipboard }) => clipboard.readText())) === "notes/todo.md");
+  await row(first, "todo.md").click({ button: "right" });
+  await menuItem(first, "Copy Path").click();
+  await wait("clipboard path", async () => (await sandbox.app.evaluate(({ clipboard }) => clipboard.readText())) === path.join(work, "notes", "todo.md"));
+  console.log("Copy Path and Copy Relative Path fill the clipboard");
+
+  // 8h2. Open in Terminal opens a terminal tab (its shell starts in the folder; the tab is closed again).
+  const before = (await tabs(first)).length;
+  await row(first, "notes").click({ button: "right" });
+  await menuItem(first, "Open in Terminal").click();
+  await wait("a terminal tab", async () => (await tabs(first)).length === before + 1 && (await first.locator(".terminal-pane:not(.hidden)").count()) === 1);
+  await first.locator(".tabs .tab.active .close").click();
+  await wait("the terminal tab closed", async () => (await tabs(first)).length === before);
+  console.log("Open in Terminal opens a terminal");
+
+  // 8i. The section's open state and the open folders are kept: close the section, restart, come back as left.
+  await first.locator("[data-explorer-header]").click();
+  await first.locator("[data-explorer-path]").first().waitFor({ state: "detached", timeout: 5000 });
+  await first.waitForTimeout(500);
+  await sandbox.app.close();
+  sandbox.app = undefined;
+  first = await sandbox.launch();
+  await first.locator("[data-explorer-header]").waitFor({ timeout: 10000 });
+  assert.equal(await first.locator("[data-explorer-header]").getAttribute("aria-expanded"), "false", "the closed section stays closed");
+  await first.locator("[data-explorer-header]").click();
+  await wait("notes and src still open", async () => {
+    const names = await rowNames(first);
+    return names.includes("todo.md") && names.includes("alpha.ts") && names.includes("main.tsx");
+  });
+  console.log("the section's state and the open folders come back after a restart");
+
   // 7. A workspace of two folders: the folder name prefixes the description, and both folders' files are listed.
   await sandbox.app.evaluate(({ dialog }, folder) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] });
@@ -135,6 +281,10 @@ await sandbox.run(async ({ work, work2 }) => {
   assert.match(await inFirst.innerText(), /work\/src/);
   await closeQuick(first);
   console.log("in a workspace both folders' files are listed, prefixed with the folder name");
+  // The Explorer then has a root row for each folder, opened.
+  await wait("two root rows", async () => (await first.locator("[data-explorer-path][data-explorer-name]").evaluateAll((els) => els.map((el) => el.getAttribute("data-explorer-name")))).filter((n) => n === "work" || n === "work2").length === 2);
+  await wait("work2's files", async () => (await rowNames(first)).includes("src"));
+  console.log("in a workspace the Explorer has one root per folder");
 
   // 8. A window with no folder: a hint to open one.
   const known = new Set(sandbox.app.windows());
@@ -147,4 +297,7 @@ await sandbox.run(async ({ work, work2 }) => {
   await empty.locator(".quick .quick-item", { hasText: "Open a folder to search all its files" }).first().waitFor({ timeout: 10000 });
   await empty.keyboard.press("Escape");
   console.log("with no folder open Ctrl+P shows a hint to open one");
+  await empty.locator("[data-explorer-empty]").waitFor({ timeout: 5000 });
+  assert.ok(await empty.locator('[data-explorer-empty] [data-command="explorer.openFolder"]').isVisible(), "the Explorer offers Open Folder");
+  console.log("with no folder open the Explorer offers an Open Folder button");
 });

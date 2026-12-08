@@ -171,6 +171,7 @@ describe("ExplorerModel", () => {
     assert.equal(await model.reveal("/p/src/inner/deep.ts"), true);
     assert.ok(names(model).includes("    deep.ts"), names(model).join("|"));
     assert.equal(await model.reveal("/elsewhere/x.ts"), false);
+    assert.equal(model.canonical("/p/src//inner/deep.ts"), "/p/src/inner/deep.ts");
   });
 
   it("lists again after a change on disk, and shows a listing error on the folder", async () => {

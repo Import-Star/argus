@@ -128,6 +128,30 @@ every folder of the window.
 
 In a terminal, Ctrl+P goes to the shell (it is "previous command" there); click outside it first.
 
+## Explorer (the file tree in the sidebar)
+
+The sidebar has an **Explorer** section under the folder name, above the Argus views (stacked sections, like VS Code: the
+Argus sessions tree stays below it). Click the **Explorer** title to fold the section away; its open or closed state and
+which folders are open are kept per folder or workspace and come back after a restart.
+
+- **Roots.** A window with one folder shows that folder's children at the top level. A workspace shows one root row per
+  folder. A window with no folder shows an **Open Folder** button.
+- **Tree.** Folders first, then files, each sorted without regard to case (`file2` before `file10`). A folder's contents are
+  read when you first open it, not before. Click a folder to open or close it, click a file to open it in an editor tab.
+  The file of the active editor tab is selected and its folders are opened, so you always see where it is.
+- **Hidden and dimmed.** What `argus.desktop.explorer.exclude` lists is hidden: `.git`, `.hg`, `.svn`, `.DS_Store`,
+  `Thumbs.db` and `node_modules` by default (globs on the path under the folder, e.g. `**/dist`; an empty list hides nothing). Files
+  that `.gitignore` ignores are **shown dimmed**, not hidden, in a git repository (the tooltip says so).
+- **Live.** The folders you have open are watched (`fs.watch`, not recursive, so a big repository costs nothing until you open a
+  folder); files created, deleted or renamed in them, by the app or any other program, appear after a moment.
+- **Menu (right-click).** New File..., New Folder..., Reveal in File Explorer (Finder; Open Containing Folder on Linux), Open in
+  Terminal, Copy Path, Copy Relative Path, Rename... and Delete. New and Rename type the name in the tree; an invalid name
+  (empty, a `/`, reserved characters, a name that exists) keeps the box open or is refused with a message. A new file opens in the
+  editor. Delete asks first and moves the file or folder to the Recycle Bin or Trash. A window's own folders can't be renamed or deleted.
+- **Keys.** Arrows move (Right opens a folder or steps into it, Left closes it or steps to its parent), Home and End, Enter
+  opens a file or toggles a folder, **F2** renames, **Delete** deletes. The section's buttons: New File, New Folder, Refresh, Collapse All.
+- **Limit.** Renaming or deleting a file that is open in an editor tab does not rename or close that tab.
+
 ## Where things are
 
 - **App data** (windows, layout, settings, logs, plugin state): `%APPDATA%\Argus Desktop` on Windows,

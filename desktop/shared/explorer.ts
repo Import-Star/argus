@@ -185,6 +185,15 @@ export class ExplorerModel {
     this.onChange();
   }
 
+  // The file's path as the tree writes it (the root as the window names it, so a drive letter's case matches).
+  canonical(file: string): string {
+    const root = this.rootOf(file);
+    if (!root) {
+      return file;
+    }
+    return slashes(file).slice(slashes(root).length).split("/").filter(Boolean).reduce((dir, part) => this.join(dir, part), root);
+  }
+
   // Opens every folder above a file (loading them), so its row exists. False: the file is not under a root.
   async reveal(file: string): Promise<boolean> {
     const root = this.rootOf(file);
