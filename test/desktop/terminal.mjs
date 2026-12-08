@@ -60,10 +60,13 @@ await sandbox.run(async ({ userData }) => {
   await win.locator(".terminal-pane:not(.hidden) .xterm").waitFor({ timeout: 20000 });
   await probeHas("probe: terminal open Terminal");
   await probeHas("probe: terminal active Terminal");
-  await waitFor(async () => (await screen()).trim().length > 0, "the shell printed nothing (no prompt)");
+  // Wait for the prompt, not just the banner: PowerShell prints its banner well before it reads input, and on a busy
+  // machine keys typed in between can be lost.
+  const prompt = process.platform === "win32" ? /PS [^\n]*>\s*$/m : /\S/;
+  await waitFor(async () => prompt.test(await screen()), "the shell never showed a prompt", 45000);
   await typeLine("echo argus-marker-4242");
   // The typed line and the command's output: two occurrences once it has run.
-  await waitFor(async () => ((await screen()).match(/argus-marker-4242/g) ?? []).length >= 2, `no echo output; screen:\n${await screen()}`);
+  await waitFor(async () => ((await screen()).match(/argus-marker-4242/g) ?? []).length >= 2, `no echo output; screen:\n${await screen()}`, 30000);
   await probeHas("probe: terminal state Terminal interacted=true");
   const first = pids()[0];
   assert.ok(first && alive(first.pid), "the shell process is running");
