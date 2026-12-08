@@ -69,6 +69,8 @@ The details pane beside a chat shows:
 - Plan usage and context, background shells, monitors and agents (with their output and a stop button).
 - Sections added by [plugins](../plugins/writing.md#chat-details).
 
+A project's conversation shows this under the **Details** tab of its [Overview pane](projects.md#overview-pane).
+
 ## Workflow pane
 
 A workflow, or the chat's background agents, opens in a side pane with each phase and its agents. Click an agent

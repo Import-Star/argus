@@ -90,6 +90,10 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
     pluginSections: (card) => chatDetails.sectionsFor(card),
     pluginAction: (sessionId, key, itemId, value) => chatDetails.action(sessionId, key, itemId, value),
     onDidChangePluginSections: (listener) => chatDetails.onDidChange(listener),
+    projectOverview: (sessionId) => projectsTab.overviewFor(sessionId),
+    onDidChangeProjectOverview: (listener) => projectsTab.onDidChangeOverview(listener),
+    setThreadArchived: (sessionId, archived) => projectsTab.setThreadArchived(sessionId, archived),
+    openProjectSettings: (projectId) => projectsTab.openSettings(projectId),
     composeProjects: (record) => compose.forSession(record),
     onDidChangeCompose: compose.onDidChange,
     chatExtensions,
@@ -101,7 +105,7 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   registerDiffReview(context, chat);
   const tracking = new TrackingMonitor(context);
   context.subscriptions.push(tracking);
-  const projectsTab = createProjectsTab(context.extensionUri, sessions, archiveCleanup, chips, chatDetails, chat);
+  const projectsTab = createProjectsTab(context.extensionUri, sessions, archiveCleanup, chips, chat);
   const sessionsTab = createSessionsTab(context.extensionUri, sessions, chips, archiveCleanup, chat, tracking, projectsTab.projectOf);
   const sessionsTabHandle = api.registerTab(sessionsTab.tab);
   sessionsTab.attach(sessionsTabHandle);

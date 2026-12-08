@@ -11,6 +11,14 @@
     },
 
     onMessage(message) {
+      if (message && message.type === "select") {
+        this.view.selected = message.id;
+        this.view.settingsOpen = true;
+        this.draft = {};
+        this.save();
+        this.render();
+        return;
+      }
       if (!message || message.type !== "projects") return;
       this.state = message;
       this.render();

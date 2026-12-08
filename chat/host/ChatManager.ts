@@ -9,7 +9,7 @@ import type { NewChatOptions } from "../../src/types";
 import type { LiveChat } from "../../src/services/sessionColumn";
 import { membersOf } from "../../src/services/sessionGroups";
 import type { NewAgentRequest } from "../../src/chat/daemonProtocol";
-import type { CardInfo, ChatGroup, ChatStatus, EffortLevel, PermissionDecision, PermissionMode, PermissionRequest, PlanUsage, RailSession } from "../../src/chat/protocol";
+import type { CardInfo, ChatGroup, ChatStatus, EffortLevel, PermissionDecision, PermissionMode, PermissionRequest, PlanUsage, ProjectOverview, RailSession } from "../../src/chat/protocol";
 import { findClaude } from "../../src/services/claudeCli";
 import { configuredClaude, promptMissingClaude } from "../../src/services/claudeSetup";
 import { readClaudeSettings } from "../../src/services/claudeSettings";
@@ -79,6 +79,7 @@ export class ChatManager implements vscode.Disposable {
       this.log,
       deps.onDidChangeCards(() => this.broadcastCards()),
       deps.onDidChangePluginSections(() => this.broadcastCards()),
+      deps.onDidChangeProjectOverview(() => this.broadcastOverview()),
       deps.onDidChangeCompose(() => this.broadcastCards()),
       deps.onDidChangePlanUsage(() => this.broadcastPlanUsage()),
       deps.chatExtensions.onDidChange(() => this.reloadPanels()),
@@ -655,6 +656,18 @@ export class ChatManager implements vscode.Disposable {
     };
   }
 
+  public overview(sessionId: string): ProjectOverview | undefined {
+    return this.deps.projectOverview(sessionId);
+  }
+
+  public setThreadArchived(threadId: string, archived: boolean): Promise<void> {
+    return this.deps.setThreadArchived(threadId, archived);
+  }
+
+  public openProjectSettings(projectId: string): Promise<void> {
+    return this.deps.openProjectSettings(projectId);
+  }
+
   public async findFiles(cwd: string, query: string): Promise<string[]> {
     const base = vscode.Uri.file(cwd);
     const pattern = new vscode.RelativePattern(base, `**/*${query.replace(/[\\[\]{}*?]/g, "")}*`);
@@ -855,6 +868,12 @@ export class ChatManager implements vscode.Disposable {
     const usage = this.deps.planUsage();
     if (usage !== undefined) {
       this.panels.forEach((panel) => panel.sessionIds.forEach((sessionId) => panel.post({ type: "usage", sessionId, usage })));
+    }
+  }
+
+  private broadcastOverview(): void {
+    for (const panel of this.panels) {
+      panel.sessionIds.forEach((sessionId) => panel.postOverview(sessionId));
     }
   }
 

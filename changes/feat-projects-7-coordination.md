@@ -4,4 +4,4 @@
 - Add **Pause** to the Projects tab: a paused project can't start or message threads, refuses new chats, interrupts working threads and holds back reports until you resume it.
 - Add **Delete** to the Projects tab: after a confirmation it removes the project's folder; its chats stay as ordinary chats.
 - The first time you open a project's conversation, its message box holds a draft asking Claude to propose the first threads. Nothing is sent until you send it.
-- Picking a project in the Projects tab, or clicking the project label on a Sessions board card, now opens the project conversation, with its threads listed in the Details pane beside it. **Open project conversation** is the tab's main button.
+- Picking a project in the Projects tab, or clicking the project label on a Sessions board card, now opens the project conversation, with its threads listed in the Overview pane beside it. **Open project conversation** is the tab's main button.

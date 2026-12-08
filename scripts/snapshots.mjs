@@ -163,6 +163,16 @@ async function projectsSteps(page) {
   await page.locator(".pj-settings summary").click();
 }
 
+async function overviewSteps(page) {
+  await page.getByRole("tab", { name: "Context" }).click();
+  await page.locator(".det-section", { hasText: "Instructions" }).waitFor();
+  await page.screenshot({ path: path.join(outDir, "overview-context.png"), animations: "disabled", caret: "hide" });
+  await page.getByRole("tab", { name: "Threads" }).click();
+  await page.getByRole("button", { name: "Resolve Fix rounding in order totals" }).click();
+  const posted = await page.evaluate(() => window.__posted.filter((message) => message.type === "threadArchived"));
+  if (JSON.stringify(posted) !== JSON.stringify([{ type: "threadArchived", threadId: "t3", archived: true }])) throw new Error(`unexpected resolve: ${JSON.stringify(posted)}`);
+}
+
 async function slashSteps(page) {
   await page.getByLabel("Message Claude").first().pressSequentially("/re");
   await page.locator(".cmp-command").first().waitFor();
@@ -412,6 +422,8 @@ const SCREENS = [
   { name: "findings", ...CHAT_PAGE, steps: findingsSteps, expect: { card: ".tr-finding", file: ".tr-finding-file", severity: ".tr-sev", rows: ".tr-finding-rows dt", actions: ".tr-finding-actions button" } },
   { name: "text-only", ...CHAT_PAGE, steps: textOnlySteps, expect: { pill: '.tr-pill[aria-pressed="true"]', divider: ".tr-hidden", text: ".tr-text" } },
   { name: "details", ...CHAT_PAGE, steps: detailsSteps, whatsNew: { file: "0.20.0-compose.png", clip: (page) => [page.locator(".det-section", { hasText: "Docker Compose" })] }, expect: { limits: ".det-limit", warn: ".det-meter.warn", background: ".det-bg", output: ".det-bg-output", stop: ".det-bg-actions button[aria-label^=Stop]", finished: '.det-bg svg[aria-label="done"]' } },
+  { name: "overview", ...CHAT_PAGE, fixture: "overview", messages: () => [...fixture("chat").messages, ...fixture("overview").messages], steps: overviewSteps, expect: { tabs: ".ov-tabs [role=tab]", groups: ".ov-bar ~ .det .det-section", rows: ".ov-row", chips: ".ov-chips .det-chip", resolve: ".ov-row .det-diff" } },
+  { name: "overview-light", ...CHAT_PAGE, theme: "light", messages: () => [...fixture("chat").messages, ...fixture("overview").messages], fixture: "overview", expect: { rows: ".ov-row" } },
   { name: "history", ...CHAT_PAGE, steps: historySteps, expect: { actions: ".tr-actions", usage: ".tr-usage", user: ".tr-user" } },
   { name: "history-search", ...CHAT_PAGE, messages: () => fixture("history").messages, steps: searchSteps, expect: { search: ".tr-search", count: ".tr-search-count", output: ".tr-output", thinking: ".tr-thinking-body" } },
   { name: "working", ...CHAT_PAGE, expect: { working: ".tr-working", glyph: ".tr-working-glyph", meta: ".tr-working-meta" } },

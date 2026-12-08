@@ -94,7 +94,7 @@ src/providers/
   AttentionNotifier.ts            notifications when a session needs you or finishes
   SettingsTab.ts                  the Settings tab: package.json settings in, user-level edits out
   PluginsTab.ts                   the Plugins tab: marketplace and installed plugins, install/update/uninstall
-  ProjectsTab.ts                  the Projects tab: projects and their threads grouped by state; also registers the project label chip on board cards and the Threads section of the project conversation's Details pane (`registerChatDetails`); `projectOf` gives the Sessions tab each card's project for group by project
+  ProjectsTab.ts                  the Projects tab: projects and their threads grouped by state; also registers the project label chip on board cards and feeds the project conversation's Overview pane (`overviewFor`, re-pushed on its `onDidChangeOverview` when sessions, project files, instructions or notes change; `setThreadArchived` and `openSettings` back its resolve and Project settings buttons); `projectOf` gives the Sessions tab each card's project for group by project
   UsageStatusBar.ts               Claude plan usage status bar item
 src/services/
   SessionStore.ts                 merges hook records + Claude Code's session registry into cards and columns; `cardsFor(ids)` builds cards outside the window scope, which the Projects tab needs
@@ -109,6 +109,7 @@ src/services/
   argusProjects.ts                projects on disk (~/.claude/argus/projects): project.json, instructions, notes, threads; no vscode import; `threadSetup` resolves a thread's model, effort and permission mode (thread, then project, then Claude Code); `paused` is checked by the daemon tools, `reportBack` and `ChatManager.openInProject`; tested modules import siblings with a `.ts` extension
   claudeSettings.ts               model, effort, permission mode and Remote Control read from Claude Code's settings files; shared by the host and the daemon
   threadWorktree.ts               `createThreadWorktree` (git worktree add through `execFile`, for `start_thread` when a project's `worktrees` is on) and `worktreeSlug`; no vscode import
+  projectOverview.ts              `threadGroups` (the rows the Projects tab and the Overview pane both draw) and `buildOverview` (goal, folders, instructions length, notes); no vscode import
   projectThreads.ts               thread state groups for the Projects tab (`threadGroup` shows a thread idle over a week as Resolved, computed at render) and the in-memory session-to-project index; no vscode import
   importChats.ts                  builds session records from existing Claude Code transcripts (Import Existing Claude Chats)
   PrLinkParser.ts                 PR URL parsing, exposed as api.prs.parse
@@ -136,6 +137,7 @@ src/diffReview/                  diff review
 src/services/claudeSetup.ts      finds, installs and updates Claude Code
 src/chat/daemonProtocol.ts       message format between a window and the daemon
 src/chat/protocol.ts             also holds `EFFORT_LEVELS` and `PERMISSION_MODE_CHOICES`, the lists the chat pickers and the Projects tab Settings share
+chat/webview/components/OverviewPane.tsx  the project conversation's side pane (Threads, Context, Details tabs) from the `overview` host message, which only a project conversation gets; it stays out of the daemon protocol
 src/chat/projectPrompt.ts        the text appended to the system prompt of a chat that belongs to a project
 ```
 

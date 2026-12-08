@@ -102,6 +102,28 @@ export interface PlanUsage {
   windows: PlanUsageWindow[];
 }
 
+// A project thread as the Projects tab and the conversation's Overview draw it.
+export interface ProjectThreadRow {
+  sessionId: string;
+  title: string;
+  column: string;
+  reason?: "interrupted" | "permission" | "question" | "finished";
+  since: number;
+  where: string;
+  lastMessage?: string;
+  prs: { key: string; url: string; state: string; isDraft: boolean }[];
+}
+
+export interface ProjectOverview {
+  projectId: string;
+  name: string;
+  goal: string;
+  folders: string[];
+  groups: { id: string; label: string; threads: ProjectThreadRow[] }[];
+  instructions: { path: string; chars: number; max: number };
+  notes: { name: string; path: string }[];
+}
+
 export interface RailSession {
   sessionId: string;
   title: string;
@@ -198,6 +220,8 @@ export type HostMessage =
   | { type: "meta"; meta: ChatMeta }
   | { type: "card"; card: CardInfo }
   | { type: "rail"; sessions: RailSession[] }
+  // Sent only to a project conversation.
+  | { type: "overview"; sessionId: string; overview: ProjectOverview }
   | { type: "history"; sessionId: string; messages: SDKMessage[] }
   | { type: "sdk"; sessionId: string; message: SDKMessage }
   | { type: "permission"; sessionId: string; request: PermissionRequest }
@@ -244,6 +268,8 @@ export type WebviewMessage =
   | { type: "openUrl"; url: string }
   | { type: "copy"; text: string }
   | { type: "openSession"; sessionId: string }
+  | { type: "threadArchived"; threadId: string; archived: boolean }
+  | { type: "openProjectSettings"; projectId: string }
   | { type: "newChat" }
   | { type: "addAgent"; sessionId: string }
   | { type: "openGroup"; sessionId: string }

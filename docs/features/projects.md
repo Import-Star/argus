@@ -79,8 +79,17 @@ The tab shows a project's chats from every VS Code window, not only the folders 
 session record yet isn't listed. A project's buttons start a chat, edit its instructions, open its notes folder,
 pause, archive and delete it. **Settings** edits the name, goal, models, effort, permission mode and folders. Each project chat's card on the Sessions board
 carries a label with the project's name; click it to open the project conversation. On the Sessions board, **by project** (`p`) splits
-the columns into one row per project, with chats outside a project under "No project". The project conversation's
-Details pane has a **Threads** section: its threads by state, each a button that opens the thread. It shows up to 30, cutting Resolved first, and points to the Projects tab for the rest.
+the columns into one row per project, with chats outside a project under "No project". 
 
 Projects live in `~/.claude/argus/projects/<id>/`: `project.json`, `instructions.md`, `memory/` and one file per
 chat in `threads/`. The goal, instructions and notes index are sent to Claude in the system prompt of the project's chats; Argus sends them nowhere else.
+
+## Overview pane
+
+The project conversation's side pane is an **Overview** with three tabs; **Threads** is the default. Other chats keep the usual Details pane.
+
+- **Threads**: every thread under the same groups as the Projects tab (including the week-idle rule), with a count per group. A row shows the title, what it is waiting on or its last message, the folder or worktree, its PRs with their state, and its age. Press a row to open the thread; **resolve** archives it and **unarchive** brings it back. With no threads it says Claude starts them when you hand it work.
+- **Context**: the goal, the project's folders, `instructions.md` with its length out of the 16,000 characters that reach Claude, and the notes in the project's `memory` folder (`MEMORY.md` first). Press the instructions or a note to open it in the editor. **Project settings** opens the Projects tab on this project with Settings open.
+- **Details**: the usual [Details pane](chat.md#details-pane).
+
+The pane updates when a thread changes state and when the project, its instructions or its notes change on disk.
