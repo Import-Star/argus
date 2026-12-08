@@ -114,8 +114,9 @@ export function formatWorkspaceFile(file: string, folders: ReadonlyArray<FolderO
 
 const finish = (text: string) => (text.endsWith("\n") ? text : `${text}\n`);
 
-// Folder items Argus cannot open (a vscode-remote:// folder for WSL, SSH or a container, an item with no usable path),
-// with their place in the list. They are kept when the list is saved, so a file shared with VS Code loses nothing.
+// Folder items with a non-file uri (a vscode-remote:// folder for WSL, SSH or a container), with their place in the
+// list. They are kept when the list is saved, so a file shared with VS Code keeps its remote folders. Items with no
+// usable path or uri, and duplicates, are not kept: they are dropped on save, as VS Code drops them.
 function opaqueFolderItems(source: string): Array<{ index: number; item: unknown }> {
   const value = parse(source, [], { allowTrailingComma: true }) as { folders?: unknown } | undefined;
   const list = value && typeof value === "object" && Array.isArray(value.folders) ? value.folders : [];
