@@ -91,7 +91,7 @@ folder the file is in. Files made by VS Code open here and the reverse. Remote f
   turns the window into an **Untitled (Workspace)** kept in the app data folder (`Workspaces/`): the window, its open tabs, its
   layout and its workspace state stay as they are. Closing an unsaved workspace asks whether to save it; without saving, the
   list of folders is forgotten (the folders themselves are never touched).
-- **Save Workspace As...** writes a `.code-workspace` file (folders inside the file's folder as relative paths; for a saved workspace whose paths were relative, and for an untitled one, folders next to it are written relative too, such as `../app`). Copying a saved workspace copies the whole file, with its comments and its `settings`, `launch` and `extensions` keys, and rewrites only the folder list and moves the
+- **Save Workspace As...** writes a `.code-workspace` file (folders inside the file's folder as relative paths; for a saved workspace whose paths were relative, for an untitled one, and for a window with one folder, folders next to it are written relative too, such as `../app`). Copying a saved workspace copies the whole file, with its comments and its `settings`, `launch` and `extensions` keys, and rewrites only the folder list and moves the
   window to it. It also works on a window with one folder. The file is the window's identity from then on: the saved layout,
   workspace state and window position are filed under its path (case-folded on Windows and macOS), and a workspace file is
   never open in two windows (opening it again brings that window forward).

@@ -25,7 +25,7 @@ export function folderLabel(folder: string | undefined): string {
   return folder ? baseName(folder) : "No folder";
 }
 
-// The same for a label already worked out ("my (Workspace)"): "<label> - Argus Desktop", or the product name alone.
+// A window's title from its label ("my (Workspace)"): "<label> - Argus Desktop", or the product name alone with no label.
 export function windowTitleFor(productName: string, label: string | undefined): string {
   return label ? `${label} - ${productName}` : productName;
 }

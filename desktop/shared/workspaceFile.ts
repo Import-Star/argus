@@ -89,7 +89,8 @@ export function pathForFile(file: string, folder: string): string {
   return folder.split(path.sep).join("/");
 }
 
-// With `relative` set (a saved workspace whose path was relative, or an untitled one) a folder outside the file's folder
+// With `relative` set (a saved workspace whose path was relative, an untitled workspace, a one-folder window being saved
+// with Save As, or a folder newly added to a saved workspace) a folder outside the file's folder
 // is still written relative ("../x") when it is on the same drive, as VS Code does when it saves a workspace elsewhere.
 type FolderOut = { path: string; name?: string; raw?: string; relative?: boolean };
 const toJson = (file: string, folder: FolderOut) => {
