@@ -89,6 +89,7 @@ export const BUILTIN_KEYBINDINGS: ReadonlyArray<{ command: string; key: string }
   { command: "argus.shell.toggleSidebar", key: "ctrlcmd+b" },
   { command: "argus.shell.save", key: "ctrlcmd+s" },
   { command: "argus.desktop.openFile", key: "ctrlcmd+o" },
+  { command: "argus.desktop.quickOpen", key: "ctrlcmd+p" },
   { command: "argus.desktop.newTerminal", key: "ctrl+shift+`" }
 ];
 

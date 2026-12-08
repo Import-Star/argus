@@ -144,6 +144,7 @@ function registerDesktopCommands(shim: Shim, bridge: Bridge): void {
   shim.commands.registerCommand("argus.desktop.showWelcome", () => bridge.notify("shell.action", { action: "argus.shell.showWelcome" }));
   shim.commands.registerCommand("argus.desktop.folderMenu", () => bridge.notify("shell.action", { action: "argus.shell.folderMenu" }));
   shim.commands.registerCommand("argus.desktop.openRecent", () => bridge.notify("shell.action", { action: "argus.shell.openRecent" }));
+  shim.commands.registerCommand("argus.desktop.quickOpen", () => bridge.notify("shell.action", { action: "argus.desktop.quickOpen" }));
   shim.commands.registerCommand("argus.desktop.openFile", async () => {
     // Starts in the folder of the file being edited, else in the first folder of the window.
     const active = vscode.window.activeTextEditor?.document.uri;
@@ -154,7 +155,14 @@ function registerDesktopCommands(shim: Shim, bridge: Bridge): void {
     }
   });
   // Not in the palette: other commands (and main, for workbench.action.openSettingsJson) open a path in the editor.
-  shim.commands.registerCommand("argus.desktop.openInEditor", async (file: unknown) => {
+  // A line (and column), 1-based, puts the cursor there and scrolls to it (Go to File's "file:line").
+  shim.commands.registerCommand("argus.desktop.openInEditor", async (file: unknown, line?: unknown, column?: unknown) => {
+    const row = Number(line);
+    if (Number.isInteger(row) && row >= 1) {
+      const at = new vscode.Position(row - 1, Math.max(0, (Number(column) || 1) - 1));
+      await vscode.window.showTextDocument(vscode.Uri.file(String(file)), { selection: new vscode.Range(at, at) });
+      return;
+    }
     await vscode.window.showTextDocument(vscode.Uri.file(String(file)));
   });
   shim.commands.registerCommand("argus.desktop.newTerminal", () => {

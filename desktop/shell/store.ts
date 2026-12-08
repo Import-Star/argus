@@ -59,12 +59,19 @@ export interface QuickItem extends FilterItem {
   picked?: boolean;
   icon?: { id: string; color?: string };
   buttons?: Array<{ icon?: { id: string }; tooltip?: string }>;
+  // Matched letters to highlight in the label and the description (Go to File), as half-open ranges.
+  labelRanges?: Array<[number, number]>;
+  descriptionRanges?: Array<[number, number]>;
 }
 
-// A pick the window page owns and answers itself (the folder menu): no extension host involved.
+// A pick the window page owns and answers itself (the folder menu, Go to File): no extension host involved.
 export interface ShellPick {
-  accept(handle: number, modifiers: { newWindow: boolean }): void;
+  // `value` is what is typed in the box.
+  accept(handle: number, modifiers: { newWindow: boolean; value: string }): void;
   button?(handle: number, index: number): void;
+  // The items for what is typed, in order (they are all shown: the pick does no filtering of its own). Without it the
+  // pick filters its items like any other.
+  search?(value: string): QuickItem[];
 }
 
 export interface QuickState {

@@ -532,6 +532,8 @@ async function start(): Promise<void> {
       label: "File",
       submenu: [
         { label: "New Window", click: () => void openFolder(undefined, { blank: true }) },
+        // The page owns the shortcut (it is in the keybindings), so the menu only shows it.
+        { label: "Go to File...", accelerator: "CmdOrCtrl+P", registerAccelerator: false, enabled: Boolean(focusedWindow), click: () => focusedAppWindow()?.shellEvent("shell.action", { action: "argus.desktop.quickOpen" }) },
         { label: "Open Folder...", accelerator: "CmdOrCtrl+Shift+O", click: () => void openDialog() },
         { label: "Open Workspace from File...", click: () => void openWorkspaceDialog() },
         {

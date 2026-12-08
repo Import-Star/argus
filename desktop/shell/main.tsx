@@ -15,6 +15,7 @@ import { StatusBar } from "./statusbar.tsx";
 import { handleTreeEvent, setSidebarVisible, Sidebar } from "./views.tsx";
 import type { ThemeKind } from "../shared/theme.ts";
 import { handleTerminalEvent, requestTerminalClose, TerminalPane, terminalHasFocus } from "./terminal.tsx";
+import { handleQuickOpenEvent } from "./quickopen.tsx";
 import { EditorPane, handleEditorEvent, requestClose, requestSave } from "./editor.tsx";
 import { closeWelcome, handleFolderEvent, initFolders, StartScreen } from "./folders.tsx";
 import { activatePanel, applyTheme, changed, contextLookup, getVersion, LOGS_TAB, removePanel, startPinned, state, subscribe, WELCOME_TAB } from "./store.ts";
@@ -275,7 +276,7 @@ function onHostEvent(name: string, params: any): void {
       changed();
       break;
     default:
-      if (!handleFolderEvent(name, params) && !handleEditorEvent(name, params) && !handleTerminalEvent(name, params) && !handleTreeEvent(name, params)) {
+      if (!handleFolderEvent(name, params) && !handleEditorEvent(name, params) && !handleTerminalEvent(name, params) && !handleTreeEvent(name, params) && !handleQuickOpenEvent(name, params)) {
         handleQuickEvent(name, params);
       }
       break;

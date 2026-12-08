@@ -75,6 +75,18 @@ export function openShellPick(options: { id: string; placeholder: string; items:
   changed();
 }
 
+// A pick with a `search` whose answers changed (Go to File got its file list): shows the items for what is typed now.
+export function refreshShellPick(id: string, patch: { placeholder?: string; busy?: boolean } = {}): void {
+  const q = state.quick;
+  if (!q || q.id !== id || !q.shellPick?.search) {
+    return;
+  }
+  Object.assign(q, patch);
+  q.items = q.shellPick.search(q.value);
+  firstActive(q);
+  changed();
+}
+
 export function runKeybindingCommand(command: string, args?: unknown): void {
   const action = shellActions.get(command);
   if (command === "argus.shell.commandPalette") {
@@ -137,8 +149,8 @@ function accept(q: QuickState, newWindow = false): void {
     const handle = q.active[0];
     const pick = q.shellPick;
     closeQuiet();
-    if (handle !== undefined) {
-      pick.accept(handle, { newWindow });
+    if (handle !== undefined || pick.search) {
+      pick.accept(handle ?? -1, { newWindow, value: q.value });
     }
     return;
   }
@@ -157,6 +169,23 @@ function toggle(q: QuickState, handle: number): void {
   q.selected = q.selected.includes(handle) ? q.selected.filter((entry) => entry !== handle) : [...q.selected, handle];
   send(q, "selection", { handles: q.selected });
   changed();
+}
+
+// Text with the matched letters (half-open ranges, in order) marked.
+function Highlighted({ text, ranges }: { text: string; ranges: Array<[number, number]> }) {
+  const parts: Array<{ text: string; hit: boolean }> = [];
+  let at = 0;
+  for (const [start, end] of ranges) {
+    if (start > at) {
+      parts.push({ text: text.slice(at, start), hit: false });
+    }
+    parts.push({ text: text.slice(start, end), hit: true });
+    at = end;
+  }
+  if (at < text.length) {
+    parts.push({ text: text.slice(at), hit: false });
+  }
+  return <>{parts.map((part) => (part.hit ? <span class="quick-highlight">{part.text}</span> : <span>{part.text}</span>))}</>;
 }
 
 function QuickBox({ q }: { q: QuickState }) {
@@ -203,6 +232,9 @@ function QuickBox({ q }: { q: QuickState }) {
           onInput={(event) => {
             q.value = (event.currentTarget as HTMLInputElement).value;
             send(q, "value", { value: q.value });
+            if (q.kind === "pick" && q.shellPick?.search) {
+              q.items = q.shellPick.search(q.value);
+            }
             if (q.kind === "pick") {
               firstActive(q);
             }
@@ -267,7 +299,10 @@ function QuickBox({ q }: { q: QuickState }) {
                   {q.canSelectMany ? <input type="checkbox" tabIndex={-1} checked={q.selected.includes(handle)} onClick={(event) => event.stopPropagation()} onChange={() => toggle(q, handle)} /> : null}
                   {item.icon ? <Codicon id={item.icon.id} color={item.icon.color} /> : null}
                   <div class="quick-text">
-                    <div class="quick-label"><Label text={item.label} />{item.description ? <span class="quick-description">{item.description}</span> : null}</div>
+                    <div class="quick-label">
+                      {item.labelRanges ? <Highlighted text={item.label} ranges={item.labelRanges} /> : <Label text={item.label} />}
+                      {item.description ? <span class="quick-description">{item.descriptionRanges ? <Highlighted text={item.description} ranges={item.descriptionRanges} /> : item.description}</span> : null}
+                    </div>
                     {item.detail ? <div class="quick-detail">{item.detail}</div> : null}
                   </div>
                   {(item.buttons ?? []).map((button, index) => (

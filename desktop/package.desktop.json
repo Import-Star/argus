@@ -59,6 +59,11 @@
         "category": "Argus Desktop"
       },
       {
+        "command": "argus.desktop.quickOpen",
+        "title": "Go to File...",
+        "category": "Argus Desktop"
+      },
+      {
         "command": "argus.desktop.newTerminal",
         "title": "New Terminal",
         "category": "Argus Desktop"

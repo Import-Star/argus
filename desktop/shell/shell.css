@@ -107,6 +107,7 @@ body {
 .quick-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick-label .codicon { margin-right: 4px; }
 .quick-description { margin-left: 8px; opacity: 0.7; font-size: 0.9em; }
+.quick-highlight { font-weight: 700; color: var(--vscode-list-highlightForeground); }
 .quick-detail { opacity: 0.7; font-size: 0.9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick-busy { height: 2px; overflow: hidden; background: linear-gradient(90deg, transparent, var(--vscode-focusBorder), transparent); background-size: 40% 100%; background-repeat: no-repeat; animation: quick-busy 1.2s linear infinite; }
 @keyframes quick-busy { from { background-position: -40% 0; } to { background-position: 140% 0; } }

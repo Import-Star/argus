@@ -18,11 +18,13 @@ import { openDialogOptions, saveDialogOptions } from "../shared/dialogs.ts";
 import { folderLabel, windowTitleFor } from "../shared/folders.ts";
 import type { RecentEntry } from "../shared/folders.ts";
 import { layoutFileName } from "../shared/layout.ts";
+import { addRecentFile, parseRecentFiles } from "../shared/recentList.ts";
 import { editWorkspaceFolders, formatWorkspaceFile, isWorkspaceFile, parseWorkspaceFile, splitMissing, WORKSPACE_EXTENSION, workspaceKey, workspaceName } from "../shared/workspaceFile.ts";
 import type { WorkspaceFolderEntry } from "../shared/workspaceFile.ts";
 import { writeFileAtomic } from "./atomicWrite.ts";
 import { HostHub } from "./hostHub.ts";
 import { StateFile, writeJsonAtomic } from "./jsonFile.ts";
+import { FileIndex, INDEX_CAP } from "./fileIndex.ts";
 import { LayoutStore } from "./layoutStore.ts";
 import { LogFiles } from "./logFiles.ts";
 import { notificationFor, shouldNotify } from "./notifications.ts";
@@ -123,6 +125,8 @@ export class AppWindow {
   private settingsTimer: NodeJS.Timeout | undefined;
   private boundsTimer: NodeJS.Timeout | undefined;
   private removeFromHub: (() => void) | undefined;
+  // The files Go to File searches (built on demand, cached) and the ones opened lately (workspace state).
+  private readonly fileIndex = new FileIndex(() => this.folders);
   private shutdownPromise: Promise<void> | undefined;
   private closeConfirmed = false;
   private askingUnsaved: Promise<boolean> | undefined;
@@ -510,6 +514,8 @@ export class AppWindow {
           for (const link of this.pendingLinks.splice(0)) {
             bridge.notify("uri.open", { uri: link });
           }
+        } else if (name === "editor.open") {
+          this.noteOpenedFile(params);
         } else if (name === "exthost.failed") {
           this.hostState = { kind: "failed", error: params.error };
           this.appLog(`Extension failed to activate: ${params.error}\n`);
@@ -1082,6 +1088,10 @@ export class AppWindow {
         }
       }
     }
+    if (message.name === "files.request") {
+      void this.sendFileList(Number(message.params?.seq));
+      return;
+    }
     if (message.name === "folders.open") {
       const target = String(message.params?.path ?? "");
       if (target) {
@@ -1168,6 +1178,35 @@ export class AppWindow {
     }
   }
 
+  // A file the user opened in an editor tab goes to the front of the recent files (a tab restored at start-up does not).
+  private noteOpenedFile(params: { uri?: unknown; placeholder?: unknown }): void {
+    if (params.placeholder || typeof params.uri !== "string" || !path.isAbsolute(params.uri)) {
+      return;
+    }
+    const key = "argus.desktop.recentFiles";
+    this.workspaceState.update(key, addRecentFile(parseRecentFiles(this.workspaceState.all()[key]), params.uri));
+  }
+
+  // Answers the page's Go to File: the cached list at once (if there is one), then the rebuilt one. `seq` is the page's
+  // request number, so it can ignore answers to an older request.
+  private async sendFileList(seq: number): Promise<void> {
+    const recent = () => parseRecentFiles(this.workspaceState.all()["argus.desktop.recentFiles"]).filter((file) => fs.existsSync(file));
+    const cached = this.fileIndex.cached();
+    if (cached) {
+      this.shellEvent("files.list", { seq, cap: INDEX_CAP, ...cached, recent: recent(), building: true });
+    } else {
+      this.shellEvent("files.list", { seq, cap: INDEX_CAP, folders: this.folders, files: this.folders.map(() => []), capped: false, recent: recent(), building: true });
+    }
+    try {
+      const list = await this.fileIndex.refresh();
+      this.shellEvent("files.list", { seq, cap: INDEX_CAP, ...list, recent: recent(), building: false });
+    } catch (error) {
+      this.appLog(`Go to File: could not list the files: ${error instanceof Error ? error.message : String(error)}
+`);
+      this.shellEvent("files.list", { seq, cap: INDEX_CAP, folders: this.folders, files: this.folders.map(() => []), capped: false, recent: recent(), building: false });
+    }
+  }
+
   recentChanged(recent: RecentEntry[]): void {
     this.shellEvent("recent.changed", { recent });
   }
@@ -1248,6 +1287,7 @@ export class AppWindow {
   shutdown(): Promise<void> {
     this.shutdownPromise ??= (async () => {
       this.removeFromHub?.();
+      this.fileIndex.dispose();
       clearTimeout(this.settingsTimer);
       this.watchers.forEach((watcher) => watcher.close());
       this.watchers = [];
