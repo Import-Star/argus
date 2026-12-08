@@ -79,6 +79,10 @@ function closePanel(id: string, tellHost: boolean): void {
 
 // Ctrl/Cmd+W: the Logs tab stays; a panel closes as if its close button was clicked (the extension sees onDidDispose).
 function closeActiveTab(): void {
+  if (state.active === WELCOME_TAB) {
+    closeWelcome();
+    return;
+  }
   if (state.active !== LOGS_TAB) {
     closePanel(state.active, true);
   }

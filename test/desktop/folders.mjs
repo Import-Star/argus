@@ -168,7 +168,7 @@ await sandbox.run(async ({ userData, work, work2, tmp, idleSetting }) => {
   await inWork.locator(".quick .quick-item", { hasText: "Argus Desktop: Welcome" }).first().click();
   await inWork.locator("[data-start-screen]:not(.hidden)").waitFor({ timeout: 10000 });
   assert.ok(await inWork.locator(".tabs .tab.active", { hasText: "Welcome" }).count());
-  await inWork.locator(".tabs .tab", { hasText: "Welcome" }).locator(".close").click();
+  await inWork.keyboard.press(`${mod}+W`); // Ctrl/Cmd+W closes the Welcome tab like its x button
   await inWork.locator("[data-start-screen]").waitFor({ state: "detached" });
   const help = await sandbox.app.evaluate(() => globalThis.__argusDesktopMenu("Help"));
   const file = await sandbox.app.evaluate(() => globalThis.__argusDesktopMenu("File"));
