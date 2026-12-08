@@ -319,7 +319,8 @@ A window opens on one folder or a multi-folder workspace, like VS Code: with no 
 **Open Folder...**, **Open Workspace from File...** and your recent folders and workspaces, and the folder name at the top
 of the sidebar opens a menu to switch folders, add a folder to the workspace, save the workspace as a `.code-workspace`
 file (VS Code's format), reveal the folder or close it (`argus.desktop.openFolderIn` chooses between this window and a
-new one). The board shows the sessions of every folder in the window.
+new one). The board shows the sessions of every folder in the window. **Ctrl/Cmd+P** (Go to File) searches the files of
+the folders by name or path, with fuzzy matching, recent files first and `name.ts:42` to jump to a line.
 
 Install, update flow, data folders, settings import and troubleshooting are on the
 [Argus Desktop page](https://import-star.github.io/argus/desktop).

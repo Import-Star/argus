@@ -258,6 +258,16 @@ It is released with the extension (same version and tag); see "Packaging Argus D
     which the shim's `getConfiguration(section, scope)` layers on top for a resource inside that folder. The file is watched like the
     settings files (`syncWorkspaceFile()`). Save Workspace As / unsaved-workspace prompt: `saveWorkspaceAs()`, `confirmUntitled()`
     (part of `confirmUnsaved()`). Events from the page: `folders.pickWorkspace`, `folders.add`, `folders.remove`, `folders.saveAs`.
+- **Go to File (Ctrl/Cmd+P)** (`main/fileIndex.ts`, `shared/fuzzy.ts`, `shell/quickopen.tsx`). Main builds the list with the shim's
+  `findFilePaths` (git's list in a repository, a walk elsewhere; `INDEX_EXCLUDE`, cap `INDEX_CAP` = 50,000, `FileIndex` caches it per
+  window and rebuilds when it is older than 2 s). The page sends `files.request {seq}`; main answers `files.list` twice, the cached
+  list at once (`building: true`) and the rebuilt one after, each with the recent files (workspace state key
+  `argus.desktop.recentFiles`, fed by `editor.open`, never by a restored placeholder tab). The page matches with `fuzzyMatch`/`rankFiles`
+  (a DP over the letters: word starts and runs score, the file name outranks the path) and shows the best 200 in a shell-owned
+  pick whose `ShellPick.search` makes the items for what is typed (so `openShellPick` does no filtering there). Accepting runs
+  `argus.desktop.openInEditor` with the file and, for `file:line`, the 1-based line and column. The shortcut is a built-in keybinding
+  (`argus.desktop.quickOpen`, `ctrlcmd+p`); the File menu entry only shows it (`registerAccelerator: false`). Tests:
+  `test/desktopFiles.test.ts`, `test/desktop/files.mjs`.
     Recent folders are `recentFolders.json` (10, newest first); window bounds are saved per folder in `windowBounds.json` (a position no
     screen shows any more is dropped). A new window with no saved bounds is offset from the focused one.
   - Closing: with close to tray on, only the last visible window hides; closing one of several really closes it, and its host

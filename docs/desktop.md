@@ -107,6 +107,27 @@ folder the file is in. Files made by VS Code open here and the reverse. Remote f
   removed, settings changed) are picked up while the window is open.
 - Terminals and **Open File...** start in the first folder; **find files** (used by plugins) searches every folder.
 
+## Go to File (Ctrl/Cmd+P)
+
+**Ctrl+P** (Cmd+P on macOS), **File > Go to File...** or the palette's **Go to File...** opens a search over the files of
+every folder of the window.
+
+- **Matching.** Type part of a file name or path. The letters must appear in order; a name that matches whole or from the
+  start ranks above one whose letters are spread, initials of words (`qo` for `quickOpen.tsx`) count, and the matched
+  letters are highlighted. A query with `/` (`shell/main`) is matched against the whole path. Each row shows the file name
+  and its folder; in a workspace with several folders the folder's name comes first (`work2/src`).
+- **Line.** `name.ts:42` (also `name.ts:42:7`, `name.ts#42`, `name.ts(42)`) opens the file and puts the cursor on that line.
+- **Empty box.** The files you opened lately (from here, **Open File...** or anywhere else) come first, newest first, then
+  the other files. They are kept per folder or workspace and survive a restart.
+- **Which files.** In a git repository: what `git ls-files` lists, tracked and untracked, without anything `.gitignore`
+  hides. Elsewhere: every file except under `node_modules`, `.git`, `.hg`, `.svn`, `__pycache__` and similar folders. The list stops at
+  50,000 files in all and the box says so.
+- **Speed.** The list is built by the app, kept for the window and shown at once the next time; a new list is built on every
+  open (a bar shows while it runs) and replaces the old one when ready, so a file you just made shows up without reopening.
+- **No folder open.** The box shows a hint to open one (and the recently opened files).
+
+In a terminal, Ctrl+P goes to the shell (it is "previous command" there); click outside it first.
+
 ## Where things are
 
 - **App data** (windows, layout, settings, logs, plugin state): `%APPDATA%\Argus Desktop` on Windows,
