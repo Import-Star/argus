@@ -73,7 +73,11 @@ The details pane beside a chat shows:
 - **Changed files** (collapsed until you open it): click one to open it in [review](review.md). Files in a git repo
   nested inside the session's folder are diffed in their own repo.
 - The worktrees linked to the session, and its PRs.
-- Plan usage and context, background shells, monitors and agents (with their output and a stop button).
+- Plan usage and context, background shells, monitors and agents (with their output and a stop button). A
+  background agent shows its worktree branch and how long it has run, with the commands it started itself listed
+  under it. It stays listed as running while it waits on those commands, and once it finishes, **Report** shows the
+  report it handed back. Whether an agent has finished comes from Claude Code's files, so the list is still right
+  after the chat reloads.
 - Sections added by [plugins](../plugins/writing.md#chat-details).
 
 A project's conversation shows this under the **Details** tab of its [Overview pane](projects.md#overview-pane).

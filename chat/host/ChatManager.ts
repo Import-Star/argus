@@ -652,6 +652,7 @@ export class ChatManager implements vscode.Disposable {
       })),
       usedTokens: card.usage?.usedTokens,
       compactions: card.usage?.compactions,
+      agents: card.agents,
       plugins: this.deps.pluginSections(card)
     };
   }

@@ -120,6 +120,27 @@ export interface PrSummary {
   error?: string;
 }
 
+// A sub-agent the session started in the background (the Agent tool with run_in_background), read from the meta
+// file Claude Code keeps beside the sub-agent's transcript.
+export interface BackgroundAgent {
+  // The agent id Claude Code gives it, e.g. "ad8fb510cf4223edd".
+  id: string;
+  description: string;
+  agentType: string;
+  model?: string;
+  // The Agent tool call that started it.
+  toolUseId?: string;
+  // Set when it was started with isolation "worktree".
+  worktreePath?: string;
+  branch?: string;
+  // "running" includes an agent waiting on background commands of its own. "stopped": it never finished and the
+  // Claude process that ran it has ended or restarted.
+  state: "running" | "done" | "stopped";
+  startedAt: number;
+  // When it finished, or last wrote to its transcript if it stopped.
+  endedAt?: number;
+}
+
 export interface SessionCard {
   record: SessionRecord;
   column: SessionColumn;
@@ -139,6 +160,8 @@ export interface SessionCard {
   usage?: SessionUsage;
   // Only for open sessions, since every timer dies with the Claude process.
   timers: SessionTimer[];
+  // Background sub-agents of an open session, running and finished, oldest first.
+  agents?: BackgroundAgent[];
 }
 
 // A small label a plugin adds to session cards in the Sessions tab, e.g. the kanban ticket a session works on.

@@ -319,12 +319,15 @@
       return `<span class="glyph">○</span>`;
     },
 
-    timerChip(timer) {
+    // agent: the running background agent an "agent" timer stands for, when Claude Code's meta file named it.
+    timerChip(timer, agent) {
       const { esc } = this.ctx;
       const when = timer.at && timer.at > Date.now()
         ? ` <span class="t" data-until="${esc(timer.at)}">${esc(this.ctx.remaining(timer.at))}</span>`
-        : timer.schedule ? ` ${esc(timer.schedule)}` : "";
-      const title = `${timer.kind}${timer.schedule ? ` (${timer.schedule})` : ""}: ${timer.label}`;
+        : timer.schedule ? ` ${esc(timer.schedule)}`
+        : timer.kind === "agent" ? ` <span class="t" data-since="${esc(timer.since)}">${esc(this.ctx.elapsed(timer.since))}</span>` : "";
+      const detail = agent ? [agent.agentType, agent.model, agent.branch && `branch ${agent.branch}`].filter(Boolean).join(" · ") : "";
+      const title = `${timer.kind}${timer.schedule ? ` (${timer.schedule})` : ""}: ${timer.label}${detail ? `\n${detail}` : ""}`;
       return `<span class="chip timer" title="${esc(title)}">${TIMER_GLYPH[timer.kind] || "⧗"}${when} · ${esc(timer.label || timer.kind)}</span>`;
     },
 
@@ -380,7 +383,11 @@
       const archiving = item.members.some((member) => this.state.archiving.has(member.record.sessionId));
       const prompt = grouped ? "" : this.promptFor(card);
       const activity = !grouped && r.state === "working" && r.lastTool ? `<div class="activity mono">⎿ ${esc(r.lastTool)}</div>` : "";
-      const agents = !grouped && card.open ? Object.values(r.subagents || {}) : [];
+      // Background agents from Claude Code's meta files, which stay running while one waits on its own commands, then
+      // any other sub-agent the hook saw start.
+      const background = (card.agents || []).filter((agent) => agent.state === "running");
+      const others = card.open ? Object.entries(r.subagents || {}).filter(([agentId]) => !background.some((agent) => agent.id === agentId)).map(([, type]) => type) : [];
+      const agents = grouped ? [] : [...background.map((agent) => agent.agentType), ...others];
       const agentLine = agents.length ? `<div class="activity mono">⑂ ${agents.length} agent${agents.length > 1 ? "s" : ""} running · ${esc(countByType(agents))}</div>` : "";
       const hit = this.state.query.trim() ? this.state.deep[r.sessionId] : undefined;
       const last = hit
@@ -392,7 +399,9 @@
       const chips = [
         ...prs.filter((pr) => showDone || !done.includes(pr)).map((pr) => this.prChip(pr)),
         done.length ? `<button class="chip" data-action="toggle-done-prs" data-session-id="${id}" title="Show or hide merged and closed PRs">${showDone ? "hide" : "+"} ${esc(doneLabel(done))}</button>` : "",
-        ...item.members.flatMap((member) => member.timers || []).map((timer) => this.timerChip(timer)),
+        ...item.members.flatMap((member) =>
+          (member.timers || []).map((timer) => this.timerChip(timer, timer.kind === "agent" ? (member.agents || []).find((agent) => agent.state === "running" && agent.startedAt === timer.since) : undefined))
+        ),
         ...item.members.flatMap((member) => member.chips.map((chip, index) => `<button class="chip" data-action="chip" data-session-id="${esc(member.record.sessionId)}" data-index="${index}" title="${esc(chip.tooltip || chip.text)}">${esc(chip.text)}</button>`))
       ].join("");
       const unread = item.members.some((member) => member.column === "needs-you" && member.record.state === "done");

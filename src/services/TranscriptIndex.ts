@@ -1,6 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import type { SessionTimer, SessionUsage } from "../types";
+import { subagentFolder } from "./backgroundAgents.ts";
 
 interface FileState {
   offset: number;
@@ -117,7 +118,7 @@ export class TranscriptIndex {
   }
 
   private async listSubagents(ref: TranscriptRef): Promise<string[]> {
-    const dir = subagentDir(ref);
+    const dir = subagentFolder(ref.transcriptPath, ref.sessionId);
     const workflows = path.join(dir, "workflows");
     const agents = async (folder: string) => {
       try {
@@ -177,10 +178,6 @@ export class TranscriptIndex {
       return false;
     }
   }
-}
-
-function subagentDir(ref: TranscriptRef): string {
-  return path.join(path.dirname(ref.transcriptPath), ref.sessionId, "subagents");
 }
 
 function ingest(state: FileState, line: string, withText: boolean): void {

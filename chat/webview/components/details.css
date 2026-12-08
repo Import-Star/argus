@@ -287,3 +287,10 @@
   background: var(--vscode-dropdown-background, var(--bg));
   color: var(--vscode-dropdown-foreground, var(--text));
 }
+
+.det-bg-branch {
+  overflow: hidden;
+  padding-left: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
