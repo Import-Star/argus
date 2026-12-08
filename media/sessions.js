@@ -37,7 +37,7 @@
         anchor: undefined,
         showArchived: Boolean(saved.showArchived),
         showScheduled: Boolean(saved.showScheduled),
-        groupByRepo: Boolean(saved.groupByRepo),
+        groupBy: saved.groupBy === "project" ? "project" : saved.groupBy === "repo" || saved.groupByRepo ? "repo" : "",
         // Sessions whose merged and closed PRs are shown.
         showDonePrs: new Set(),
         // Sessions whose transcript matches the query, with a snippet. Filled by the extension.
@@ -112,7 +112,9 @@
       } else if (event.key === "n") {
         this.ctx.post({ type: "newChat" });
       } else if (event.key === "g") {
-        this.toggleGroupByRepo();
+        this.toggleGroupBy("repo");
+      } else if (event.key === "p" && this.hasProjects()) {
+        this.toggleGroupBy("project");
       } else if ((event.key === "j" || event.key === "ArrowDown") && rows.length) {
         event.preventDefault();
         this.selectRow(rows[Math.min(rows.length - 1, index + 1)].getAttribute("data-session-id"));
@@ -146,7 +148,7 @@
         if (!grouped.has(card.record.sessionId)) items.push({ lead: card, members: [card], column: card.column, since: card.record.stateSince, latest: latestOf(card) });
       }
       for (const item of items) {
-        item.repo = item.lead.repo;
+        item.lane = this.groupMode() === "project" ? item.lead.project || "No project" : item.lead.repo;
         // A group sits where its most urgent member would.
         item.rank = item.column === "needs-you" ? Math.min(...item.members.filter((member) => member.column === "needs-you").map((member) => member.needsYouRank ?? 0)) : 0;
       }
@@ -252,13 +254,21 @@
     },
 
     persist() {
-      this.ctx.setState({ query: this.state.query, showArchived: this.state.showArchived, showScheduled: this.state.showScheduled, groupByRepo: this.state.groupByRepo });
+      this.ctx.setState({ query: this.state.query, showArchived: this.state.showArchived, showScheduled: this.state.showScheduled, groupBy: this.state.groupBy });
     },
 
-    toggleGroupByRepo() {
-      this.state.groupByRepo = !this.state.groupByRepo;
+    toggleGroupBy(mode) {
+      this.state.groupBy = this.state.groupBy === mode ? "" : mode;
       this.persist();
       this.render();
+    },
+
+    groupMode() {
+      return this.state.groupBy === "project" && !this.hasProjects() ? "" : this.state.groupBy;
+    },
+
+    hasProjects() {
+      return this.state.cards.some((card) => card.project);
     },
 
     itemVisible(item) {
@@ -476,7 +486,7 @@
         `<h2>${esc(col.name)}${col.id in FOLDED && this.state[FOLDED[col.id]] ? ` <button class="link" data-rail="${esc(col.id)}">hide</button>` : ""}<span class="c mono">${col.cards.length}</span></h2>`;
       const rows = (cards, extra = "") => `<div class="rows${extra}">${cards.map((item) => this.renderCard(item)).join("")}</div>`;
 
-      if (!this.state.groupByRepo) {
+      if (!this.groupMode()) {
         const cells = columns.map((col) => (col.collapsed ? rail(col) : `<section class="scol col-${esc(col.id)}">${heading(col)}${rows(col.cards)}</section>`));
         return `<section class="sboard" data-columns="${esc(tracks.join(" "))}">${cells.join("")}</section>`;
       }
@@ -491,12 +501,12 @@
         }
         cells.push(`<section class="scol col-${esc(col.id)}" data-col="${column}" data-row="1">${heading(col)}</section>`);
         lanes.forEach((lane, laneIndex) => {
-          const cards = col.cards.filter((item) => item.repo === lane.repo);
+          const cards = col.cards.filter((item) => item.lane === lane.name);
           cells.push(`<div class="scol" data-col="${column}" data-row="${laneIndex + 2}">${rows(cards, " lane")}</div>`);
         });
       });
       lanes.forEach((lane, laneIndex) => {
-        cells.push(`<div class="lane-label" data-col="1" data-row="${laneIndex + 2}"><span>${esc(lane.repo)}</span><span class="c mono">${lane.count}</span></div>`);
+        cells.push(`<div class="lane-label" data-col="1" data-row="${laneIndex + 2}"><span>${esc(lane.name)}</span><span class="c mono">${lane.count}</span></div>`);
       });
       const rowsTemplate = `repeat(${lanes.length + 1}, auto)`;
       return `<section class="sboard lanes" data-columns="${esc(["minmax(80px, 140px)", ...tracks].join(" "))}" data-rows="${esc(rowsTemplate)}">${cells.join("")}</section>`;
@@ -534,14 +544,15 @@
         <div class="sessions-toolbar">
           <label class="search"><input id="session-search" type="search" placeholder="Search agents…" value="${esc(this.state.query)}" /><kbd>/</kbd></label>
           <button id="new-chat" class="primary">+ New chat</button>
-          <button id="group-repo" class="icon${this.state.groupByRepo ? " on" : ""}" title="Group by repo (g)">⊞ by repo</button>
+          <button id="group-repo" class="icon${this.groupMode() === "repo" ? " on" : ""}" title="Group by repo (g)">⊞ by repo</button>
+          ${this.hasProjects() ? `<button id="group-project" class="icon${this.groupMode() === "project" ? " on" : ""}" title="Group by project (p)">⊞ by project</button>` : ""}
           <button id="refresh-sessions" class="icon${this.state.refreshing ? " refreshing" : ""}" title="${this.state.refreshing ? "Refreshing PR states…" : "Refresh PR states"}" aria-busy="${this.state.refreshing}" ${this.state.refreshing ? "disabled" : ""}><span class="refresh-glyph">↻</span></button>
         </div>
         ${this.state.tracking ? `<div class="tracking-notice" role="status"><span>⚠ ${esc(this.state.tracking)}</span><button id="set-up-tracking" class="primary">Set Up Session Tracking</button></div>` : ""}
         ${this.bulkBar()}
         ${this.statusLine()}
         ${this.renderBoard()}
-        <footer class="keys"><kbd>/</kbd>search <kbd>j</kbd><kbd>k</kbd>move <kbd>↵</kbd>open <kbd>e</kbd>archive <kbd>x</kbd>select <kbd>${isMac ? "⌘" : "ctrl"}</kbd>+click multi-select <kbd>shift</kbd>+click range <kbd>esc</kbd>clear selection <kbd>n</kbd>new chat <kbd>g</kbd>group by repo</footer>
+        <footer class="keys"><kbd>/</kbd>search <kbd>j</kbd><kbd>k</kbd>move <kbd>↵</kbd>open <kbd>e</kbd>archive <kbd>x</kbd>select <kbd>${isMac ? "⌘" : "ctrl"}</kbd>+click multi-select <kbd>shift</kbd>+click range <kbd>esc</kbd>clear selection <kbd>n</kbd>new chat <kbd>g</kbd>group by repo${this.hasProjects() ? " <kbd>p</kbd>group by project" : ""}</footer>
       `;
 
       this.applyGrid();
@@ -670,7 +681,8 @@
         });
       }
       this.root.querySelector("#new-chat")?.addEventListener("click", () => this.ctx.post({ type: "newChat" }));
-      this.root.querySelector("#group-repo")?.addEventListener("click", () => this.toggleGroupByRepo());
+      this.root.querySelector("#group-repo")?.addEventListener("click", () => this.toggleGroupBy("repo"));
+      this.root.querySelector("#group-project")?.addEventListener("click", () => this.toggleGroupBy("project"));
       this.root.querySelector("#bulk-archive")?.addEventListener("click", () => this.archivePicked());
       this.root.querySelector("#bulk-unarchive")?.addEventListener("click", () => this.unarchivePicked());
       this.root.querySelector("#bulk-clear")?.addEventListener("click", () => this.clearPicked());
@@ -683,15 +695,15 @@
     }
   });
 
-  // Repos with a card waiting on you first, then the most recently active.
+  // Lanes (repos or projects) with a card waiting on you first, then the most recently active.
   function laneOrder(items) {
     const lanes = new Map();
     for (const item of items) {
-      const lane = lanes.get(item.repo) || { repo: item.repo, count: 0, rank: SESSION_COLUMNS.length, latest: 0 };
+      const lane = lanes.get(item.lane) || { name: item.lane, count: 0, rank: SESSION_COLUMNS.length, latest: 0 };
       lane.count += 1;
       lane.rank = Math.min(lane.rank, SESSION_COLUMNS.findIndex(([id]) => id === item.column));
       lane.latest = Math.max(lane.latest, item.latest);
-      lanes.set(item.repo, lane);
+      lanes.set(item.lane, lane);
     }
     return [...lanes.values()].sort((a, b) => a.rank - b.rank || b.latest - a.latest);
   }

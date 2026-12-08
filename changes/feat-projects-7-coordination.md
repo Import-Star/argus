@@ -1,0 +1,7 @@
+- The project conversation is now told how to coordinate (one thread per unrelated task, follow-ups to the thread that owns the work, tell you which thread got what, keep to your limits and save your preferences to the project notes), and project threads are told to end each turn with a short report, stop and say what is missing, and work on a new branch.
+- A project's Settings now have a **Thread permission mode** dropdown (`threadPermissionMode`) for threads the conversation starts and **New Chat in Project**, and **Thread effort** is a dropdown instead of a text box. **Your default** still lets threads edit and run commands without asking.
+- A thread idle for more than a week now shows under **Resolved** in the Projects tab until it has new activity.
+- Add **Pause** to the Projects tab: a paused project can't start or message threads, refuses new chats, interrupts working threads and holds back reports until you resume it.
+- Add **Delete** to the Projects tab: after a confirmation it removes the project's folder; its chats stay as ordinary chats.
+- The first time you open a project's conversation, its message box holds a draft asking Claude to propose the first threads. Nothing is sent until you send it.
+- Picking a project in the Projects tab, or clicking the project label on a Sessions board card, now opens the project conversation, with its threads listed in the Overview pane beside it. **Open project conversation** is the tab's main button.

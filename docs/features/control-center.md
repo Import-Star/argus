@@ -17,7 +17,7 @@ Settings tab.
 Everything the [sidebar](sessions-board.md) has, plus:
 
 - Columns side by side. Press `g` (or click **by repo**) to split them into one row per repo, with repos that need
-  you first.
+  you first. Once a chat belongs to a project, press `p` (or click **by project**) to split them by project instead.
 - Search through every prompt and reply in each session's transcript, archived sessions included, with the
   matching text shown on the card. It starts at three characters.
 - The sub-agents running in each session, by type.

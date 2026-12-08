@@ -4,7 +4,7 @@ import type { ArgusChatExtension, SessionCard, SessionRecord } from "../types";
 import type { ComposeProject } from "../services/composeStacks";
 import type { LiveChat } from "../services/sessionColumn";
 import type { ChatPluginSection } from "../services/chatDetails";
-import type { PermissionDecision, PermissionRequest, PlanUsage } from "./protocol";
+import type { PermissionDecision, PermissionRequest, PlanUsage, ProjectOverview } from "./protocol";
 import type { SearchRegistry } from "../services/search";
 
 export interface ChatDeps {
@@ -23,6 +23,11 @@ export interface ChatDeps {
   pluginSections(card: SessionCard): ChatPluginSection[];
   pluginAction(sessionId: string, key: string, itemId: string, value?: string): Promise<void>;
   onDidChangePluginSections(listener: () => void): { dispose(): void };
+  // The Overview beside a project conversation; undefined for any other chat.
+  projectOverview(sessionId: string): ProjectOverview | undefined;
+  onDidChangeProjectOverview: vscode.Event<unknown>;
+  setThreadArchived(sessionId: string, archived: boolean): Promise<void>;
+  openProjectSettings(projectId: string): Promise<void>;
   composeProjects(record: SessionRecord): ComposeProject[];
   onDidChangeCompose: vscode.Event<unknown>;
   // Plugin scripts for the chat webview (ArgusApi.registerChatExtension).
@@ -47,6 +52,11 @@ export interface ChatExtensionHub {
 // What the core sees of the chat bundle (out/chat/host.js).
 export interface ChatHost extends vscode.Disposable {
   open(sessionId?: string, prompt?: string, column?: vscode.ViewColumn, options?: NewChatOptions, draft?: string): Promise<void>;
+  // Starts a new chat in the project: its folders, model and instructions apply.
+  openInProject(projectId: string): Promise<void>;
+  openConversation(projectId: string): Promise<void>;
+  // Stops the turn a session is running; resolves when the session has none or isn't running.
+  interruptSession(sessionId: string): Promise<void>;
   openGrid(sessionIds?: string[], groupId?: string): void;
   review(sessionId: string, target: { worktree?: string; prUrl?: string }): Promise<void>;
   isChatSession(sessionId: string): boolean;

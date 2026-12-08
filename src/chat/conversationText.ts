@@ -79,7 +79,7 @@ interface Entry {
   message?: { content?: unknown };
 }
 
-function textOf(content: unknown): string {
+export function textOf(content: unknown): string {
   if (typeof content === "string") {
     return content;
   }
