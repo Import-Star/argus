@@ -230,10 +230,21 @@ It is released with the extension (same version and tag); see "Packaging Argus D
     the host that made the change has it locally already). Every window page also gets the flat settings for `config.*`
     `when` keys. Workspace state and workspace-scope settings stay inside their window. External edits of `settings.json`
     are still caught by each window's file watcher.
-  - Opening the same folder twice focuses the existing window. `vscode.openFolder`, File > New Window / Open Folder... /
-    Open Recent, and the palette commands `argus.desktop.openFolder` / `argus.desktop.openRecent` (listed in
-    `desktop/package.desktop.json`, registered by `exthost/host.ts`) all go through the same `openFolder`. Recent folders are
-    `recentFolders.json` (10, newest first); window bounds are saved per folder in `windowBounds.json` (a position no
+  - Opening the same folder twice focuses the existing window. `vscode.openFolder` (the core's "open in new window") always
+    goes to `openFolder()` in `main/index.ts`. A folder the USER picks in a window (start screen, sidebar header menu,
+    File > Open Folder... / Open Recent, the palette commands in `desktop/package.desktop.json`) goes through
+    `openFolderFrom()`: `decideOpen()` in `shared/folders.ts` chooses focus-existing / reuse / new / ask (the native "This
+    Window / New Window / Cancel" box, or `argus.desktop.openFolderIn`). Reusing a window means a new `AppWindow` with
+    `replaces` (same bounds), then `closeReplaced()` on the old one (it asks about unsaved tabs, never hides to the tray);
+    Close Folder is the same with no folder. The window page has no request channel to main: it sends events
+    (`folders.open`, `folders.pick`, `folders.close`, `folders.reveal`, `folders.removeRecent`, `folders.clearRecent`) and main
+    pushes `recent.changed` (and `recent`, `folderLabel` in `shell.init`) to every window. The start screen / header /
+    folder menu are `shell/folders.tsx`; an empty window opens with the Welcome tab "pinned" in front (`welcomePinned`)
+    so the board's own reveal and restored tabs do not cover it. The folder menu is a shell-owned quick pick
+    (`openShellPick`, `ShellPick`) with no extension host round trip. Window titles come from `AppWindow.title()`
+    (`windowTitle()`; the page's own `<title>` is ignored). The recent file holds `{kind: "folder"|"workspace", path}`
+    entries (`shared/recentList.ts`; the older plain-string form still loads; `recent.list()` returns folders only).
+    Recent folders are `recentFolders.json` (10, newest first); window bounds are saved per folder in `windowBounds.json` (a position no
     screen shows any more is dropped). A new window with no saved bounds is offset from the focused one.
   - Closing: with close to tray on, only the last visible window hides; closing one of several really closes it, and its host
     saves the layout and stops. Quitting stops every host (3 s limit) after each has saved its layout.
@@ -364,6 +375,11 @@ again on the same user data folder; the layout file has every tab with its state
 Control Center) is restored (read from the "restoring" log lines) and clicking a chat restores only that chat. The smoke test
 also covers the Settings tab's desktop section, the tray count, the webview right-click menu (context merged, command run,
 clipboard put back afterwards), close to tray, and recovery from `forcefullyCrashRenderer()`. Unit tests: `test/desktopLayout.test.ts`.
+
+`npm run test:desktop` also runs `test/desktop/folders.mjs` (`test:desktop:folders`: an empty window opens on the start screen with the
+recent list, a plain click reuses it and Ctrl/Cmd-click opens a new window, the sidebar header and folder menu, the same folder
+focuses its window, the This Window / New Window question and `argus.desktop.openFolderIn`, Close Folder, Welcome from the palette,
+Help and File menu items, removing and clearing recent entries; native dialogs are stubbed). Unit tests: `test/desktopFolders.test.ts`.
 
 `npm run test:desktop` also runs `test/desktop/windows.mjs` (`test:desktop:windows`: a second window opened from the palette's
 Open Recent shows only its folder's sessions, the same folder focuses its window, a settings toggle in one window shows in the

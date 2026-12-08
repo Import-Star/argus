@@ -35,6 +35,10 @@ await sandbox.run(async ({ userData, work, work2 }) => {
     await page.locator(".quick .quick-item", { hasText: folder }).first().waitFor({ timeout: 10000 });
     await page.locator(".quick .quick-item", { hasText: folder }).first().click();
   };
+  // Window 1 has a folder, so Open Recent asks "This Window / New Window / Cancel": answer New Window.
+  await sandbox.app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
+  });
   const secondWindow = sandbox.app.waitForEvent("window", { timeout: 30000 });
   await openRecent(win1, path.basename(work2));
   const win2 = await secondWindow;

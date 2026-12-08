@@ -15,6 +15,8 @@ import type { Keybinding } from "../shared/keybinding.ts";
 import type { ThemeKind } from "../shared/theme.ts";
 import { folderKey, rewriteArgusUri } from "../shared/argusUri.ts";
 import { openDialogOptions, saveDialogOptions } from "../shared/dialogs.ts";
+import { folderLabel, windowTitle } from "../shared/folders.ts";
+import type { RecentEntry } from "../shared/folders.ts";
 import { writeFileAtomic } from "./atomicWrite.ts";
 import { HostHub } from "./hostHub.ts";
 import { StateFile } from "./jsonFile.ts";
@@ -32,7 +34,7 @@ import type { PanelEntry } from "./webviewProtocol.ts";
 export const SHELL_CHANNEL = "argus:shell";
 const FORWARDED_FROM_SHELL = new Set(["shell.ready", "webview.loaded", "webview.message", "webview.viewState", "webview.state", "webview.closed", "statusbar.click", "tree.event", "quickinput.event", "progress.cancel", "command.run", "editor.change", "editor.selection", "editor.visible", "editor.viewState", "editor.saveRequest", "editor.closeRequest", "terminal.viewState", "terminal.closeRequest"]);
 const FORWARDED_TO_SHELL = new Set([
-  "webview.create", "webview.html", "webview.options", "webview.title", "webview.icon", "webview.postMessage", "webview.reveal", "webview.dispose",
+  "shell.action", "webview.create", "webview.html", "webview.options", "webview.title", "webview.icon", "webview.postMessage", "webview.reveal", "webview.dispose",
   "log.append", "log.replace", "log.show", "statusbar.set", "statusbar.dispose",
   "tree.register", "tree.props", "tree.refresh", "tree.reveal", "tree.reply", "tree.dispose",
   "quickinput.show", "quickinput.update", "quickinput.hide", "progress.start", "progress.report", "progress.end",
@@ -63,6 +65,13 @@ export interface AppServices {
   visibleCount(): number;
   // Another window (or this one, if the folder is already open) for vscode.openFolder.
   openFolder(folder: string): void;
+  // A folder the user picked in this window (the start screen, the folder menu, a dialog): focuses the window that has
+  // it, reuses `from` when it has no folder, otherwise asks (or follows argus.desktop.openFolderIn).
+  openFrom(from: AppWindow, folder: string, options: { newWindow?: boolean }): Promise<void>;
+  // Close Folder: this window becomes one with no folder.
+  closeFolder(from: AppWindow): Promise<void>;
+  // The recent list changed: every window's page shows the new one.
+  recentChanged(): void;
   panel(id: string): PanelEntry | undefined;
   statusChanged(): void;
   // The BrowserWindow exists: route its page's messages here (before it loads, so nothing is missed).
@@ -78,6 +87,8 @@ export interface AppWindowOptions {
   blank?: number;
   // Offset a window with no saved position from this one.
   cascadeFrom?: BrowserWindow;
+  // Open exactly where this window is (a window that replaces it).
+  replaces?: BrowserWindow;
 }
 
 export class AppWindow {
@@ -110,6 +121,8 @@ export class AppWindow {
   private terminals: TerminalManager | undefined;
   // A terminal in the window page has the keyboard focus (the shell program gets most keys then).
   private terminalFocused = false;
+  // The window is being replaced by another (Open Folder in this window): it closes without hiding to the tray.
+  private replaced = false;
 
   constructor(services: AppServices, options: AppWindowOptions) {
     this.services = services;
@@ -118,6 +131,7 @@ export class AppWindow {
     this.blank = options.blank;
     this.key = this.blank ? createHash("sha256").update(`blank:${this.blank}`).digest("hex").slice(0, 16) : workspaceKeyOf(this.folder);
     this.cascadeFrom = options.cascadeFrom;
+    this.replaces = options.replaces;
     this.missingFolder = options.folder && !this.folder ? options.folder : undefined;
   }
   private readonly blank: number | undefined;
@@ -125,6 +139,7 @@ export class AppWindow {
     return this.blank ? `blank-${this.blank}` : this.folder ? this.key : "no-folder";
   }
   private readonly cascadeFrom: BrowserWindow | undefined;
+  private readonly replaces: BrowserWindow | undefined;
   private readonly missingFolder: string | undefined;
 
   get webContentsId(): number {
@@ -133,6 +148,29 @@ export class AppWindow {
 
   attention(): number {
     return attentionCount(this.statusItems.values());
+  }
+
+  get isBlank(): boolean {
+    return Boolean(this.blank);
+  }
+
+  // The title VS Code would give this window: "<folder> - Argus Desktop".
+  title(): string {
+    return windowTitle(this.services.productName, this.folder);
+  }
+
+  // Closes this window for good (it is being replaced), after offering to save its unsaved editor tabs. False: the
+  // user cancelled and the window stays.
+  async closeReplaced(): Promise<boolean> {
+    if (!(await this.confirmUnsaved())) {
+      return false;
+    }
+    this.replaced = true;
+    this.closeConfirmed = true;
+    if (this.isAlive()) {
+      this.window.close();
+    }
+    return true;
   }
 
   isAlive(): boolean {
@@ -210,7 +248,8 @@ export class AppWindow {
       this.logs.append("Argus Desktop", `${this.missingFolder} does not exist; opening without a folder.\n`);
     }
 
-    const saved = this.services.bounds.load(this.key);
+    const replaced = this.replaces && !this.replaces.isDestroyed() ? this.replaces : undefined;
+    const saved = replaced ? { ...replaced.getNormalBounds(), maximized: replaced.isMaximized() } : this.services.bounds.load(this.key);
     const fitted = saved ? fitBounds(saved, screen.getAllDisplays().map((display) => display.workArea)) : undefined;
     let position: { x?: number; y?: number } = fitted && fitted.x !== undefined ? { x: fitted.x, y: fitted.y } : {};
     if (!fitted && this.cascadeFrom && !this.cascadeFrom.isDestroyed()) {
@@ -221,7 +260,7 @@ export class AppWindow {
       width: fitted?.width ?? 1280,
       height: fitted?.height ?? 820,
       ...position,
-      title: this.folder ? `${path.basename(this.folder)} - ${services.productName}` : services.productName,
+      title: this.title(),
       backgroundColor: services.themeKind() === "dark" ? "#1f1f1f" : "#ffffff",
       show: false,
       webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false }
@@ -232,6 +271,8 @@ export class AppWindow {
       window.maximize();
     }
     window.once("ready-to-show", () => window.show());
+    // The window's title is the folder's, not the page's <title>.
+    window.on("page-title-updated", (event) => event.preventDefault());
     window.webContents.setWindowOpenHandler(({ url }) => {
       if (/^https?:/i.test(url)) {
         void shell.openExternal(url);
@@ -261,7 +302,7 @@ export class AppWindow {
     // does that; closing one of several really closes it.
     window.on("close", (event) => {
       this.saveBounds();
-      if (!services.isQuitting() && services.closeToTray() && services.visibleCount() <= 1) {
+      if (!services.isQuitting() && !this.replaced && services.closeToTray() && services.visibleCount() <= 1) {
         event.preventDefault();
         window.hide();
         return;
@@ -433,6 +474,11 @@ export class AppWindow {
     bridge.handle("terminal.kill", ({ id }: { id: string }) => terminals.kill(String(id)));
     bridge.on("terminal.write", ({ id, data }: { id: string; data: string }) => terminals.input(String(id), String(data), false));
     bridge.handle("recent.list", () => services.recent.list());
+    // Palette commands of the extension host that main answers.
+    bridge.on("folders.pick", (params: { newWindow?: boolean }) => void this.pickFolder(Boolean(params?.newWindow)));
+    bridge.on("folders.close", () => void services.closeFolder(this));
+    bridge.on("folders.reveal", () => this.revealFolder());
+    bridge.on("folders.clearRecent", () => this.clearRecent());
     bridge.handle("clipboard.write", ({ text }) => clipboard.writeText(String(text)));
     bridge.handle("clipboard.read", () => clipboard.readText());
     bridge.handle("shell.openExternal", async ({ url }: { url: string }) => {
@@ -653,12 +699,40 @@ export class AppWindow {
         }
         this.shellRequests.clear();
       }
-      this.shellEvent("shell.init", { theme: this.services.themeKind(), logs: this.logs.snapshot(), commands: this.knownCommands, folder: this.folder, host: this.hostState, contributes: this.services.contributes, keybindings: this.services.keybindings, platform: process.platform, settings: this.flatSettings() });
+      this.shellEvent("shell.init", { recent: this.services.recent.entries(), folderLabel: folderLabel(this.folder), theme: this.services.themeKind(), logs: this.logs.snapshot(), commands: this.knownCommands, folder: this.folder, host: this.hostState, contributes: this.services.contributes, keybindings: this.services.keybindings, platform: process.platform, settings: this.flatSettings() });
       if (this.shellReadyCount === 1) {
         for (const listener of this.readyListeners.splice(0)) {
           listener();
         }
       }
+    }
+    if (message.name === "folders.open") {
+      const target = String(message.params?.path ?? "");
+      if (target) {
+        void this.services.openFrom(this, target, { newWindow: Boolean(message.params?.newWindow) });
+      }
+      return;
+    }
+    if (message.name === "folders.pick") {
+      void this.pickFolder(Boolean(message.params?.newWindow));
+      return;
+    }
+    if (message.name === "folders.close") {
+      void this.services.closeFolder(this);
+      return;
+    }
+    if (message.name === "folders.reveal") {
+      this.revealFolder();
+      return;
+    }
+    if (message.name === "folders.removeRecent") {
+      this.services.recent.remove(String(message.params?.path ?? ""));
+      this.services.recentChanged();
+      return;
+    }
+    if (message.name === "folders.clearRecent") {
+      this.clearRecent();
+      return;
     }
     if (message.name === "terminal.input") {
       this.terminals?.input(String(message.params?.id), String(message.params?.data ?? ""));
@@ -700,6 +774,31 @@ export class AppWindow {
       }
       bridge.notify(message.name, message.params);
     }
+  }
+
+  recentChanged(recent: RecentEntry[]): void {
+    this.shellEvent("recent.changed", { recent });
+  }
+
+  // The native folder picker, then the usual way of opening what it returned.
+  async pickFolder(newWindow: boolean): Promise<void> {
+    const options: Electron.OpenDialogOptions = { properties: ["openDirectory", "createDirectory"], title: "Open Folder", defaultPath: this.folder ? path.dirname(this.folder) : undefined };
+    const target = this.isAlive() ? this.window : undefined;
+    const result = target ? await dialog.showOpenDialog(target, options) : await dialog.showOpenDialog(options);
+    if (!result.canceled && result.filePaths[0]) {
+      await this.services.openFrom(this, result.filePaths[0], { newWindow });
+    }
+  }
+
+  revealFolder(): void {
+    if (this.folder) {
+      shell.showItemInFolder(this.folder);
+    }
+  }
+
+  private clearRecent(): void {
+    this.services.recent.clear();
+    this.services.recentChanged();
   }
 
   themeChanged(kind: ThemeKind): void {

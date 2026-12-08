@@ -58,11 +58,31 @@ What you see without signing: on **Windows** an update installs, and the install
 "A new version is available" and opens the release page, where you download the new `.dmg` yourself. On **Linux** an
 AppImage replaces itself; a `.deb` asks for administrator rights.
 
+## Folders
+
+Each window works on one folder, like a VS Code window. The window title is `<folder> - Argus Desktop`, and the top of
+the sidebar shows the folder's name (**No folder** when there is none). The board in a window shows the sessions of its
+folder; a window with no folder shows every session.
+
+- **Start screen.** A window with no folder opens on a **Welcome** tab: **Open Folder...** and a list of recent folders,
+  newest first. Click one to open it, use the buttons on its row to open it in a new window or take it off the list, and
+  **Clear recent** empties the list. It is also reachable at any time from **Help > Welcome** or the palette command
+  **Argus Desktop: Welcome**, and it works with the keyboard (Tab, Enter).
+- **Folder menu.** Click the folder name at the top of the sidebar (or run **Argus Desktop: Switch Folder...**) for a menu:
+  **Open Folder...**, **Reveal in File Explorer** (Finder, File Manager) and **Close Folder** for the open folder, then the
+  recent folders. **File > Open Folder...** (Ctrl/Cmd+Shift+O), **File > Open Recent** and **File > Close Folder** do the
+  same from the menu bar.
+- **Which window opens it.** A window with no folder is reused. A folder that another window already has just brings that
+  window forward. Otherwise Argus asks whether to use **This Window** or open a **New Window**; set
+  `argus.desktop.openFolderIn` to `currentWindow` or `newWindow` to stop being asked. Ctrl/Cmd-click a recent folder (or use
+  the new-window button on its row, or Ctrl/Cmd+Enter in the menu) to always get a new window.
+- **Close Folder** turns the window into one with no folder (unsaved editor tabs are asked about first).
+
 ## Where things are
 
 - **App data** (windows, layout, settings, logs, plugin state): `%APPDATA%\Argus Desktop` on Windows,
   `~/Library/Application Support/Argus Desktop` on macOS, `~/.config/Argus Desktop` on Linux. Settings are in
-  `settings.json` there; logs are in `logs/`.
+  `settings.json` there; logs are in `logs/`; the recent folders are `recentFolders.json`.
 - **Shared with VS Code**: `~/.claude/argus` (sessions, the Claude Code hook, the chat background process) and
   `~/.claude/settings.json` (the hook entries). Sessions started anywhere show on every Argus board. If VS Code's Argus already runs the background process, the app uses it; the
   newest build of Argus wins, as between VS Code windows. Each app records itself in `~/.claude/argus/hosts`, and the

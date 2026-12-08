@@ -128,16 +128,18 @@ export function startExtensionHost(options: ExtensionHostOptions): ExtensionHost
   return host;
 }
 
-// Commands only the desktop app has (desktop/package.desktop.json). Opening a folder goes through vscode.openFolder,
-// which main answers by opening or focusing a window.
+// Commands only the desktop app has (desktop/package.desktop.json).
 function registerDesktopCommands(shim: Shim, bridge: Bridge): void {
   const vscode = shim.vscode as Record<string, any>;
-  shim.commands.registerCommand("argus.desktop.openFolder", async () => {
-    const folder = await bridge.call<string | undefined>("dialog.pickFolder", undefined, { ui: true });
-    if (folder) {
-      await shim.commands.executeCommand("vscode.openFolder", folder);
-    }
-  });
+  // Opening, closing and switching folders is the app's: main picks the folder and decides which window shows it.
+  shim.commands.registerCommand("argus.desktop.openFolder", () => bridge.notify("folders.pick", {}));
+  shim.commands.registerCommand("argus.desktop.closeFolder", () => bridge.notify("folders.close", {}));
+  shim.commands.registerCommand("argus.desktop.revealFolder", () => bridge.notify("folders.reveal", {}));
+  shim.commands.registerCommand("argus.desktop.clearRecent", () => bridge.notify("folders.clearRecent", {}));
+  // The window page shows these (the start screen, the folder menu).
+  shim.commands.registerCommand("argus.desktop.showWelcome", () => bridge.notify("shell.action", { action: "argus.shell.showWelcome" }));
+  shim.commands.registerCommand("argus.desktop.folderMenu", () => bridge.notify("shell.action", { action: "argus.shell.folderMenu" }));
+  shim.commands.registerCommand("argus.desktop.openRecent", () => bridge.notify("shell.action", { action: "argus.shell.openRecent" }));
   shim.commands.registerCommand("argus.desktop.openFile", async () => {
     const picked = await vscode.window.showOpenDialog({ canSelectFiles: true, canSelectFolders: false, canSelectMany: true, title: "Open File", openLabel: "Open" });
     for (const uri of picked ?? []) {
@@ -150,17 +152,5 @@ function registerDesktopCommands(shim: Shim, bridge: Bridge): void {
   });
   shim.commands.registerCommand("argus.desktop.newTerminal", () => {
     vscode.window.createTerminal().show();
-  });
-  shim.commands.registerCommand("argus.desktop.openRecent", async () => {
-    const recent = await bridge.call<string[]>("recent.list");
-    if (recent.length === 0) {
-      void vscode.window.showInformationMessage("No recent folders yet.");
-      return;
-    }
-    const items = recent.map((folder) => ({ label: path.basename(folder) || folder, description: folder, folder }));
-    const picked = await vscode.window.showQuickPick(items, { placeHolder: "Open a recent folder in a window" });
-    if (picked) {
-      await shim.commands.executeCommand("vscode.openFolder", picked.folder);
-    }
   });
 }

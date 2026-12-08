@@ -5,6 +5,7 @@ import { menuEntries, splitMenu } from "../shared/menus.ts";
 import { evaluateWhen } from "../shared/whenClause.ts";
 import { sendEvent } from "./bridge.ts";
 import { Codicon } from "./icons.tsx";
+import { FolderHeader } from "./folders.tsx";
 import { openMenu } from "./menu.tsx";
 import { changed, contextLookup, state } from "./store.ts";
 import type { ViewProps } from "./store.ts";
@@ -248,6 +249,7 @@ export function Sidebar() {
   const ids = [...names.keys(), ...Object.keys(state.views).filter((id) => !declared.some((view) => view.id === id))].filter((id) => state.views[id]);
   return (
     <aside class="sidebar">
+      <FolderHeader />
       {ids.length === 0 ? <div class="pane-message">Nothing to show yet.</div> : ids.map((id) => <TreeViewPane key={id} viewId={id} name={names.get(id) ?? id} />)}
     </aside>
   );

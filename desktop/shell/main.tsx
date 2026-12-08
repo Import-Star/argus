@@ -16,7 +16,8 @@ import { handleTreeEvent, setSidebarVisible, Sidebar } from "./views.tsx";
 import type { ThemeKind } from "../shared/theme.ts";
 import { handleTerminalEvent, requestTerminalClose, TerminalPane, terminalHasFocus } from "./terminal.tsx";
 import { EditorPane, handleEditorEvent, requestClose, requestSave } from "./editor.tsx";
-import { activatePanel, applyTheme, changed, contextLookup, getVersion, LOGS_TAB, removePanel, state, subscribe } from "./store.ts";
+import { closeWelcome, handleFolderEvent, initFolders, StartScreen } from "./folders.tsx";
+import { activatePanel, applyTheme, changed, contextLookup, getVersion, LOGS_TAB, removePanel, state, subscribe, WELCOME_TAB } from "./store.ts";
 import type { PanelState, Toast } from "./store.ts";
 
 
@@ -146,6 +147,7 @@ function onHostEvent(name: string, params: any): void {
       state.platform = params.platform ?? state.platform;
       state.settings = params.settings ?? {};
       state.commands = params.commands ?? [];
+      initFolders(params);
       if (params.host?.kind === "failed") {
         addToast({ severity: "error", message: "Argus could not start.", detail: params.host.error, items: [] });
       }
@@ -164,7 +166,9 @@ function onHostEvent(name: string, params: any): void {
       const existing = state.panels.find((panel) => panel.id === params.id);
       const entry: PanelState = { id: params.id, viewType: params.viewType, title: params.title, retain: Boolean(params.options?.retainContextWhenHidden), src: existing?.src, placeholder: Boolean(params.placeholder) };
       state.panels = existing ? state.panels.map((panel) => (panel.id === params.id ? entry : panel)) : [...state.panels, entry];
-      if (params.replay) {
+      if (state.welcomePinned) {
+        // An empty window opens on the start screen; the board and any restored tabs open behind it.
+      } else if (params.replay) {
         if (params.active) {
           state.active = params.id;
         }
@@ -187,13 +191,19 @@ function onHostEvent(name: string, params: any): void {
       patchPanel(params.id, { title: params.title });
       break;
     case "webview.reveal":
-      activate(params.id);
+      // The start screen of an empty window stays in front until the user picks a tab.
+      if (!state.welcomePinned) {
+        activate(params.id);
+      }
       break;
     case "webview.postMessage":
       frames.get(params.id)?.contentWindow?.postMessage({ argusHost: true, kind: "message", message: params.message }, "*");
       break;
     case "webview.dispose":
       closePanel(params.id, false);
+      break;
+    case "shell.action":
+      runKeybindingCommand(params.action);
       break;
     case "tab.focusIndex": {
       const target = state.panels[params.index];
@@ -260,7 +270,7 @@ function onHostEvent(name: string, params: any): void {
       changed();
       break;
     default:
-      if (!handleEditorEvent(name, params) && !handleTerminalEvent(name, params) && !handleTreeEvent(name, params)) {
+      if (!handleFolderEvent(name, params) && !handleEditorEvent(name, params) && !handleTerminalEvent(name, params) && !handleTreeEvent(name, params)) {
         handleQuickEvent(name, params);
       }
       break;
@@ -422,12 +432,20 @@ function App() {
   useEffect(() => subscribe(() => setVersion(getVersion())), []);
   useEffect(reportViewStates);
   const logsActive = state.active === LOGS_TAB;
+  const welcomeActive = state.welcomeOpen && state.active === WELCOME_TAB;
   return (
     <div class="app">
       <div class="main">
       <Sidebar />
       <div class="workspace">
       <div class="tabs" role="tablist">
+        {state.welcomeOpen ? (
+          <div class={`tab${welcomeActive ? " active" : ""}`} role="tab" data-panel-tab="welcome" onClick={() => { state.welcomePinned = false; activate(WELCOME_TAB); }}>
+            <Codicon id="info" />
+            <span class="label">Welcome</span>
+            <button class="close" title="Close" onClick={(event) => { event.stopPropagation(); closeWelcome(); }}>x</button>
+          </div>
+        ) : null}
         {state.panels.map((panel) => (
           <div
             class={`tab${state.active === panel.id ? " active" : ""}`}
@@ -465,6 +483,7 @@ function App() {
           )
         )}
         <Logs visible={logsActive} />
+        {state.welcomeOpen ? <StartScreen visible={welcomeActive} /> : null}
       </div>
       </div>
       </div>

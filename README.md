@@ -289,6 +289,10 @@ The installers are **not signed yet**, so your system warns:
   update itself; it links to the release page instead.
 - Linux: `chmod +x` the AppImage before running it.
 
+A window opens on one folder, like VS Code: with no folder it shows a Welcome tab with **Open Folder...** and your recent
+folders, and the folder name at the top of the sidebar opens a menu to switch folders, reveal the folder or close it
+(`argus.desktop.openFolderIn` chooses between this window and a new one).
+
 Install, update flow, data folders, settings import and troubleshooting are on the
 [Argus Desktop page](https://import-star.github.io/argus/desktop).
 

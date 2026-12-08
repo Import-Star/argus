@@ -4,6 +4,7 @@ import type { ThemeKind } from "../shared/theme.ts";
 import type { Keybinding } from "../shared/keybinding.ts";
 import type { Contributes, MenuEntry } from "../shared/menus.ts";
 import type { FilterItem } from "../shared/quickFilter.ts";
+import type { RecentEntry } from "../shared/folders.ts";
 import { lookupFrom } from "../shared/whenClause.ts";
 import type { ContextLookup } from "../shared/whenClause.ts";
 
@@ -35,6 +36,8 @@ export interface Toast {
 }
 
 export const LOGS_TAB = "logs";
+// The start screen's tab (not an extension panel).
+export const WELCOME_TAB = "welcome";
 
 export type WireColor = { theme: string } | { css: string };
 
@@ -56,6 +59,12 @@ export interface QuickItem extends FilterItem {
   picked?: boolean;
   icon?: { id: string; color?: string };
   buttons?: Array<{ icon?: { id: string }; tooltip?: string }>;
+}
+
+// A pick the window page owns and answers itself (the folder menu): no extension host involved.
+export interface ShellPick {
+  accept(handle: number, modifiers: { newWindow: boolean }): void;
+  button?(handle: number, index: number): void;
 }
 
 export interface QuickState {
@@ -82,6 +91,7 @@ export interface QuickState {
   active: number[];
   selected: number[];
   validation?: { message: string; severity: number };
+  shellPick?: ShellPick;
 }
 
 export interface ProgressEntry {
@@ -129,6 +139,14 @@ export interface ShellState {
   progress: ProgressEntry[];
   sidebarVisible: boolean;
   menu: PopupMenu | undefined;
+  // The folder the window has open ("" for none), the name shown for it, and the recent list.
+  folder: string;
+  folderLabel: string;
+  recent: RecentEntry[];
+  // The Welcome tab (the start screen) is open; pinned: it stays in front until the user picks another tab.
+  welcomeOpen: boolean;
+  welcomePinned: boolean;
+  initialised: boolean;
 }
 
 export const state: ShellState = {
@@ -149,7 +167,13 @@ export const state: ShellState = {
   quick: undefined,
   progress: [],
   sidebarVisible: true,
-  menu: undefined
+  menu: undefined,
+  folder: "",
+  folderLabel: "No folder",
+  recent: [],
+  welcomeOpen: false,
+  welcomePinned: false,
+  initialised: false
 };
 
 // Context keys for `when` clauses: what the extension set, the settings, and what the page itself knows.
@@ -197,6 +221,9 @@ export function applyTheme(kind: ThemeKind): void {
 
 // Makes a tab the one in front.
 export function activatePanel(id: string): void {
+  if (id !== WELCOME_TAB) {
+    state.welcomePinned = false;
+  }
   if (state.active !== id) {
     state.active = id;
     changed();

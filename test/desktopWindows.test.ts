@@ -12,7 +12,7 @@ import { HostHub } from "../desktop/main/hostHub.ts";
 import type { HostLink } from "../desktop/main/hostHub.ts";
 import { LogFiles } from "../desktop/main/logFiles.ts";
 import { applyLoginShellPath, mergePaths, parseShellPath, PATH_END, PATH_START } from "../desktop/main/loginShell.ts";
-import { addRecent, BoundsStore, fitBounds, parseBounds, RecentFolders } from "../desktop/main/recentFolders.ts";
+import { BoundsStore, fitBounds, parseBounds, RecentFolders } from "../desktop/main/recentFolders.ts";
 import { argusSettingsFrom, mergeImports, vscodeSettingsPaths } from "../desktop/main/settingsImport.ts";
 import { parseArgs } from "../desktop/main/options.ts";
 import { Uri } from "../desktop/shim/types.ts";
@@ -209,12 +209,6 @@ describe("fan-out between windows", () => {
 });
 
 describe("recent folders and window bounds", () => {
-  it("moves a folder to the front, lists it once and caps the list", () => {
-    assert.deepEqual(addRecent(["/b", "/a"], "/a", "linux"), [path.resolve("/a"), "/b"]);
-    assert.deepEqual(addRecent(["/A"], "/a", "win32").map((entry) => entry.toLowerCase()), [path.resolve("/a").toLowerCase()]);
-    const many = Array.from({ length: 12 }, (_, i) => `/f${i}`);
-    assert.equal(addRecent(many, "/new", "linux").length, 10);
-  });
   it("persists the list and survives a damaged file", () => {
     const dir = temp();
     const recent = new RecentFolders(path.join(dir, "recent.json"));
@@ -289,9 +283,9 @@ describe("log files", () => {
 describe("desktop-only commands", () => {
   const desktop = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "..", "desktop", "package.desktop.json"), "utf8"));
   it("adds Open Folder and Open Recent to the merged package", () => {
-    assert.deepEqual(desktopCommands(desktop).map((command) => command.command), ["argus.desktop.openFolder", "argus.desktop.openFile", "argus.desktop.newTerminal", "argus.desktop.openRecent"]);
+    assert.deepEqual(desktopCommands(desktop).map((command) => command.command), ["argus.desktop.openFolder", "argus.desktop.openFile", "argus.desktop.newTerminal", "argus.desktop.openRecent", "argus.desktop.folderMenu", "argus.desktop.closeFolder", "argus.desktop.revealFolder", "argus.desktop.clearRecent", "argus.desktop.showWelcome"]);
     const merged = mergeDesktopPackage({ contributes: { commands: [{ command: "argus.x" }] } } as { contributes: { configuration?: unknown; commands?: unknown } }, desktop, "linux");
-    assert.deepEqual((merged.contributes.commands as Array<{ command: string }>).map((command) => command.command), ["argus.x", "argus.desktop.openFolder", "argus.desktop.openFile", "argus.desktop.newTerminal", "argus.desktop.openRecent"]);
+    assert.deepEqual((merged.contributes.commands as Array<{ command: string }>).map((command) => command.command), ["argus.x", "argus.desktop.openFolder", "argus.desktop.openFile", "argus.desktop.newTerminal", "argus.desktop.openRecent", "argus.desktop.folderMenu", "argus.desktop.closeFolder", "argus.desktop.revealFolder", "argus.desktop.clearRecent", "argus.desktop.showWelcome"]);
   });
 });
 

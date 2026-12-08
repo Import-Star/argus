@@ -8,6 +8,7 @@ import path from "node:path";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, safeStorage, session, shell, Tray } from "electron";
 import { argusLinksIn, folderKey, ARGUS_SCHEME, routeLink } from "../shared/argusUri.ts";
 import { aboutText } from "../shared/credits.ts";
+import { decideOpen, openSetting, recentName } from "../shared/folders.ts";
 import { configScalar } from "../shared/product.ts";
 import { desktopCommands, desktopDefaults } from "../shared/desktopPackage.ts";
 import type { DesktopPackage } from "../shared/desktopPackage.ts";
@@ -70,6 +71,7 @@ let refreshMenu: () => void = () => {};
 let closeToTray: () => boolean = () => false;
 let tray: Tray | undefined;
 let updates: UpdateController | undefined;
+let userSetting: (key: string) => unknown = () => undefined;
 let updateState: UpdateState = { kind: "idle" };
 
 // "Restart to Update (1.2.3)", or the link to the release page for an unsigned Mac build; undefined when nothing waits.
@@ -243,7 +245,7 @@ async function checkForUpdatesNow(): Promise<void> {
 const folderId = (folder: string | undefined) => (folder ? folderKey(folder) : "");
 
 // Opens a window on `folder`, or brings the one that has it forward.
-function openFolder(folder: string | undefined, options: { cascade?: boolean; blank?: boolean } = {}): AppWindow | undefined {
+function openFolder(folder: string | undefined, options: { cascade?: boolean; blank?: boolean; replaces?: BrowserWindow } = {}): AppWindow | undefined {
   if (!services) {
     return undefined;
   }
@@ -261,7 +263,7 @@ function openFolder(folder: string | undefined, options: { cascade?: boolean; bl
     return existing;
   }
   const focused = BrowserWindow.getFocusedWindow() ?? undefined;
-  const created = new AppWindow(services, { id: `w${nextWindowId++}`, folder: resolved, blank: blank || undefined, cascadeFrom: options.cascade === false ? undefined : focused });
+  const created = new AppWindow(services, { id: `w${nextWindowId++}`, folder: resolved, blank: blank || undefined, cascadeFrom: options.cascade === false ? undefined : focused, replaces: options.replaces });
   // A folder that doesn't exist opens as a window with no folder, so it shares that window's slot.
   const slot = blank ? `blank:${blank}` : folderId(created.folder);
   const duplicate = windows.get(slot);
@@ -275,7 +277,7 @@ function openFolder(folder: string | undefined, options: { cascade?: boolean; bl
     .then(() => {
       if (created.folder) {
         services!.recent.add(created.folder);
-        refreshMenu();
+        services!.recentChanged();
       }
     })
     .catch((error) => {
@@ -283,6 +285,69 @@ function openFolder(folder: string | undefined, options: { cascade?: boolean; bl
       windows.delete(slot);
     });
   return created;
+}
+
+// A folder the user picked in `from`: see AppServices.openFrom.
+async function openFolderFrom(from: AppWindow, folder: string, options: { newWindow?: boolean }): Promise<void> {
+  const resolved = path.resolve(folder);
+  if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) {
+    services?.recent.remove(resolved);
+    services?.recentChanged();
+    from.shellEvent("shell.notice", { severity: "error", message: `${resolved} is not a folder that exists, so it was taken off the recent list.` });
+    return;
+  }
+  const existing = windows.get(folderId(resolved));
+  let decision = decideOpen({ existing: Boolean(existing?.isAlive()), fromHasFolder: Boolean(from.folder), explicitNew: Boolean(options.newWindow), setting: openSetting(userSetting("argus.desktop.openFolderIn")) });
+  if (decision === "ask") {
+    const choice = await dialog.showMessageBox(from.window, {
+      type: "question",
+      message: `Open ${recentName({ kind: "folder", path: resolved })}`,
+      detail: `This window has ${path.basename(from.folder ?? "")} open. Open the new folder in this window, or in a new one?`,
+      buttons: ["This Window", "New Window", "Cancel"],
+      defaultId: 0,
+      cancelId: 2,
+      noLink: true
+    });
+    if (choice.response === 2) {
+      return;
+    }
+    decision = choice.response === 0 ? "current" : "new";
+  }
+  if (decision === "focus") {
+    existing?.show();
+  } else if (decision === "new") {
+    openFolder(resolved);
+  } else {
+    // Reuse the window: the same place and size, with the new folder's own tabs and layout.
+    if (!(await from.confirmUnsaved())) {
+      return;
+    }
+    const created = openFolder(resolved, { cascade: false, replaces: from.window });
+    if (created) {
+      await from.closeReplaced();
+    }
+  }
+}
+
+// Close Folder: an empty window where this one was.
+async function closeFolderOf(from: AppWindow): Promise<void> {
+  if (!from.folder) {
+    return;
+  }
+  if (!(await from.confirmUnsaved())) {
+    return;
+  }
+  // The window with no folder is a single one; a second gets its own numbered state.
+  const emptyTaken = [...windows.values()].some((window) => window !== from && window.isAlive() && !window.folder);
+  const created = openFolder(undefined, { cascade: false, replaces: from.window, blank: emptyTaken });
+  if (created) {
+    await from.closeReplaced();
+  }
+}
+
+function focusedAppWindow(): AppWindow | undefined {
+  const focused = BrowserWindow.getFocusedWindow();
+  return focused ? byContents.get(focused.webContents.id) : undefined;
 }
 
 function windowRefs() {
@@ -347,6 +412,10 @@ async function start(): Promise<void> {
   const hub = new HostHub();
   const recent = new RecentFolders(path.join(userData, "recentFolders.json"));
   const settingsForRead = new SettingsStore(userSettingsFile);
+  userSetting = (key) => {
+    const user = settingsForRead.readUser()[key];
+    return user !== undefined ? user : defaults[key];
+  };
   closeToTray = () => {
     const user = settingsForRead.readUser()["argus.desktop.closeToTray"];
     return typeof user === "boolean" ? user : defaults["argus.desktop.closeToTray"] === true;
@@ -373,6 +442,13 @@ async function start(): Promise<void> {
     isQuitting: () => quitting,
     visibleCount: () => [...windows.values()].filter((window) => window.isAlive() && window.window.isVisible()).length,
     openFolder: (folder) => void openFolder(folder),
+    openFrom: openFolderFrom,
+    closeFolder: closeFolderOf,
+    recentChanged: () => {
+      const entries = recent.entries();
+      windows.forEach((window) => window.isAlive() && window.recentChanged(entries));
+      refreshMenu();
+    },
     panel: (id) => {
       for (const window of windows.values()) {
         const entry = window.panels.get(id);
@@ -407,14 +483,24 @@ async function start(): Promise<void> {
   }
 
   refreshMenu = () => {
-    const recents = recent.list();
+    const recents = recent.entries();
+    // From the window that has the focus (it is reused when it has no folder); with none, a new window.
     const openDialog = async () => {
-      const focused = BrowserWindow.getFocusedWindow();
-      const result = focused ? await dialog.showOpenDialog(focused, { properties: ["openDirectory"], title: "Open folder in a new window" }) : await dialog.showOpenDialog({ properties: ["openDirectory"], title: "Open folder in a new window" });
+      const from = focusedAppWindow();
+      if (from) {
+        await from.pickFolder(false);
+        return;
+      }
+      const result = await dialog.showOpenDialog({ properties: ["openDirectory"], title: "Open Folder" });
       if (!result.canceled && result.filePaths[0]) {
         openFolder(result.filePaths[0]);
       }
     };
+    const openRecent = (file: string) => {
+      const from = focusedAppWindow();
+      void (from ? openFolderFrom(from, file, {}) : Promise.resolve(void openFolder(file)));
+    };
+    const hasFolder = Boolean(focusedAppWindow()?.folder);
     // Electron's default menu has Reload (which would empty the window: the extension host still owns the panels) and
     // Close Window (Ctrl+W, which closes a tab here). Keep what text editing, windows and folders need.
     const file: Electron.MenuItemConstructorOptions = {
@@ -422,7 +508,13 @@ async function start(): Promise<void> {
       submenu: [
         { label: "New Window", click: () => void openFolder(undefined, { blank: true }) },
         { label: "Open Folder...", accelerator: "CmdOrCtrl+Shift+O", click: () => void openDialog() },
-        { label: "Open Recent", submenu: recents.length ? recents.map((folder) => ({ label: folder, click: () => void openFolder(folder) })) : [{ label: "No recent folders", enabled: false }] },
+        {
+          label: "Open Recent",
+          submenu: recents.length
+            ? [...recents.map((entry) => ({ label: entry.path, click: () => openRecent(entry.path) })), { type: "separator" as const }, { label: "Clear Recently Opened", click: () => void clearRecent() }]
+            : [{ label: "No recent folders", enabled: false }]
+        },
+        { label: "Close Folder", enabled: hasFolder, click: () => { const from = focusedAppWindow(); if (from) void closeFolderOf(from); } },
         { type: "separator" },
         { label: "Close Window", accelerator: "CmdOrCtrl+Shift+W", click: () => BrowserWindow.getFocusedWindow()?.close() },
         ...(process.platform === "darwin" ? [] : [{ role: "quit" } as Electron.MenuItemConstructorOptions])
@@ -444,10 +536,14 @@ async function start(): Promise<void> {
     // Exposed to tests, which cannot click a native menu.
     (globalThis as Record<string, unknown>).__argusDesktopAbout = showAbout;
     const links = readPackageFields();
+    // Exposed to tests, which cannot click a native menu.
+    (globalThis as Record<string, unknown>).__argusDesktopMenu = (label: string) => Menu.getApplicationMenu()?.items.find((item) => item.label === label)?.submenu?.items.map((item) => item.label) ?? [];
     const help: Electron.MenuItemConstructorOptions = {
       label: "Help",
       role: "help",
       submenu: [
+        { label: "Welcome", click: () => focusedAppWindow()?.shellEvent("shell.action", { action: "argus.shell.showWelcome" }) },
+        { type: "separator" as const },
         ...(links.homepage ? [{ label: "Argus on GitHub", click: () => void shell.openExternal(links.homepage!) }] : []),
         ...(links.issues ? [{ label: "Report a Problem", click: () => void shell.openExternal(links.issues!) }] : []),
         ...(osIntegrationAllowed(app.isPackaged) || feedOverride(app.isPackaged)
@@ -475,7 +571,13 @@ async function start(): Promise<void> {
     ]));
   };
   refreshMenu();
+  const clearRecent = async () => {
+    recent.clear();
+    services?.recentChanged();
+  };
 
+  // Close Folder is greyed out in a window that has none.
+  app.on("browser-window-focus", () => refreshMenu());
   nativeTheme.on("updated", () => windows.forEach((window) => window.themeChanged(themeKind())));
 
   // The tray: Show, how many sessions need you (across windows), Quit.

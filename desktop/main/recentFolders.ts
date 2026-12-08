@@ -1,27 +1,28 @@
-// Recent folders (File > Open Recent) and the window bounds saved per folder. Pure helpers plus two small file stores.
-import path from "node:path";
-import { folderKey } from "../shared/argusUri.ts";
+// The recent list (File > Open Recent, the start screen) and the window bounds saved per folder. Two small file stores.
+import { addRecent, parseRecent, removeRecent } from "../shared/recentList.ts";
+import type { RecentEntry } from "../shared/folders.ts";
 import { readJson, writeJsonAtomic } from "./jsonFile.ts";
-
-export const MAX_RECENT = 10;
-
-// `folder` moved to the front; the same folder (by file system rules) is not listed twice.
-export function addRecent(list: readonly string[], folder: string, platform: string = process.platform, max = MAX_RECENT): string[] {
-  const key = folderKey(folder, platform);
-  return [path.resolve(folder), ...list.filter((entry) => folderKey(entry, platform) !== key)].slice(0, max);
-}
 
 export class RecentFolders {
   private readonly file: string;
   constructor(file: string) {
     this.file = file;
   }
-  list(): string[] {
-    const raw = readJson<unknown>(this.file, []);
-    return Array.isArray(raw) ? raw.filter((entry): entry is string => typeof entry === "string") : [];
+  // Folders and workspace files, newest first.
+  entries(): RecentEntry[] {
+    return parseRecent(readJson<unknown>(this.file, []));
   }
-  add(folder: string): string[] {
-    const next = addRecent(this.list(), folder);
+  // Just the folders.
+  list(): string[] {
+    return this.entries().filter((entry) => entry.kind === "folder").map((entry) => entry.path);
+  }
+  add(file: string, kind: RecentEntry["kind"] = "folder"): RecentEntry[] {
+    const next = addRecent(this.entries(), { kind, path: file });
+    writeJsonAtomic(this.file, next);
+    return next;
+  }
+  remove(file: string): RecentEntry[] {
+    const next = removeRecent(this.entries(), file);
     writeJsonAtomic(this.file, next);
     return next;
   }
