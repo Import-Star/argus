@@ -215,6 +215,19 @@ await sandbox.run(async ({ work, work2 }) => {
   await nameBox.press("Escape");
   await nameBox.waitFor({ state: "detached", timeout: 5000 });
   assert.ok(fs.existsSync(path.join(work, "notes", "renamed.md")));
+  // The keyboard stays in the tree after Escape, and after a rename of the open file (whose tab reopens under the new name).
+  assert.ok(await first.evaluate(() => Boolean(document.activeElement?.closest(".explorer-body"))), "focus left the tree after Escape");
+  for (const [from, to] of [["renamed.md", "renamed2.md"], ["renamed2.md", "renamed.md"]]) {
+    await first.keyboard.press("F2");
+    await nameBox.waitFor({ timeout: 5000 });
+    await nameBox.fill(to);
+    await nameBox.press("Enter");
+    await wait(`${to} on disk`, async () => fs.existsSync(path.join(work, "notes", to)) && !fs.existsSync(path.join(work, "notes", from)));
+    await wait(`${to} row selected`, async () => first.evaluate((name) => document.querySelector(".explorer-row.selected")?.textContent?.includes(name) ?? false, to));
+    await wait("tab follows the keyboard rename", async () => (await tabs(first)).some((label) => label.trim() === to));
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    assert.ok(await first.evaluate(() => Boolean(document.activeElement?.closest(".explorer-body"))), `focus left the tree after renaming to ${to}`);
+  }
   console.log("Rename... and F2 work, and Escape cancels");
 
   // 8f. Delete: a declined confirmation keeps the file; a confirmed one moves it to the trash (stubbed here).

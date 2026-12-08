@@ -106,6 +106,43 @@ describe("listDirectory", () => {
     }
   });
 
+  it("flags ignored entries of a sub folder, runs git from the workspace root, and finds a nested repository", { skip: !hasGit }, async () => {
+    const root = temp();
+    try {
+      spawnSync("git", ["init", "-q"], { cwd: root });
+      touch(root, ".gitignore", "*.log\n");
+      touch(root, "sub/deep/a.log");
+      touch(root, "sub/deep/b.ts");
+      const entries = await listDirectory(path.join(root, "sub", "deep"), { root, exclude: [] });
+      assert.deepEqual(Object.fromEntries(entries.map((entry) => [entry.name, Boolean(entry.ignored)])), { "a.log": true, "b.ts": false });
+      // The folder being listed is removed while git is still answering: its cwd must not be the folder (EPERM on Windows).
+      for (let round = 0; round < 5; round++) {
+        const dir = path.join(root, `gone${round}`);
+        touch(dir, "x.log");
+        const listing = listDirectory(dir, { root, exclude: [] });
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 0 });
+        await listing.catch(() => undefined);
+        assert.ok(!fs.existsSync(dir));
+      }
+      // A repository nested in a folder that is not one: the fallback to the listed folder still works.
+      const outer = temp();
+      try {
+        const inner = path.join(outer, "proj");
+        fs.mkdirSync(inner);
+        spawnSync("git", ["init", "-q"], { cwd: inner });
+        touch(inner, ".gitignore", "*.log\n");
+        touch(inner, "a.log");
+        const nested = await listDirectory(inner, { root: outer, exclude: [] });
+        assert.equal(nested.find((entry) => entry.name === "a.log")?.ignored, true);
+      } finally {
+        fs.rmSync(outer, { recursive: true, force: true });
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("flags nothing outside a repository, and fails for a missing directory", async () => {
     const root = temp();
     try {

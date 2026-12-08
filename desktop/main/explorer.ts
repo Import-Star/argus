@@ -30,28 +30,49 @@ export function excludeMatcher(globs: readonly string[]): (relative: string) => 
   return (relative) => matchers.some((match) => match(relative));
 }
 
-// Which of `names` (entries of `dir`) git ignores. Empty when `dir` is not in a repository or git is missing.
-export function gitIgnored(dir: string, items: ReadonlyArray<{ name: string; dir: boolean }>): Promise<Set<string>> {
+// Which of `items` (entries of `dir`) git ignores. Empty when `dir` is not in a repository or git is missing.
+// git runs in `root` (the workspace folder), not in `dir`: on Windows a process's working directory can't be deleted or
+// renamed, and listing a folder that is changing must not block removing it. If the root is not itself in a repository
+// (one is nested in it), git runs in `dir` as a fallback.
+export async function gitIgnored(dir: string, items: ReadonlyArray<{ name: string; dir: boolean }>, root: string = dir): Promise<Set<string>> {
+  if (root !== dir) {
+    const rel = path.relative(root, dir).split(path.sep).join("/");
+    if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) {
+      const found = await checkIgnore(root, items.map((item) => ({ ...item, name: `${rel}/${item.name}` })));
+      if (found) {
+        return new Set([...found].map((name) => name.slice(rel.length + 1)));
+      }
+    }
+  }
+  return (await checkIgnore(dir, items)) ?? new Set();
+}
+
+// null: git could not answer (not a repository there, or missing).
+function checkIgnore(cwd: string, items: ReadonlyArray<{ name: string; dir: boolean }>): Promise<Set<string> | null> {
   return new Promise((resolve) => {
     if (items.length === 0) {
       resolve(new Set());
       return;
     }
     let settled = false;
-    const done = (value: Set<string>) => {
+    const done = (value: Set<string> | null) => {
       if (!settled) {
         settled = true;
         resolve(value);
       }
     };
     try {
-      const child = spawn("git", ["check-ignore", "--stdin", "-z"], { cwd: dir, stdio: ["pipe", "pipe", "ignore"], windowsHide: true, timeout: 5000 });
+      const child = spawn("git", ["check-ignore", "--stdin", "-z"], { cwd, stdio: ["pipe", "pipe", "ignore"], windowsHide: true, timeout: 5000 });
       let out = "";
       child.stdout.setEncoding("utf8");
       child.stdout.on("data", (chunk: string) => (out += chunk));
-      child.on("error", () => done(new Set()));
+      child.on("error", () => done(null));
       child.on("close", (code) => {
-        // 0: some are ignored; 1: none; 128: not a repository.
+        // 0: some are ignored; 1: none; anything else (128: not a repository): no answer.
+        if (code !== 0 && code !== 1) {
+          done(null);
+          return;
+        }
         const names = code === 0 ? out.split("\0").filter(Boolean).map((name) => name.replace(/\/$/, "")) : [];
         done(new Set(names));
       });
@@ -59,7 +80,7 @@ export function gitIgnored(dir: string, items: ReadonlyArray<{ name: string; dir
       // A trailing slash lets a rule like "build/" match a folder.
       child.stdin.end(items.map((item) => `${item.name}${item.dir ? "/" : ""}\0`).join(""));
     } catch {
-      done(new Set());
+      done(null);
     }
   });
 }
@@ -96,7 +117,7 @@ export async function listDirectory(dir: string, options: ListOptions): Promise<
     }
     kept.push({ name: entry.name, dir: isDir });
   }
-  const ignored = await gitIgnored(dir, kept);
+  const ignored = await gitIgnored(dir, kept, options.root);
   return sortEntries(kept.map((entry) => (ignored.has(entry.name) ? { ...entry, ignored: true } : entry)));
 }
 

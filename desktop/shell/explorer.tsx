@@ -60,9 +60,24 @@ export function handleExplorerEvent(name: string, params: any): boolean {
       resolve?.(params.error !== undefined ? { error: String(params.error) } : (params.entries ?? []));
       return true;
     }
-    case "explorer.renamed":
-      getModel().renamed(String(params.from), String(params.to));
+    case "explorer.renamed": {
+      const from = String(params.from);
+      const to = String(params.to);
+      getModel().renamed(from, to);
+      // The selection follows the rename.
+      const fold = (file: string) => {
+        const slashed = file.replace(/\\/g, "/");
+        return state.platform === "linux" ? slashed : slashed.toLowerCase();
+      };
+      const fromKey = fold(getModel().canonical(from));
+      const selectedKey = fold(selectedPath);
+      if (selectedPath && (selectedKey === fromKey || selectedKey.startsWith(`${fromKey}/`))) {
+        selectedPath = getModel().canonical(to) + selectedPath.slice(getModel().canonical(from).length);
+        scrollTo = selectedPath;
+        changed();
+      }
       return true;
+    }
     case "explorer.changed":
       getModel().changedOnDisk(String(params.dir));
       return true;
@@ -186,13 +201,23 @@ function commit(row: ExplorerRow, value: string): string | undefined {
   const m = getModel();
   if (row.editing === "rename") {
     if (value !== row.name) {
+      // The renamed file's editor tab reopens under the new name without taking the keyboard from the tree.
+      if (!row.dir) {
+        const sep = row.path.includes("\\") ? "\\" : "/";
+        state.keepFocus = { file: focusKey(parentOf(row.path) + sep + value), until: Date.now() + 5000 };
+      }
       sendEvent("explorer.rename", { path: row.path, name: value });
     }
   } else {
     sendEvent("explorer.create", { parent: m.edit?.path, name: value, kind: row.editing === "new-folder" ? "folder" : "file" });
   }
   m.endEdit();
+  focusTree();
   return undefined;
+}
+
+function focusTree(): void {
+  document.querySelector<HTMLElement>(".explorer-body")?.focus();
 }
 
 function menuFor(row: ExplorerRow): MenuEntry[][] {
@@ -266,6 +291,7 @@ function NameInput({ row }: { row: ExplorerRow }) {
         } else if (event.key === "Escape") {
           event.preventDefault();
           getModel().endEdit();
+          focusTree();
         }
       }}
       onBlur={() => {
