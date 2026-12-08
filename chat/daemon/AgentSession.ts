@@ -33,12 +33,15 @@ export interface AgentSessionOptions {
   // Turn Remote Control on whenever the process starts (Claude Code's remoteControlAtStartup).
   remoteControlAtStartup?: boolean;
   hiddenModels: string[];
+  preferWidgets?: boolean;
   env: Record<string, string | undefined>;
   log(line: string): void;
   refreshPanel(kind: PanelKind): void;
   // Returns false when no window has this chat open to start the agent.
   newAgent(request: NewAgentRequest): boolean;
 }
+
+const PREFER_WIDGETS_PROMPT = "When a reply explains a flow, sequence, structure, timeline, status or how numbers relate, show it with the mcp__argus__show_html tool as well as, or instead of, text. Keep short or plain answers as text.";
 
 // The SDK runtime has these, but sdk.d.ts doesn't declare them.
 type RemoteControlQuery = Query & {
@@ -240,6 +243,7 @@ export class AgentSession {
         // Under the SDK's default "sdk-ts" entrypoint the CLI turns the Artifact tools off; the to-do tools are off by default too.
         env: { ...this.options.env, CLAUDE_CODE_ENTRYPOINT: "claude-vscode", CLAUDE_CODE_ENABLE_TODO_TOOLS: "1", CLAUDE_CODE_ENABLE_TASKS: "1", CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1" },
         mcpServers: { argus: this.argusTools() },
+        systemPrompt: this.options.preferWidgets ? { type: "preset", preset: "claude_code", append: PREFER_WIDGETS_PROMPT } : undefined,
         includePartialMessages: true,
         hooks: { Stop: [{ hooks: [async (input) => {
           this.sessionCrons = (input as StopHookInput).session_crons ?? this.sessionCrons;
@@ -285,14 +289,15 @@ export class AgentSession {
     );
     const showHtml = tool(
       "show_html",
-      `Show a small interactive HTML/JS widget (a calculator, slider, form or chart) as a card in this chat. Use it only when interacting helps the user more than text, a table or a mermaid diagram. The widget runs in a sandboxed frame with no access to the chat, files or network: fetch/XHR are blocked, and scripts must be inline or load from ${WIDGET_SCRIPT_HOSTS.join(" or ")} (pin a version). Images must be data: URLs. Inline on* attributes like onclick="..." are blocked, so attach handlers with addEventListener in a <script>. argus.send(text) puts text in the user's message box for them to send, replacing what's there; argus.send(text, { append: true }) adds it on a new line instead, so a widget can build up a message over several clicks. The body already uses the chat theme's font and colours. Use the theme's --vscode-* CSS variables for every colour, never hard-coded ones, so the widget reads in light and dark themes: e.g. --vscode-button-background/-foreground, --vscode-input-background/-foreground/-border, --vscode-panel-border, --vscode-descriptionForeground, --vscode-errorForeground. Links already use --vscode-textLink-foreground and open in the user's browser; a href="#id" link scrolls to that element instead, so a long widget can have a jump bar or contents. The card shows up to maxHeight px tall (default ${MAX_WIDGET_HEIGHT}) and scrolls past that. Give it an id to change it later: show_html again with the same id redraws that card in place, and update_html sends it data without a redraw. The user can open the card full screen.`,
+      `Show a small interactive HTML/JS widget (a calculator, slider, form or chart) as a card in this chat. ${this.options.preferWidgets ? "" : "Use it only when interacting helps the user more than text, a table or a mermaid diagram. "}The widget runs in a sandboxed frame with no access to the chat, files or network: fetch/XHR are blocked, and scripts must be inline or load from ${WIDGET_SCRIPT_HOSTS.join(" or ")} (pin a version). Images must be data: URLs. Inline on* attributes like onclick="..." are blocked, so attach handlers with addEventListener in a <script>. argus.send(text) puts text in the user's message box for them to send, replacing what's there; argus.send(text, { append: true }) adds it on a new line instead, so a widget can build up a message over several clicks. The body already uses the chat theme's font and colours. Use the theme's --vscode-* CSS variables for every colour, never hard-coded ones, so the widget reads in light and dark themes: e.g. --vscode-button-background/-foreground, --vscode-input-background/-foreground/-border, --vscode-panel-border, --vscode-descriptionForeground, --vscode-errorForeground. Links already use --vscode-textLink-foreground and open in the user's browser; a href="#id" link scrolls to that element instead, so a long widget can have a jump bar or contents. The card shows up to maxHeight px tall (default ${MAX_WIDGET_HEIGHT}) and scrolls past that. Give it an id to change it later: show_html again with the same id redraws that card in place, and update_html sends it data without a redraw. The user can open the card full screen.`,
       {
         title: z.string().min(1).describe("Short name shown on the card."),
         html: z.string().min(1).describe("An HTML fragment or a full document."),
         id: z.string().min(1).optional().describe("Name for this card, so a later show_html or update_html with the same id changes it instead of adding a new card."),
         maxHeight: z.number().int().min(120).optional().describe(`How tall the card can grow, in px, before it scrolls. Defaults to ${MAX_WIDGET_HEIGHT}. Raise it for a long report the user reads top to bottom, so it doesn't scroll inside the chat.`)
       },
-      async () => ({ content: [{ type: "text", text: "Shown in the chat." }] })
+      async () => ({ content: [{ type: "text", text: "Shown in the chat." }] }),
+      { alwaysLoad: this.options.preferWidgets }
     );
     const updateHtml = tool(
       "update_html",
@@ -301,7 +306,8 @@ export class AgentSession {
         id: z.string().min(1).describe("The id the widget was shown with."),
         data: z.any().describe("Any JSON value; passed to the widget's argus.onUpdate handlers.")
       },
-      async () => ({ content: [{ type: "text", text: "Sent to the widget." }] })
+      async () => ({ content: [{ type: "text", text: "Sent to the widget." }] }),
+      { alwaysLoad: this.options.preferWidgets }
     );
     return createSdkMcpServer({ name: "argus", tools: [newAgent, showHtml, updateHtml] });
   }
