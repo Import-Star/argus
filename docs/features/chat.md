@@ -61,6 +61,9 @@ running there warns you first, since two processes would write to one transcript
   it (Esc closes it) and **Show source** shows its HTML. Claude can keep a widget up to date while it works: showing it again
   under the same name redraws the card where it is, and `update_html` sends it data, which the widget reads with
   `argus.onUpdate(fn)`. Updates are replayed when the chat reloads.
+  By default Claude uses a widget only when interacting with it helps. Turn on `argus.chat.preferWidgets` to have it
+  show one whenever a visual explains something better than text (a comparison, timeline, status or step-by-step
+  flow). The setting applies to new chats; an existing chat keeps the instructions it started with.
 
 ## Details pane
 

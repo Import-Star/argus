@@ -311,6 +311,7 @@ export class ChatSession implements vscode.Disposable {
       chrome: meta.chrome,
       color: meta.color,
       hiddenModels: config.get<string[]>("hiddenModels", []),
+      preferWidgets: config.get<boolean>("preferWidgets", false),
       idleMinutes: config.get<number>("backgroundIdleMinutes", 60),
       env: process.env
     };

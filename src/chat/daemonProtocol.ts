@@ -21,6 +21,7 @@ export interface OpenOptions {
   color?: string;
   remoteControlAtStartup?: boolean;
   hiddenModels: string[];
+  preferWidgets?: boolean;
   // A session no window has open stops once it has been idle this long.
   idleMinutes: number;
   // The opening window's environment, so the claude process sees the same PATH etc. as it did in-process.
