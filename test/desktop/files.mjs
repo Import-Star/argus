@@ -260,6 +260,41 @@ await sandbox.run(async ({ work, work2 }) => {
   await wait("moved.md gone", async () => !(await rowNames(first)).includes("moved.md"));
   console.log("an open file that is renamed keeps its tab, and saving writes the new file");
 
+  // 8f5. Renaming a folder with a file two levels below it open (an editor watcher on the file's folder must not block it).
+  write(work, "deepdir/inner/deep.md", "deep");
+  await wait("deepdir row", async () => (await rowNames(first)).includes("deepdir"));
+  let box = await quickOpen(first);
+  await box.fill("deep.md");
+  await wait("deep.md listed", async () => (await labels(first)).some((l) => l.startsWith("deep.md")));
+  await first.keyboard.press("Enter");
+  await waitTab(first, "deep.md");
+  await row(first, "deepdir").click({ button: "right" });
+  await menuItem(first, "Rename...").click();
+  await nameBox.waitFor({ timeout: 5000 });
+  await nameBox.fill("deeper");
+  await nameBox.press("Enter");
+  await first.waitForTimeout(2500); console.log("DBG", fs.readdirSync(work), await first.locator(".toast").allInnerTexts().catch(() => []));
+  await wait("folder renamed on disk", async () => fs.existsSync(path.join(work, "deeper", "inner", "deep.md")) && !fs.existsSync(path.join(work, "deepdir")));
+  await wait("tab follows the folder rename", async () => (await tabs(first)).some((label) => label.trim() === "deep.md"));
+  fs.rmSync(path.join(work, "deeper"), { recursive: true, force: true });
+  await wait("deeper gone", async () => !(await rowNames(first)).includes("deeper"));
+  console.log("a folder can be renamed while a file below it is open, and the tab follows");
+
+  // 8f6. Go to File narrows from the previous query only when the new one extends it (Backspace over an s widens again).
+  write(work, "tonly.md", "t");
+  await wait("tonly row", async () => (await rowNames(first)).includes("tonly.md"));
+  box = await quickOpen(first);
+  await box.fill("ts");
+  await wait("ts listed", async () => (await labels(first)).some((l) => l.startsWith("alpha.ts")));
+  await box.press("Backspace");
+  await wait("t widens", async () => (await labels(first)).some((l) => l.startsWith("tonly.md")));
+  await box.fill("");
+  await box.fill("readme");
+  await wait("readme found after a query with an s", async () => (await labels(first)).some((l) => l.startsWith("README.md")));
+  await closeQuick(first);
+  fs.rmSync(path.join(work, "tonly.md"));
+  console.log("Go to File does not lose files after Backspace over an s");
+
   // 8g. Keyboard: arrows move, Right opens a folder, Left closes it, Enter on a file opens it.
   await row(first, "notes").click();
   await first.keyboard.press("ArrowLeft");

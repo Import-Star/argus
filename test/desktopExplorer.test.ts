@@ -243,6 +243,8 @@ describe("ExplorerService", () => {
       copy: (text) => copied.push(text),
       openFile: (file) => opened.push(file),
       renamed: (from, to) => renamedTo.push([from, to]),
+      pauseEditorWatchers: async () => {},
+      resumeEditorWatchers: () => {},
       openTerminal: () => {}
     });
     return { service, sent, trashed, opened, copied, renamedTo };

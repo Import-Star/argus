@@ -121,6 +121,7 @@ function search(value: string): QuickItem[] {
   }
   const { entries: pool, recentRank } = allEntries();
   if (!query) {
+    narrowing = undefined;
     const recent = (data?.recent ?? []).map((file): FileEntry => inside(file, folders) ?? { folder: -1, path: slashes(file) });
     if (recent.length) {
       items.push({ handle: handle++, label: "recently opened", separator: true } as QuickItem);
@@ -139,7 +140,7 @@ function search(value: string): QuickItem[] {
     return items;
   }
   // Typing more of the same query can only keep files that already matched, so it starts from those.
-  const needle = query.replace(/s+/g, "").toLowerCase();
+  const needle = query.replace(/\s+/g, "").toLowerCase();
   const narrowed = narrowing && narrowing.pool === pool && needle.startsWith(narrowing.needle) ? narrowing.matched : pool;
   let matched: FileEntry[] = [];
   const ranked = rankFiles(query, narrowed, { limit: SHOWN, recent: recentRank, matched: (found) => (matched = found) });
@@ -163,6 +164,7 @@ function placeholder(): string {
 
 export function openQuickOpen(): void {
   sequence++;
+  narrowing = undefined;
   sendEvent("files.request", { seq: sequence });
   openShellPick({
     id: ID,

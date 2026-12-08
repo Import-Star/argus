@@ -164,7 +164,8 @@ export interface ShellState {
   // later ones (a command, a board click) come to the front.
   welcomePinnedAt: number;
   // Until this time an editor that opens or comes to the front does not take the keyboard focus (a click in the Explorer).
-  keepFocusUntil: number;
+  // The file a click in the Explorer is opening: that editor does not take the keyboard (once, within a few seconds).
+  keepFocus: { file: string; until: number } | undefined;
   initialised: boolean;
   // The terminal panel under the editor area: shown or not, its height in px, maximised (it fills the editor's space)
   // and which terminal it shows. Terminals are PanelState entries (kind "terminal") that are not editor tabs.
@@ -204,7 +205,7 @@ export const state: ShellState = {
   welcomeOpen: false,
   welcomePinned: false,
   welcomePinnedAt: 0,
-  keepFocusUntil: 0,
+  keepFocus: undefined,
   initialised: false,
   terminalOpen: false,
   terminalHeight: DEFAULT_TERMINAL_HEIGHT,
@@ -213,6 +214,12 @@ export const state: ShellState = {
 };
 
 // Context keys for `when` clauses: what the extension set, the settings, and what the page itself knows.
+// A file path compared across the Explorer and the editor: one slash style, and no case on Windows and macOS.
+export function focusKey(file: string): string {
+  const slashed = file.replace(/\\/g, "/");
+  return state.platform === "linux" ? slashed : slashed.toLowerCase();
+}
+
 export function contextLookup(extra: Record<string, unknown> = {}): ContextLookup {
   return lookupFrom(
     {

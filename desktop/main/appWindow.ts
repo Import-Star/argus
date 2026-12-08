@@ -159,6 +159,10 @@ export class AppWindow {
     copy: (text) => clipboard.writeText(text),
     openFile: (file) => this.runCommand("argus.desktop.openInEditor", [file]),
     renamed: (from, to) => this.runCommand("argus.desktop.fileRenamed", [from, to]),
+    pauseEditorWatchers: async (file) => {
+      await Promise.race([this.bridge?.call("editors.pauseWatchers", { path: file }).catch(() => {}), new Promise((resolve) => setTimeout(resolve, 2000))]);
+    },
+    resumeEditorWatchers: () => void this.bridge?.call("editors.resumeWatchers").catch(() => {}),
     openTerminal: (dir) => this.runCommand("argus.desktop.newTerminal", [dir])
   });
   private shutdownPromise: Promise<void> | undefined;

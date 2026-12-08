@@ -762,6 +762,24 @@ export function createEditors(runtime: Runtime, tabs: Tabs, deps: EditorsDeps) {
       }
       return kept;
     },
+    // Windows will not rename or delete a folder while a handle is open on a folder inside it, and each tab watches its
+    // own folder. The Explorer lets go of the watchers on and under a path before it renames or deletes it.
+    pauseWatchers(target: string): void {
+      const base = keyOf(Uri.file(path.resolve(target)));
+      for (const record of records.values()) {
+        if (record.watcher && record.uri.scheme === "file" && (keyOf(record.uri) === base || isUnder(keyOf(record.uri), base))) {
+          clearTimeout(record.reloadTimer);
+          record.watcher.close();
+          record.watcher = undefined;
+        }
+      }
+    },
+    // Watches again every tab that lost its watcher.
+    resumeWatchers(): void {
+      for (const record of records.values()) {
+        watchFile(record);
+      }
+    },
     // Names of the documents in tabs that have unsaved changes (asked before the window closes or the app quits).
     dirtyNames: () => [...records.values()].filter((record) => record.doc?.isDirty).map((record) => record.tab.label),
     // Saves them all; false when one was not saved (a cancelled dialog or a failed write).

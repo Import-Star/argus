@@ -18,7 +18,7 @@ import { drawSelection, EditorView, highlightActiveLine, keymap, lineNumbers } f
 import { tags } from "@lezer/highlight";
 import { useEffect, useRef } from "preact/hooks";
 import { sendEvent } from "./bridge.ts";
-import { activatePanel, changed, removePanel, state } from "./store.ts";
+import { activatePanel, changed, focusKey, removePanel, state } from "./store.ts";
 import type { PanelState } from "./store.ts";
 
 // Changes the host made (or the page made on the host's word): they are not reported back.
@@ -219,6 +219,22 @@ function resetText(ed: Ed, text: string, version: number): void {
   view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, selection: { anchor: head }, annotations: fromHost.of(true) });
 }
 
+// One-shot: the file an Explorer click is opening keeps the keyboard in the tree; every other editor takes it.
+function takesFocus(uri: unknown): boolean {
+  const keep = state.keepFocus;
+  if (!keep) {
+    return true;
+  }
+  if (typeof uri === "string" && focusKey(uri) === keep.file) {
+    state.keepFocus = undefined;
+    return Date.now() > keep.until;
+  }
+  if (Date.now() > keep.until) {
+    state.keepFocus = undefined;
+  }
+  return true;
+}
+
 function openPanel(params: any): void {
   let ed = editors.get(params.id);
   if (!ed) {
@@ -245,7 +261,7 @@ function openPanel(params: any): void {
   } else if (!params.preserveFocus || !state.panels.some((panel) => panel.id === state.active)) {
     state.active = params.id;
     state.welcomePinned = false;
-    ed.wantFocus = Date.now() >= state.keepFocusUntil;
+    ed.wantFocus = takesFocus(params.uri ?? state.panels.find((panel) => panel.id === params.id)?.uri);
   }
   changed();
 }
@@ -309,7 +325,7 @@ export function handleEditorEvent(name: string, params: any): boolean {
     case "editor.focus": {
       const ed = editors.get(params.id);
       if (ed) {
-        ed.wantFocus = Date.now() >= state.keepFocusUntil;
+        ed.wantFocus = takesFocus(params.uri ?? state.panels.find((panel) => panel.id === params.id)?.uri);
       }
       activatePanel(params.id);
       changed();

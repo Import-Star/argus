@@ -124,6 +124,8 @@ export function startExtensionHost(options: ExtensionHostOptions): ExtensionHost
   host.activated.catch(() => {});
   bridge.handle("shutdown", () => host.dispose());
   bridge.handle("editors.dirty", () => host.shim?.window.editors.dirtyNames() ?? []);
+  bridge.handle("editors.pauseWatchers", (params: { path: string }) => host.shim?.window.editors.pauseWatchers(String(params?.path ?? "")));
+  bridge.handle("editors.resumeWatchers", () => host.shim?.window.editors.resumeWatchers());
   bridge.handle("editors.saveAll", () => host.shim?.window.editors.saveAll() ?? true);
   return host;
 }
@@ -168,8 +170,9 @@ function registerDesktopCommands(shim: Shim, bridge: Bridge): void {
   // The Explorer renamed a file or folder: its open editor tabs follow it (tabs with unsaved changes stay, with a warning).
   shim.commands.registerCommand("argus.desktop.fileRenamed", async (from: unknown, to: unknown) => {
     const kept = await shim.window.editors.renamed(String(from), String(to));
+    shim.window.editors.resumeWatchers();
     if (kept.length > 0) {
-      void vscode.window.showWarningMessage(`${kept.join(", ")} has unsaved changes and still points to the old name. Saving it creates the old file again.`);
+      void vscode.window.showWarningMessage(`${kept.join(", ")} ${kept.length > 1 ? "have" : "has"} unsaved changes and still point${kept.length > 1 ? "" : "s"} to the old name. Saving creates the old file again.`);
     }
   });
   // The terminal panel belongs to the window page: these only forward (the palette and menus reach them by name).

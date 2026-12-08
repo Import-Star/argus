@@ -262,7 +262,7 @@ It is released with the extension (same version and tag); see "Packaging Argus D
   `rows()`) is the page's tree. The page asks main for one directory at a time (`explorer.list {seq, dir}` answered by
   `explorer.listed`); `listDirectory` applies `argus.desktop.explorer.exclude` (picomatch on the path under the folder) and flags
   git-ignored names with `git check-ignore --stdin -z` (dimmed, not hidden). `explorer.watch {dirs}` is the set of open directories;
-  `ExplorerService` keeps one non-recursive `fs.watch` each and sends a debounced `explorer.changed`, which also invalidates the Go
+  `ExplorerService` keeps one recursive `fs.watch` per workspace folder on Windows and macOS (one handle serves every open directory, so nothing is held open that git or a shell needs to rename) and one non-recursive `fs.watch` per open directory on Linux, and sends a debounced `explorer.changed`, which also invalidates the Go
   to File cache. The operations (`explorer.create`, `rename`, `delete` with a `dialog.showMessageBox` confirm and `shell.trashItem`,
   `copyPath`, `reveal`, `terminal`) check every path is inside one of the window's folders; errors come back as `explorer.error`.
   Open folders and the section's state are saved with `explorer.state` in the window's workspace state (key
@@ -342,7 +342,7 @@ It is released with the extension (same version and tag); see "Packaging Argus D
 - **Terminals** (`shim/terminals.ts`, `main/terminals.ts`, `shell/terminal.tsx`, `shared/terminal.ts`). `window.createTerminal`
   (a name, `(name, shellPath, shellArgs)` or `TerminalOptions`: `name`, `cwd` string or Uri, `env` with `null` removing a
   variable, `strictEnv`, `shellPath`, `shellArgs`, `hideFromUser`; `iconPath`, `color`, `isTransient` and `location` are accepted
-  and ignored, every terminal is a tab), `Terminal` (`name`, `processId`, `creationOptions`, `exitStatus`, `state`, `sendText`,
+  and ignored; every terminal lives in the panel), `Terminal` (`name`, `processId`, `creationOptions`, `exitStatus`, `state`, `sendText`,
   `show`, `hide` (no-op), `dispose`; one object per terminal for its whole life), `window.terminals`, `activeTerminal`,
   `onDidOpenTerminal`, `onDidCloseTerminal` (`exitStatus` is set first: reason Process 2, User 3 for closing the tab,
   Extension 4 for `dispose()`), `onDidChangeActiveTerminal`, `onDidChangeTerminalState` (first keystroke from the person).
@@ -363,15 +363,15 @@ It is released with the extension (same version and tag); see "Packaging Argus D
   - **Ending.** Closing the tab, `dispose()`, closing the window and quitting kill the process **tree** (`killProcessTree`:
     `taskkill /T /F` on Windows, descendants then root with SIGKILL elsewhere, then `pty.kill()`). A process that exits with
     code 0 closes its tab; any other code keeps the tab with "[Process exited with code N]" until it is closed (the
-    extension host already saw `onDidCloseTerminal`). Terminal tabs are in `tabGroups` (`TabInputTerminal`) and not in the
+    extension host already saw `onDidCloseTerminal`). Panel terminals are not in `tabGroups` (showing one leaves `activeTextEditor` alone) and not in the
     saved layout: nothing is restored after a relaunch.
   - **Keys.** While a terminal has the focus the shell gets the keys: Ctrl+W, Ctrl+S, Ctrl+O and the like are not app shortcuts
     there (`terminalKeepsKey`: the app keeps shifted chords, F-keys and, on macOS, Cmd chords). Ctrl+Shift+C/V (Cmd+C/V on
     macOS; Ctrl+C with a selection on Windows) copy and paste. Links open with `shell.openExternal` (http, https, mailto only).
     New Terminal: palette `Argus Desktop: New Terminal`, Ctrl+Shift+`. `terminalKeepsKey` also gives Ctrl+` and Ctrl+P to the
     app (VS Code's commandsToSkipShell).
-  - **The panel (PR7).** Terminals are still `PanelState` entries with `kind: "terminal"` in `state.panels` (so the host wire,
-    `tabGroups` and `viewState` are unchanged) but `main.tsx` leaves them out of the tab strip and `TerminalPanel`
+  - **The panel (PR7).** Terminals are still `PanelState` entries with `kind: "terminal"` in `state.panels` (so the host wire and
+    `viewState` are unchanged; `tabGroups` does not list them) but `main.tsx` leaves them out of the tab strip and `TerminalPanel`
     (`shell/terminal.tsx`) draws them under `.content`: list, + / clear / kill / maximise / close buttons, a drag handle (window
     `mousemove`, keyboard Up/Down) and the xterm panes. Page state: `terminalOpen`, `terminalHeight`, `terminalMaximized`,
     `terminalActive` in `store.ts`. A terminal's `viewState.active` means "panel open and this one selected", so the extension's

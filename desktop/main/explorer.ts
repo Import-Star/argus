@@ -113,6 +113,10 @@ export interface ExplorerHost {
   openFile(file: string): void;
   // A file or folder was renamed: its open editors move with it.
   renamed(from: string, to: string): void;
+  // Open editor tabs hold watchers on their folders, which block renaming or deleting a parent folder on Windows:
+  // pause lets go of those on and under a path, resume watches again.
+  pauseEditorWatchers(file: string): Promise<void>;
+  resumeEditorWatchers(): void;
   openTerminal(dir: string): void;
 }
 
@@ -120,6 +124,22 @@ const WATCH_DELAY_MS = 150;
 // Windows and macOS can watch a whole tree with one handle. A watcher on each open folder would hold every folder
 // open on Windows, and nothing (git, a shell, an agent) could then rename or move a parent of them.
 const RECURSIVE_WATCH = process.platform === "win32" || process.platform === "darwin";
+
+// A handle that was just closed (an editor's watcher) can still block a rename on Windows for a moment.
+async function renameWithRetry(from: string, to: string): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await fs.promises.rename(from, to);
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (attempt >= 5 || process.platform !== "win32" || (code !== "EPERM" && code !== "EBUSY")) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+}
 
 export class ExplorerService {
   private readonly watchers = new Map<string, fs.FSWatcher>();
@@ -275,8 +295,10 @@ export class ExplorerService {
       return;
     }
     try {
-      await fs.promises.rename(file, target);
+      await this.host.pauseEditorWatchers(file);
+      await renameWithRetry(file, target);
     } catch (error) {
+      this.host.resumeEditorWatchers();
       this.fail(`Could not rename: ${error instanceof Error ? error.message : String(error)}`);
       return;
     }
@@ -297,11 +319,14 @@ export class ExplorerService {
       return;
     }
     try {
+      await this.host.pauseEditorWatchers(file);
       await this.host.trash(file);
     } catch (error) {
+      this.host.resumeEditorWatchers();
       this.fail(`Could not move "${path.basename(file)}" to the trash: ${error instanceof Error ? error.message : String(error)}`);
       return;
     }
+    this.host.resumeEditorWatchers();
     this.host.send("explorer.changed", { dir: path.dirname(file) });
   }
 

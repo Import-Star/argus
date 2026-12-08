@@ -8,7 +8,7 @@ import type { MenuEntry } from "../shared/menus.ts";
 import { sendEvent } from "./bridge.ts";
 import { Codicon } from "./icons.tsx";
 import { openMenu } from "./menu.tsx";
-import { changed, state, subscribe } from "./store.ts";
+import { changed, focusKey, state, subscribe } from "./store.ts";
 
 let model: ExplorerModel | undefined;
 const pending = new Map<number, (result: ListResult) => void>();
@@ -171,7 +171,7 @@ function startRename(row: ExplorerRow): void {
 
 // `keepFocus`: a click leaves the keyboard in the tree (so F2 and Delete go on working); Enter moves into the editor.
 function openFile(file: string, keepFocus = false): void {
-  state.keepFocusUntil = keepFocus ? Date.now() + 2000 : 0;
+  state.keepFocus = keepFocus ? { file: focusKey(file), until: Date.now() + 5000 } : undefined;
   sendEvent("command.run", { command: "argus.desktop.openInEditor", args: [file] });
 }
 
@@ -407,6 +407,10 @@ export function ExplorerPane() {
   const toggleSection = () => {
     sectionOpen = !sectionOpen;
     changed();
+    // The active file may have changed while the section was folded.
+    if (sectionOpen && lastActive) {
+      void revealAndSelect(lastActive, false);
+    }
   };
   return (
     <section class="pane explorer" data-explorer>
