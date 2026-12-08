@@ -3,7 +3,7 @@
 // settings, secrets, the fan-out between windows, recent folders) come in through AppServices.
 import fs from "node:fs";
 import path from "node:path";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { URI } from "vscode-uri";
 import { app, BrowserWindow, clipboard, dialog, Notification, screen, shell, utilityProcess } from "electron";
@@ -15,11 +15,14 @@ import type { Keybinding } from "../shared/keybinding.ts";
 import type { ThemeKind } from "../shared/theme.ts";
 import { folderKey, rewriteArgusUri } from "../shared/argusUri.ts";
 import { openDialogOptions, saveDialogOptions } from "../shared/dialogs.ts";
-import { folderLabel, windowTitle } from "../shared/folders.ts";
+import { folderLabel, windowTitleFor } from "../shared/folders.ts";
 import type { RecentEntry } from "../shared/folders.ts";
+import { layoutFileName } from "../shared/layout.ts";
+import { editWorkspaceFolders, formatWorkspaceFile, isWorkspaceFile, parseWorkspaceFile, splitMissing, WORKSPACE_EXTENSION, workspaceKey, workspaceName } from "../shared/workspaceFile.ts";
+import type { WorkspaceFolderEntry } from "../shared/workspaceFile.ts";
 import { writeFileAtomic } from "./atomicWrite.ts";
 import { HostHub } from "./hostHub.ts";
-import { StateFile } from "./jsonFile.ts";
+import { StateFile, writeJsonAtomic } from "./jsonFile.ts";
 import { LayoutStore } from "./layoutStore.ts";
 import { LogFiles } from "./logFiles.ts";
 import { notificationFor, shouldNotify } from "./notifications.ts";
@@ -44,7 +47,10 @@ const FORWARDED_TO_SHELL = new Set([
 ]);
 
 // The key is the same whichever way the folder was named (drive letter case, trailing separator).
-export const workspaceKeyOf = (folder: string | undefined) => createHash("sha256").update(folder ? folderKey(folder) : "").digest("hex").slice(0, 16);
+export const workspaceKeyOf = (folder: string | undefined) => workspaceKey(folder);
+
+// Where the untitled workspaces (a window that got a second folder before it was saved) live.
+export const untitledWorkspaceDir = (userData: string) => path.join(userData, "Workspaces");
 
 export interface AppServices {
   // The product name (desktop/electron-builder.yml), for window titles.
@@ -70,6 +76,8 @@ export interface AppServices {
   openFrom(from: AppWindow, folder: string, options: { newWindow?: boolean }): Promise<void>;
   // Close Folder: this window becomes one with no folder.
   closeFolder(from: AppWindow): Promise<void>;
+  // Another window that is on this .code-workspace file (a file is only ever open in one window).
+  windowForWorkspace(file: string, except: AppWindow): AppWindow | undefined;
   // The recent list changed: every window's page shows the new one.
   recentChanged(): void;
   panel(id: string): PanelEntry | undefined;
@@ -83,6 +91,9 @@ export interface AppServices {
 export interface AppWindowOptions {
   id: string;
   folder?: string;
+  // Open on this .code-workspace file instead of a folder. `untitled`: it is one of the app's own (not saved yet).
+  workspaceFile?: string;
+  untitled?: boolean;
   // An extra window with no folder (File > New Window): its own state and layout, numbered from 1.
   blank?: number;
   // Offset a window with no saved position from this one.
@@ -93,8 +104,6 @@ export interface AppWindowOptions {
 
 export class AppWindow {
   readonly id: string;
-  readonly folder: string | undefined;
-  readonly key: string;
   readonly panels = new Map<string, PanelEntry>();
   readonly statusItems = new Map<string, { text: string; visible: boolean }>();
   window!: BrowserWindow;
@@ -117,6 +126,7 @@ export class AppWindow {
   private shutdownPromise: Promise<void> | undefined;
   private closeConfirmed = false;
   private askingUnsaved: Promise<boolean> | undefined;
+  private askingUntitled: Promise<boolean> | undefined;
   private activated = false;
   private terminals: TerminalManager | undefined;
   // A terminal in the window page has the keyboard focus (the shell program gets most keys then).
@@ -127,20 +137,80 @@ export class AppWindow {
   constructor(services: AppServices, options: AppWindowOptions) {
     this.services = services;
     this.id = options.id;
-    this.folder = options.folder && fs.existsSync(options.folder) ? options.folder : undefined;
     this.blank = options.blank;
-    this.key = this.blank ? createHash("sha256").update(`blank:${this.blank}`).digest("hex").slice(0, 16) : workspaceKeyOf(this.folder);
     this.cascadeFrom = options.cascadeFrom;
     this.replaces = options.replaces;
-    this.missingFolder = options.folder && !this.folder ? options.folder : undefined;
+    if (options.workspaceFile) {
+      const file = path.resolve(options.workspaceFile);
+      const parsed = readWorkspaceFile(file);
+      if (parsed) {
+        this.codeWorkspace = file;
+        this.untitled = Boolean(options.untitled);
+        this.entries = parsed.folders;
+      } else {
+        this.startNotes.push(`${file} is not a workspace file that can be read; opening without a folder.`);
+      }
+    } else if (options.folder) {
+      if (fs.existsSync(options.folder)) {
+        this.entries = [{ path: options.folder, raw: options.folder }];
+      } else {
+        this.startNotes.push(`${options.folder} does not exist; opening without a folder.`);
+      }
+    }
+    this.syncFolders();
+    this._key = this.blank ? createHash("sha256").update(`blank:${this.blank}`).digest("hex").slice(0, 16) : this.codeWorkspace ? workspaceKey(this.codeWorkspace) : workspaceKeyOf(this.folder);
   }
-  private readonly blank: number | undefined;
+  private blank: number | undefined;
+  private _key: string;
+  // The folders of the window, in order, as the workspace (or the one folder) lists them; the ones that exist are `folders`.
+  private entries: WorkspaceFolderEntry[] = [];
+  private startNotes: string[] = [];
+  private layoutStore!: LayoutStore;
+  private workspaceState!: StateFile;
+  // The .code-workspace file the window is on (none: one folder, or none). `untitled`: the app's own file, not saved yet.
+  codeWorkspace: string | undefined;
+  untitled = false;
+  folders: string[] = [];
+  // The user answered "Don't Save" about the untitled workspace.
+  private untitledDiscarded = false;
   private get storeName(): string {
-    return this.blank ? `blank-${this.blank}` : this.folder ? this.key : "no-folder";
+    return this.blank ? `blank-${this.blank}` : this.folders.length || this.codeWorkspace ? this._key : "no-folder";
   }
   private readonly cascadeFrom: BrowserWindow | undefined;
   private readonly replaces: BrowserWindow | undefined;
-  private readonly missingFolder: string | undefined;
+
+  // Where the window's layout, workspace state, bounds and window slot are filed.
+  get key(): string {
+    return this._key;
+  }
+
+  // The first folder: where terminals start and the Open File dialog opens. Undefined with no folder.
+  get folder(): string | undefined {
+    return this.folders[0];
+  }
+
+  // What the window is "of" for finding an open window again: the workspace file, else the folder, else nothing.
+  get slot(): string {
+    return this.blank ? `blank:${this.blank}` : folderSlot(this.codeWorkspace ?? this.folder);
+  }
+
+  // Re-reads which folders exist from the entries.
+  private syncFolders(): void {
+    const { present, missing } = splitMissing(this.entries, (folder) => fs.existsSync(folder));
+    this.folders = present.map((entry) => entry.path);
+    for (const entry of missing) {
+      this.startNotes.push(`${entry.path} does not exist and is left out of the workspace.`);
+    }
+  }
+
+  // The name the window gives what it has open: the workspace's, else the folder's, "No folder" with none.
+  label(): string {
+    return this.codeWorkspace ? workspaceName(this.codeWorkspace, this.untitled) : folderLabel(this.folder);
+  }
+
+  private folderNames(): string[] {
+    return this.folders.map((folder) => this.entries.find((entry) => entry.path === folder)?.name ?? "");
+  }
 
   get webContentsId(): number {
     return this.window.webContents.id;
@@ -156,7 +226,7 @@ export class AppWindow {
 
   // The title VS Code would give this window: "<folder> - Argus Desktop".
   title(): string {
-    return windowTitle(this.services.productName, this.folder);
+    return windowTitleFor(this.services.productName, this.codeWorkspace || this.folder ? this.label() : undefined);
   }
 
   // Closes this window for good (it is being replaced), after offering to save its unsaved editor tabs. False: the
@@ -239,13 +309,13 @@ export class AppWindow {
     const { services } = this;
     const userData = services.userData;
     this.logs = new LogFiles(path.join(userData, "logs", this.storeName));
-    const layoutStore = new LayoutStore(path.join(userData, "layouts"), this.key);
-    const layout = layoutStore.load();
-    const workspaceState = new StateFile(path.join(userData, "workspaceState", `${this.storeName}.json`));
-    this.settings = new SettingsStore(services.userSettingsFile, this.folder);
+    this.layoutStore = new LayoutStore(path.join(userData, "layouts"), this.key);
+    const layout = this.layoutStore.load();
+    this.workspaceState = new StateFile(path.join(userData, "workspaceState", `${this.storeName}.json`));
+    this.settings = new SettingsStore(services.userSettingsFile, this.codeWorkspace ? undefined : this.folder, this.codeWorkspace, this.codeWorkspace ? this.folders : []);
     const settings = this.settings;
-    if (this.missingFolder) {
-      this.logs.append("Argus Desktop", `${this.missingFolder} does not exist; opening without a folder.\n`);
+    for (const note of this.startNotes.splice(0)) {
+      this.logs.append("Argus Desktop", `${note}\n`);
     }
 
     const replaced = this.replaces && !this.replaces.isDestroyed() ? this.replaces : undefined;
@@ -334,6 +404,10 @@ export class AppWindow {
     });
     window.on("closed", () => {
       clearTimeout(this.boundsTimer);
+      // An untitled workspace lives only as long as its window (the user was asked to save it).
+      if (this.untitled && this.codeWorkspace) {
+        removeUntitled(services.userData, this.codeWorkspace);
+      }
       void this.terminals?.killAll();
       for (const resolve of this.shellRequests.values()) {
         resolve(undefined);
@@ -380,9 +454,12 @@ export class AppWindow {
       }
     );
     this.terminals = terminals;
+    const self = this;
     this.removeFromHub = services.hub.add({
       id: this.id,
-      folder: this.folder,
+      get folder() {
+        return self.folder;
+      },
       notify: (name, params) => bridge.notify(name, params),
       readSettings: () => settings.read(),
       notifyShell: (name, params) => this.shellEvent(name, params)
@@ -444,16 +521,16 @@ export class AppWindow {
     // State the host asks us to keep. globalState, user settings and secrets are the app's: every other window's
     // host hears about a change (HostHub).
     bridge.handle("state.update", ({ scope, key, value }) => {
-      (scope === "global" ? services.globalState : workspaceState).update(key, value);
+      (scope === "global" ? services.globalState : this.workspaceState).update(key, value);
       services.hub.stateChanged(this.id, scope, key, value);
     });
-    bridge.handle("settings.update", async ({ scope, key, value }) => {
-      await settings.update(scope, key, value);
+    bridge.handle("settings.update", async ({ scope, key, value, folder }) => {
+      await settings.update(scope, key, value, folder);
       services.hub.settingsChanged(this.id, scope);
     });
-    bridge.handle("layout.save", ({ layout: next, final }) => layoutStore.save(next, { final: Boolean(final) }));
+    bridge.handle("layout.save", ({ layout: next, final }) => this.layoutStore.save(next, { final: Boolean(final) }));
     // The debounced saves are events (nothing waits for them); only the final one is a request.
-    bridge.on("layout.save", ({ layout: next }) => layoutStore.save(next, { final: false }));
+    bridge.on("layout.save", ({ layout: next }) => this.layoutStore.save(next, { final: false }));
     bridge.handle("secrets.get", ({ key }) => services.secrets.get(key));
     bridge.handle("secrets.store", ({ key, value }) => {
       services.secrets.store(key, value);
@@ -477,7 +554,10 @@ export class AppWindow {
     // Palette commands of the extension host that main answers.
     bridge.on("folders.pick", (params: { newWindow?: boolean }) => void this.pickFolder(Boolean(params?.newWindow)));
     bridge.on("folders.close", () => void services.closeFolder(this));
-    bridge.on("folders.reveal", () => this.revealFolder());
+    bridge.on("folders.pickWorkspace", (params: { newWindow?: boolean }) => void this.pickWorkspace(Boolean(params?.newWindow)));
+    bridge.on("folders.add", () => void this.addFolderDialog());
+    bridge.on("folders.saveAs", () => void this.saveWorkspaceAs());
+    bridge.on("folders.reveal", (params: { path?: string }) => this.revealFolder(params?.path));
     bridge.on("folders.clearRecent", () => this.clearRecent());
     bridge.handle("clipboard.write", ({ text }) => clipboard.writeText(String(text)));
     bridge.handle("clipboard.read", () => clipboard.readText());
@@ -601,69 +681,20 @@ export class AppWindow {
       }
     });
 
-    // Settings edited outside the app (settings.json, the workspace's .vscode/settings.json).
-    const settingsChanged = () => {
-      clearTimeout(this.settingsTimer);
-      this.settingsTimer = setTimeout(() => {
-        const current = settings.readIfValid();
-        if (current) {
-          bridge.notify("settings.changed", current);
-          this.shellEvent("settings.changed", { settings: { ...current.user, ...current.workspace } });
-        } else {
-          this.appLog("settings.json could not be read; keeping the last good settings.\n");
-        }
-      }, 150);
-    };
-    // Watch the folder: editors replace the file by renaming, which ends a watch on the file itself.
-    const watchFile = (file: string): boolean => {
-      try {
-        const name = path.basename(file);
-        const watcher = fs.watch(path.dirname(file), (_event, changed) => {
-          if (!changed || changed === name) {
-            settingsChanged();
-          }
-        });
-        watcher.on("error", () => {});
-        this.watchers.push(watcher);
-        return true;
-      } catch (error) {
-        this.appLog(`Not watching ${file}: ${(error as Error).message}\n`);
-        return false;
-      }
-    };
-    watchFile(services.userSettingsFile);
-    const workspaceFile = settings.workspaceFile;
-    if (workspaceFile) {
-      // Never create <folder>/.vscode: if it is missing, wait for it to appear.
-      const dir = path.dirname(workspaceFile);
-      if (fs.existsSync(dir)) {
-        watchFile(workspaceFile);
-      } else {
-        try {
-          const parentWatcher = fs.watch(path.dirname(dir), (_event, changed) => {
-            if (changed === path.basename(dir) && fs.existsSync(dir)) {
-              parentWatcher.close();
-              this.watchers.splice(this.watchers.indexOf(parentWatcher), 1);
-              watchFile(workspaceFile);
-              settingsChanged();
-            }
-          });
-          parentWatcher.on("error", () => {});
-          this.watchers.push(parentWatcher);
-        } catch (error) {
-          this.appLog(`Not watching ${workspaceFile}: ${(error as Error).message}\n`);
-        }
-      }
-    }
+    // Settings edited outside the app (settings.json, the workspace's settings file, the .code-workspace file).
+    this.watchSettingsFiles();
 
     bridge.notify("init", {
       extensionRoot: services.extensionRoot,
       userDataDir: userData,
       unpackaged: !app.isPackaged,
-      folders: this.folder ? [this.folder] : [],
+      folders: this.folders,
+      folderNames: this.folderNames(),
+      workspaceFile: this.codeWorkspace,
+      workspaceName: this.codeWorkspace ? this.label() : undefined,
       settings: settings.read(),
       globalState: services.globalState.all(),
-      workspaceState: workspaceState.all(),
+      workspaceState: this.workspaceState.all(),
       layout,
       focused: true,
       themeKind: services.themeKind() === "light" ? 1 : 2
@@ -675,6 +706,330 @@ export class AppWindow {
     if (process.env.ARGUS_DESKTOP_DEVTOOLS) {
       window.webContents.openDevTools({ mode: "detach" });
     }
+  }
+
+  // ---- watching the settings files and the .code-workspace file ----------------------------------------------------
+
+  private settingsChanged(): void {
+    clearTimeout(this.settingsTimer);
+    this.settingsTimer = setTimeout(() => {
+      if (!this.isAlive() || !this.bridge) {
+        return;
+      }
+      // The folders of a .code-workspace edited outside the app.
+      if (this.codeWorkspace && this.syncWorkspaceFile()) {
+        return; // the folders changed: that announced the settings too
+      }
+      this.announceSettings();
+    }, 150);
+  }
+
+  // Tells the host and the page the settings as they are on disk now. A file that can't be read keeps the last good ones.
+  private announceSettings(): void {
+    const current = this.settings.readIfValid();
+    if (current) {
+      this.bridge?.notify("settings.changed", current);
+      this.shellEvent("settings.changed", { settings: { ...current.user, ...current.workspace } });
+    } else {
+      this.appLog("A settings file could not be read; keeping the last good settings.\n");
+    }
+  }
+
+  // Watch the folder: editors replace the file by renaming, which ends a watch on the file itself.
+  private watchFile(file: string): boolean {
+    try {
+      const name = path.basename(file);
+      const watcher = fs.watch(path.dirname(file), (_event, changed) => {
+        if (!changed || changed === name) {
+          this.settingsChanged();
+        }
+      });
+      watcher.on("error", () => {});
+      this.watchers.push(watcher);
+      return true;
+    } catch (error) {
+      this.appLog(`Not watching ${file}: ${(error as Error).message}\n`);
+      return false;
+    }
+  }
+
+  // (Re)starts the watchers: user settings, the workspace's file, and each folder's own settings in a workspace.
+  private watchSettingsFiles(): void {
+    this.watchers.forEach((watcher) => watcher.close());
+    this.watchers = [];
+    this.watchFile(this.services.userSettingsFile);
+    const files = [this.settings.workspaceFile, ...this.settings.folderFiles].filter((file): file is string => Boolean(file));
+    for (const file of files) {
+      // Never create <folder>/.vscode: if it is missing, wait for it to appear.
+      const dir = path.dirname(file);
+      if (fs.existsSync(dir)) {
+        this.watchFile(file);
+        continue;
+      }
+      try {
+        const parentWatcher = fs.watch(path.dirname(dir), (_event, changed) => {
+          if (changed === path.basename(dir) && fs.existsSync(dir)) {
+            parentWatcher.close();
+            this.watchers.splice(this.watchers.indexOf(parentWatcher), 1);
+            this.watchFile(file);
+            this.settingsChanged();
+          }
+        });
+        parentWatcher.on("error", () => {});
+        this.watchers.push(parentWatcher);
+      } catch (error) {
+        this.appLog(`Not watching ${file}: ${(error as Error).message}\n`);
+      }
+    }
+  }
+
+  // ---- workspaces ---------------------------------------------------------------------------------------------------
+
+  private folderSpec() {
+    return { folders: this.folders, folderNames: this.folderNames(), workspaceFile: this.codeWorkspace, workspaceName: this.codeWorkspace ? this.label() : undefined };
+  }
+
+  // The window's folders (or which file it is on) changed: the host, the page, the title and the watchers follow.
+  private foldersChanged(): void {
+    this.syncFolders();
+    for (const note of this.startNotes.splice(0)) {
+      this.appLog(`${note}
+`);
+    }
+    this.settings.setWorkspace(this.codeWorkspace, this.folders);
+    this.bridge?.notify("folders.changed", this.folderSpec());
+    if (this.isAlive()) {
+      this.window.setTitle(this.title());
+    }
+    this.shellEvent("workspace.changed", { folder: this.folder ?? "", folders: this.folders, folderLabel: this.label(), workspaceFile: this.codeWorkspace, untitled: this.untitled });
+    this.watchSettingsFiles();
+    this.announceSettings();
+    // The recent list's page and the File menu (Close Folder / Close Workspace) follow too.
+    this.services.recentChanged();
+  }
+
+  // The .code-workspace file changed on disk: true when its folders did (and the window followed).
+  private syncWorkspaceFile(): boolean {
+    const file = this.codeWorkspace;
+    if (!file) {
+      return false;
+    }
+    let text: string;
+    try {
+      text = fs.readFileSync(file, "utf8");
+    } catch {
+      return false; // deleted or being replaced: keep what is open
+    }
+    const parsed = parseWorkspaceFile(text, file);
+    if (!parsed) {
+      this.appLog(`${file} could not be read; keeping the folders it had.\n`);
+      return false;
+    }
+    const describe = (list: readonly WorkspaceFolderEntry[]) => JSON.stringify(list.map((entry) => [folderKey(entry.path), entry.name ?? ""]));
+    if (describe(parsed.folders) === describe(this.entries)) {
+      this.entries = parsed.folders;
+      return false;
+    }
+    this.entries = parsed.folders;
+    this.foldersChanged();
+    return true;
+  }
+
+  // Writes the window's folders into its .code-workspace file (the rest of the file stays as it is).
+  private writeWorkspaceFolders(): void {
+    const file = this.codeWorkspace;
+    if (!file) {
+      return;
+    }
+    let text = "";
+    try {
+      text = fs.readFileSync(file, "utf8");
+    } catch {
+      // a new file
+    }
+    const next = text.trim() === "" ? formatWorkspaceFile(file, this.entries) : editWorkspaceFolders(text, file, this.entries);
+    writeFileAtomic(file, next);
+    this.entries = parseWorkspaceFile(next, file)?.folders ?? this.entries;
+  }
+
+  // The window is on `file` from now on: its saved layout, workspace state and bounds are filed under the file's key, so
+  // the tabs it has open come along (and a later open of the file restores them).
+  private moveTo(file: string, untitled: boolean): void {
+    const userData = this.services.userData;
+    const nextKey = workspaceKey(file);
+    if (nextKey !== this._key) {
+      const layouts = path.join(userData, "layouts");
+      const before = path.join(layouts, layoutFileName(this._key));
+      if (fs.existsSync(before)) {
+        fs.copyFileSync(before, path.join(layouts, layoutFileName(nextKey)));
+      }
+      // Saves still on their way (the layout is saved a moment after a change) land in the new file.
+      this.layoutStore = new LayoutStore(layouts, nextKey);
+      const stateFile = path.join(userData, "workspaceState", `${nextKey}.json`);
+      writeJsonAtomic(stateFile, this.workspaceState.all());
+      this.workspaceState = new StateFile(stateFile);
+    }
+    this._key = nextKey;
+    this.blank = undefined;
+    this.codeWorkspace = file;
+    this.untitled = untitled;
+    this.untitledDiscarded = false;
+  }
+
+  // Add Folder to Workspace: a second folder turns a one-folder window into an untitled workspace.
+  async addFolders(picked: readonly string[]): Promise<void> {
+    const known = new Set(this.entries.map((entry) => folderKey(entry.path)));
+    const fresh: string[] = [];
+    for (const item of picked) {
+      const folder = path.resolve(item);
+      const key = folderKey(folder);
+      if (!known.has(key) && fs.existsSync(folder) && fs.statSync(folder).isDirectory()) {
+        known.add(key);
+        fresh.push(folder);
+      }
+    }
+    if (fresh.length === 0) {
+      return;
+    }
+    const added = fresh.map((folder) => ({ path: folder, raw: "" }));
+    if (this.codeWorkspace) {
+      this.entries = [...this.entries, ...added];
+      this.writeWorkspaceFolders();
+    } else {
+      const dir = path.join(untitledWorkspaceDir(this.services.userData), randomUUID().slice(0, 8));
+      const file = path.join(dir, `workspace${WORKSPACE_EXTENSION}`);
+      const text = formatWorkspaceFile(file, [...this.entries, ...added]);
+      writeFileAtomic(file, text);
+      this.entries = parseWorkspaceFile(text, file)?.folders ?? [];
+      this.moveTo(file, true);
+    }
+    this.foldersChanged();
+  }
+
+  // Remove Folder from Workspace. The last one closes the workspace; a one-folder window just closes the folder.
+  async removeFolder(folder: string): Promise<void> {
+    const key = folderKey(folder);
+    const next = this.entries.filter((entry) => folderKey(entry.path) !== key);
+    if (next.length === this.entries.length) {
+      return;
+    }
+    if (!this.codeWorkspace || next.length === 0) {
+      await this.services.closeFolder(this);
+      return;
+    }
+    this.entries = next;
+    this.writeWorkspaceFolders();
+    this.foldersChanged();
+  }
+
+  // Save Workspace As: asks for a file, writes the folders (and, in a workspace, its settings) there and moves the window
+  // to it. A one-folder window becomes a workspace of that folder. False when nothing was saved.
+  async saveWorkspaceAs(): Promise<boolean> {
+    if (!this.entries.length) {
+      this.shellEvent("shell.notice", { severity: "info", message: "There is no folder to save: open or add a folder first." });
+      return false;
+    }
+    const first = this.folder ?? this.entries[0].path;
+    const options: Electron.SaveDialogOptions = {
+      title: "Save Workspace",
+      buttonLabel: "Save",
+      defaultPath: path.join(this.codeWorkspace && !this.untitled ? path.dirname(this.codeWorkspace) : path.dirname(first), `workspace${WORKSPACE_EXTENSION}`),
+      filters: [{ name: "Workspace", extensions: ["code-workspace"] }]
+    };
+    const target = this.isAlive() ? this.window : undefined;
+    const result = target ? await dialog.showSaveDialog(target, options) : await dialog.showSaveDialog(options);
+    if (result.canceled || !result.filePath) {
+      return false;
+    }
+    const file = path.resolve(isWorkspaceFile(result.filePath) ? result.filePath : `${result.filePath}${WORKSPACE_EXTENSION}`);
+    if (this.codeWorkspace && folderKey(file) === folderKey(this.codeWorkspace)) {
+      return true; // saving over itself
+    }
+    if (this.services.windowForWorkspace(file, this)) {
+      this.shellEvent("shell.notice", { severity: "error", message: `${file} is open in another window, so this workspace was not saved there.` });
+      return false;
+    }
+    let settings: Record<string, unknown> = {};
+    if (this.codeWorkspace) {
+      try {
+        settings = parseWorkspaceFile(fs.readFileSync(this.codeWorkspace, "utf8"), this.codeWorkspace)?.settings ?? {};
+      } catch {
+        // the old file is gone: no settings to carry
+      }
+    }
+    // Folders keep their names; their paths are written the way the new file's place suggests.
+    const text = formatWorkspaceFile(file, this.entries.map((entry) => ({ path: entry.path, name: entry.name })), settings);
+    try {
+      writeFileAtomic(file, text);
+    } catch (error) {
+      this.shellEvent("shell.notice", { severity: "error", message: `Could not save ${file}: ${(error as Error).message}` });
+      return false;
+    }
+    const wasUntitled = this.untitled ? this.codeWorkspace : undefined;
+    this.entries = parseWorkspaceFile(text, file)?.folders ?? this.entries;
+    this.moveTo(file, false);
+    this.foldersChanged();
+    if (wasUntitled) {
+      removeUntitled(this.services.userData, wasUntitled);
+    }
+    this.services.recent.add(file, "workspace");
+    this.services.recentChanged();
+    return true;
+  }
+
+  // The native pickers for Add Folder to Workspace and Open Workspace from File.
+  async addFolderDialog(): Promise<void> {
+    const options: Electron.OpenDialogOptions = { properties: ["openDirectory", "createDirectory", "multiSelections"], title: "Add Folder to Workspace", buttonLabel: "Add", defaultPath: this.folder ? path.dirname(this.folder) : undefined };
+    const target = this.isAlive() ? this.window : undefined;
+    const result = target ? await dialog.showOpenDialog(target, options) : await dialog.showOpenDialog(options);
+    if (!result.canceled && result.filePaths.length) {
+      await this.addFolders(result.filePaths);
+    }
+  }
+
+  async pickWorkspace(newWindow: boolean): Promise<void> {
+    const options: Electron.OpenDialogOptions = { properties: ["openFile"], title: "Open Workspace from File", filters: [{ name: "Workspace", extensions: ["code-workspace"] }], defaultPath: this.folder ? path.dirname(this.folder) : undefined };
+    const target = this.isAlive() ? this.window : undefined;
+    const result = target ? await dialog.showOpenDialog(target, options) : await dialog.showOpenDialog(options);
+    if (!result.canceled && result.filePaths[0]) {
+      await this.services.openFrom(this, result.filePaths[0], { newWindow });
+    }
+  }
+
+  get hasFolders(): boolean {
+    return this.folders.length > 0 || Boolean(this.codeWorkspace);
+  }
+
+  // The unsaved (untitled) workspace is about to be forgotten: Save / Don't Save / Cancel. False: do not close.
+  private confirmUntitled(): Promise<boolean> {
+    if (!this.untitled || this.untitledDiscarded || !this.isAlive()) {
+      return Promise.resolve(true);
+    }
+    this.askingUntitled ??= (async () => {
+      try {
+        this.show();
+        const result = await dialog.showMessageBox(this.window, {
+          type: "warning",
+          message: "Do you want to save your workspace?",
+          detail: `It lists ${this.entries.length} folder${this.entries.length === 1 ? "" : "s"} and has not been saved to a file. Without saving, closing the window forgets the list (the folders themselves are not touched).`,
+          buttons: ["Save...", "Don't Save", "Cancel"],
+          defaultId: 0,
+          cancelId: 2,
+          noLink: true
+        });
+        if (result.response === 2) {
+          return false;
+        }
+        if (result.response === 0) {
+          return this.saveWorkspaceAs();
+        }
+        this.untitledDiscarded = true;
+        return true;
+      } finally {
+        this.askingUntitled = undefined;
+      }
+    })();
+    return this.askingUntitled;
   }
 
   // Messages from this window's page (ipcMain, routed by the sender).
@@ -699,7 +1054,7 @@ export class AppWindow {
         }
         this.shellRequests.clear();
       }
-      this.shellEvent("shell.init", { recent: this.services.recent.entries(), folderLabel: folderLabel(this.folder), theme: this.services.themeKind(), logs: this.logs.snapshot(), commands: this.knownCommands, folder: this.folder, host: this.hostState, contributes: this.services.contributes, keybindings: this.services.keybindings, platform: process.platform, settings: this.flatSettings() });
+      this.shellEvent("shell.init", { recent: this.services.recent.entries(), folderLabel: this.label(), folders: this.folders, workspaceFile: this.codeWorkspace, untitled: this.untitled, theme: this.services.themeKind(), logs: this.logs.snapshot(), commands: this.knownCommands, folder: this.folder, host: this.hostState, contributes: this.services.contributes, keybindings: this.services.keybindings, platform: process.platform, settings: this.flatSettings() });
       if (this.shellReadyCount === 1) {
         for (const listener of this.readyListeners.splice(0)) {
           listener();
@@ -721,8 +1076,24 @@ export class AppWindow {
       void this.services.closeFolder(this);
       return;
     }
+    if (message.name === "folders.pickWorkspace") {
+      void this.pickWorkspace(Boolean(message.params?.newWindow));
+      return;
+    }
+    if (message.name === "folders.add") {
+      void this.addFolderDialog();
+      return;
+    }
+    if (message.name === "folders.remove") {
+      void this.removeFolder(String(message.params?.path ?? ""));
+      return;
+    }
+    if (message.name === "folders.saveAs") {
+      void this.saveWorkspaceAs();
+      return;
+    }
     if (message.name === "folders.reveal") {
-      this.revealFolder();
+      this.revealFolder(typeof message.params?.path === "string" ? message.params.path : undefined);
       return;
     }
     if (message.name === "folders.removeRecent") {
@@ -790,9 +1161,11 @@ export class AppWindow {
     }
   }
 
-  revealFolder(): void {
-    if (this.folder) {
-      shell.showItemInFolder(this.folder);
+  // Show a folder of this window in the file manager (the first one by default).
+  revealFolder(target?: string): void {
+    const folder = target && this.folders.includes(target) ? target : this.folder;
+    if (folder) {
+      shell.showItemInFolder(folder);
     }
   }
 
@@ -815,7 +1188,11 @@ export class AppWindow {
 
   // Unsaved editor tabs: Save All / Don't Save / Cancel. False means "do not close". A host that is gone or does not
   // answer within a few seconds never traps the window.
-  confirmUnsaved(): Promise<boolean> {
+  async confirmUnsaved(): Promise<boolean> {
+    return (await this.confirmEditors()) && (await this.confirmUntitled());
+  }
+
+  private confirmEditors(): Promise<boolean> {
     this.askingUnsaved ??= (async () => {
       try {
         const bridge = this.bridge;
@@ -877,3 +1254,24 @@ function folderPath(argument: unknown): string | undefined {
   return undefined;
 }
 
+
+// The key a window with this folder or workspace file is found by ("" for none).
+export const folderSlot = (target: string | undefined): string => (target ? folderKey(target) : "");
+
+// The workspace file of a .code-workspace, or undefined when it cannot be read.
+export function readWorkspaceFile(file: string): ReturnType<typeof parseWorkspaceFile> {
+  try {
+    return parseWorkspaceFile(fs.readFileSync(file, "utf8"), file);
+  } catch {
+    return undefined;
+  }
+}
+
+// Deletes an untitled workspace's folder, and only that: never anything outside <userData>/Workspaces.
+function removeUntitled(userData: string, file: string): void {
+  const root = untitledWorkspaceDir(userData);
+  const dir = path.dirname(file);
+  if (path.dirname(dir) === root) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}

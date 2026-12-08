@@ -74,8 +74,28 @@
         "category": "Argus Desktop"
       },
       {
+        "command": "argus.desktop.openWorkspace",
+        "title": "Open Workspace from File...",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.addFolder",
+        "title": "Add Folder to Workspace...",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.removeFolder",
+        "title": "Remove Folder from Workspace...",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.saveWorkspaceAs",
+        "title": "Save Workspace As...",
+        "category": "Argus Desktop"
+      },
+      {
         "command": "argus.desktop.closeFolder",
-        "title": "Close Folder",
+        "title": "Close Folder or Workspace",
         "category": "Argus Desktop"
       },
       {

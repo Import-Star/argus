@@ -15,7 +15,8 @@ import type { DesktopPackage } from "../shared/desktopPackage.ts";
 import { resolveKeybindings } from "../shared/keybinding.ts";
 import type { Contributes } from "../shared/menus.ts";
 import type { ThemeKind } from "../shared/theme.ts";
-import { AppWindow, SHELL_CHANNEL } from "./appWindow.ts";
+import { isWorkspaceFile } from "../shared/workspaceFile.ts";
+import { AppWindow, folderSlot, readWorkspaceFile, SHELL_CHANNEL } from "./appWindow.ts";
 import type { AppServices } from "./appWindow.ts";
 import { HostHub } from "./hostHub.ts";
 import { readJson, StateFile } from "./jsonFile.ts";
@@ -61,7 +62,9 @@ if (process.env.ARGUS_DESKTOP_USER_DATA) {
 const themeKind = (): ThemeKind => (nativeTheme.shouldUseDarkColors ? "dark" : "light");
 
 let quitting = false;
+// Every window by its id; a window is found again by what it has open (its slot: the folder or .code-workspace file).
 const windows = new Map<string, AppWindow>();
+const bySlot = (slot: string): AppWindow | undefined => [...windows.values()].find((window) => window.isAlive() && window.slot === slot);
 const byContents = new Map<number, AppWindow>();
 let nextWindowId = 1;
 let services: AppServices | undefined;
@@ -242,67 +245,77 @@ async function checkForUpdatesNow(): Promise<void> {
   }
 }
 
-const folderId = (folder: string | undefined) => (folder ? folderKey(folder) : "");
-
-// Opens a window on `folder`, or brings the one that has it forward.
+// Opens a window on `folder` (a folder, or a .code-workspace file), or brings the one that has it forward.
 function openFolder(folder: string | undefined, options: { cascade?: boolean; blank?: boolean; replaces?: BrowserWindow } = {}): AppWindow | undefined {
   if (!services) {
     return undefined;
   }
   const resolved = folder ? path.resolve(folder) : undefined;
+  const isWorkspace = Boolean(resolved && isWorkspaceFile(resolved));
   // New Window: a window with no folder that does not reuse the one already open, numbered so each has its own state.
   let blank = 0;
   if (options.blank && !resolved) {
-    while (windows.get(`blank:${++blank}`)?.isAlive()) {
+    while (bySlot(`blank:${++blank}`)) {
       // the lowest number not in use
     }
   }
-  const existing = blank ? undefined : windows.get(folderId(resolved));
-  if (existing?.isAlive()) {
+  const existing = blank ? undefined : bySlot(folderSlot(resolved));
+  if (existing) {
     existing.show();
     return existing;
   }
   const focused = BrowserWindow.getFocusedWindow() ?? undefined;
-  const created = new AppWindow(services, { id: `w${nextWindowId++}`, folder: resolved, blank: blank || undefined, cascadeFrom: options.cascade === false ? undefined : focused, replaces: options.replaces });
+  const created = new AppWindow(services, { id: `w${nextWindowId++}`, folder: isWorkspace ? undefined : resolved, workspaceFile: isWorkspace ? resolved : undefined, blank: blank || undefined, cascadeFrom: options.cascade === false ? undefined : focused, replaces: options.replaces });
   // A folder that doesn't exist opens as a window with no folder, so it shares that window's slot.
-  const slot = blank ? `blank:${blank}` : folderId(created.folder);
-  const duplicate = windows.get(slot);
-  if (duplicate?.isAlive()) {
+  const duplicate = bySlot(created.slot);
+  if (duplicate) {
     duplicate.show();
     return duplicate;
   }
-  windows.set(slot, created);
+  windows.set(created.id, created);
   void created
     .start()
     .then(() => {
-      if (created.folder) {
+      if (created.codeWorkspace && !created.untitled) {
+        services!.recent.add(created.codeWorkspace, "workspace");
+        services!.recentChanged();
+      } else if (created.folder && !created.codeWorkspace) {
         services!.recent.add(created.folder);
         services!.recentChanged();
       }
     })
     .catch((error) => {
       process.stderr.write(`Argus Desktop window failed to start: ${error?.stack ?? error}\n`);
-      windows.delete(slot);
+      windows.delete(created.id);
     });
   return created;
 }
 
-// A folder the user picked in `from`: see AppServices.openFrom.
+// A folder or .code-workspace file the user picked in `from`: see AppServices.openFrom.
 async function openFolderFrom(from: AppWindow, folder: string, options: { newWindow?: boolean }): Promise<void> {
   const resolved = path.resolve(folder);
-  if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) {
-    services?.recent.remove(resolved);
-    services?.recentChanged();
-    from.shellEvent("shell.notice", { severity: "error", message: `${resolved} is not a folder that exists, so it was taken off the recent list.` });
+  const workspace = isWorkspaceFile(resolved);
+  const usable = workspace ? fs.existsSync(resolved) && fs.statSync(resolved).isFile() && Boolean(readWorkspaceFile(resolved)) : fs.existsSync(resolved) && fs.statSync(resolved).isDirectory();
+  if (!usable) {
+    const exists = fs.existsSync(resolved);
+    // A workspace file that exists but is not valid stays in the list (the user may be mid-edit); a missing one goes.
+    if (!exists) {
+      services?.recent.remove(resolved);
+      services?.recentChanged();
+    }
+    from.shellEvent("shell.notice", {
+      severity: "error",
+      message: !exists ? `${resolved} does not exist, so it was taken off the recent list.` : workspace ? `${resolved} is not a workspace file Argus can read (it must be JSON with a "folders" list).` : `${resolved} is not a folder.`
+    });
     return;
   }
-  const existing = windows.get(folderId(resolved));
-  let decision = decideOpen({ existing: Boolean(existing?.isAlive()), fromHasFolder: Boolean(from.folder), explicitNew: Boolean(options.newWindow), setting: openSetting(userSetting("argus.desktop.openFolderIn")) });
+  const existing = bySlot(folderSlot(resolved));
+  let decision = decideOpen({ existing: Boolean(existing), fromHasFolder: from.hasFolders, explicitNew: Boolean(options.newWindow), setting: openSetting(userSetting("argus.desktop.openFolderIn")) });
   if (decision === "ask") {
     const choice = await dialog.showMessageBox(from.window, {
       type: "question",
-      message: `Open ${recentName({ kind: "folder", path: resolved })}`,
-      detail: `This window has ${path.basename(from.folder ?? "")} open. Open the new folder in this window, or in a new one?`,
+      message: `Open ${recentName({ kind: workspace ? "workspace" : "folder", path: resolved })}`,
+      detail: `This window has ${from.label()} open. Open the new ${workspace ? "workspace" : "folder"} in this window, or in a new one?`,
       buttons: ["This Window", "New Window", "Cancel"],
       defaultId: 0,
       cancelId: 2,
@@ -331,14 +344,14 @@ async function openFolderFrom(from: AppWindow, folder: string, options: { newWin
 
 // Close Folder: an empty window where this one was.
 async function closeFolderOf(from: AppWindow): Promise<void> {
-  if (!from.folder) {
+  if (!from.hasFolders) {
     return;
   }
   if (!(await from.confirmUnsaved())) {
     return;
   }
   // The window with no folder is a single one; a second gets its own numbered state.
-  const emptyTaken = [...windows.values()].some((window) => window !== from && window.isAlive() && !window.folder);
+  const emptyTaken = [...windows.values()].some((window) => window !== from && window.isAlive() && !window.hasFolders);
   const created = openFolder(undefined, { cascade: false, replaces: from.window, blank: emptyTaken });
   if (created) {
     await from.closeReplaced();
@@ -351,7 +364,10 @@ function focusedAppWindow(): AppWindow | undefined {
 }
 
 function windowRefs() {
-  return [...windows.values()].filter((window) => window.isAlive()).map((window) => ({ id: window.id, folder: window.folder, focused: window.window.isFocused() }));
+  // One entry per folder, so a link into any folder of a workspace goes to that workspace's window.
+  return [...windows.values()]
+    .filter((window) => window.isAlive())
+    .flatMap((window) => (window.folders.length ? window.folders : [undefined]).map((folder) => ({ id: window.id, folder, focused: window.window.isFocused() })));
 }
 
 // An argus:// link goes to the window of the folder it names, else the focused window, else a new one.
@@ -444,6 +460,7 @@ async function start(): Promise<void> {
     openFolder: (folder) => void openFolder(folder),
     openFrom: openFolderFrom,
     closeFolder: closeFolderOf,
+    windowForWorkspace: (file, except) => [...windows.values()].find((window) => window !== except && window.isAlive() && window.codeWorkspace && folderKey(window.codeWorkspace) === folderKey(file)),
     recentChanged: () => {
       const entries = recent.entries();
       windows.forEach((window) => window.isAlive() && window.recentChanged(entries));
@@ -464,11 +481,7 @@ async function start(): Promise<void> {
       const done = window.shutdown().finally(() => closing.delete(done));
       closing.add(done);
       byContents.forEach((value, key) => value === window && byContents.delete(key));
-      for (const [key, value] of windows) {
-        if (value === window) {
-          windows.delete(key);
-        }
-      }
+      windows.delete(window.id);
       refreshTray();
     },
     platform: process.platform
@@ -500,7 +513,19 @@ async function start(): Promise<void> {
       const from = focusedAppWindow();
       void (from ? openFolderFrom(from, file, {}) : Promise.resolve(void openFolder(file)));
     };
-    const hasFolder = Boolean(focusedAppWindow()?.folder);
+    const focusedWindow = focusedAppWindow();
+    const hasFolder = Boolean(focusedWindow?.hasFolders);
+    const openWorkspaceDialog = async () => {
+      const from = focusedAppWindow();
+      if (from) {
+        await from.pickWorkspace(false);
+        return;
+      }
+      const result = await dialog.showOpenDialog({ properties: ["openFile"], title: "Open Workspace from File", filters: [{ name: "Workspace", extensions: ["code-workspace"] }] });
+      if (!result.canceled && result.filePaths[0]) {
+        openFolder(result.filePaths[0]);
+      }
+    };
     // Electron's default menu has Reload (which would empty the window: the extension host still owns the panels) and
     // Close Window (Ctrl+W, which closes a tab here). Keep what text editing, windows and folders need.
     const file: Electron.MenuItemConstructorOptions = {
@@ -508,13 +533,18 @@ async function start(): Promise<void> {
       submenu: [
         { label: "New Window", click: () => void openFolder(undefined, { blank: true }) },
         { label: "Open Folder...", accelerator: "CmdOrCtrl+Shift+O", click: () => void openDialog() },
+        { label: "Open Workspace from File...", click: () => void openWorkspaceDialog() },
         {
           label: "Open Recent",
           submenu: recents.length
-            ? [...recents.map((entry) => ({ label: entry.path, click: () => openRecent(entry.path) })), { type: "separator" as const }, { label: "Clear Recently Opened", click: () => void clearRecent() }]
+            ? [...recents.map((entry) => ({ label: entry.kind === "workspace" ? `${entry.path} (Workspace)` : entry.path, click: () => openRecent(entry.path) })), { type: "separator" as const }, { label: "Clear Recently Opened", click: () => void clearRecent() }]
             : [{ label: "No recent folders", enabled: false }]
         },
-        { label: "Close Folder", enabled: hasFolder, click: () => { const from = focusedAppWindow(); if (from) void closeFolderOf(from); } },
+        { type: "separator" },
+        { label: "Add Folder to Workspace...", enabled: Boolean(focusedWindow), click: () => void focusedAppWindow()?.addFolderDialog() },
+        { label: "Save Workspace As...", enabled: hasFolder, click: () => void focusedAppWindow()?.saveWorkspaceAs() },
+        { type: "separator" },
+        { label: focusedWindow?.codeWorkspace ? "Close Workspace" : "Close Folder", enabled: hasFolder, click: () => { const from = focusedAppWindow(); if (from) void closeFolderOf(from); } },
         { type: "separator" },
         { label: "Close Window", accelerator: "CmdOrCtrl+Shift+W", click: () => BrowserWindow.getFocusedWindow()?.close() },
         ...(process.platform === "darwin" ? [] : [{ role: "quit" } as Electron.MenuItemConstructorOptions])
@@ -613,7 +643,7 @@ async function start(): Promise<void> {
   // What tests read through the main process (app.evaluate cannot see module scope).
   const hooks = globalThis as Record<string, unknown>;
   hooks.__argusDesktopTray = () => ({ count: total(), exists: Boolean(tray && !tray.isDestroyed()), tooltip: trayTooltip(total(), PRODUCT), closeToTray: closeToTray() });
-  hooks.__argusDesktopWindows = () => [...windows.values()].filter((window) => window.isAlive()).map((window) => ({ id: window.id, folder: window.folder ?? null, visible: window.window.isVisible() }));
+  hooks.__argusDesktopWindows = () => [...windows.values()].filter((window) => window.isAlive()).map((window) => ({ id: window.id, folder: window.folder ?? null, folders: window.folders, workspace: window.codeWorkspace ?? null, untitled: window.untitled, visible: window.window.isVisible() }));
   hooks.__argusDesktopNewWindow = () => void openFolder(undefined, { blank: true }); // File > New Window
   // Which window a link would go to, without delivering it (delivering one starts a chat).
   hooks.__argusDesktopRouteLink = (link: string) => {

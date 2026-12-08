@@ -135,6 +135,10 @@ function registerDesktopCommands(shim: Shim, bridge: Bridge): void {
   shim.commands.registerCommand("argus.desktop.openFolder", () => bridge.notify("folders.pick", {}));
   shim.commands.registerCommand("argus.desktop.closeFolder", () => bridge.notify("folders.close", {}));
   shim.commands.registerCommand("argus.desktop.revealFolder", () => bridge.notify("folders.reveal", {}));
+  shim.commands.registerCommand("argus.desktop.openWorkspace", () => bridge.notify("folders.pickWorkspace", {}));
+  shim.commands.registerCommand("argus.desktop.addFolder", () => bridge.notify("folders.add", {}));
+  shim.commands.registerCommand("argus.desktop.saveWorkspaceAs", () => bridge.notify("folders.saveAs", {}));
+  shim.commands.registerCommand("argus.desktop.removeFolder", () => bridge.notify("shell.action", { action: "argus.shell.removeFolder" }));
   shim.commands.registerCommand("argus.desktop.clearRecent", () => bridge.notify("folders.clearRecent", {}));
   // The window page shows these (the start screen, the folder menu).
   shim.commands.registerCommand("argus.desktop.showWelcome", () => bridge.notify("shell.action", { action: "argus.shell.showWelcome" }));

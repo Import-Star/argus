@@ -142,6 +142,11 @@ export interface ShellState {
   // The folder the window has open ("" for none), the name shown for it, and the recent list.
   folder: string;
   folderLabel: string;
+  // Every folder of the window (several in a workspace), the .code-workspace file it is on ("" for none) and whether
+  // that file is the app's own unsaved one.
+  folders: string[];
+  workspaceFile: string;
+  untitled: boolean;
   recent: RecentEntry[];
   // The Welcome tab (the start screen) is open; pinned: it stays in front until the user picks another tab.
   welcomeOpen: boolean;
@@ -170,6 +175,9 @@ export const state: ShellState = {
   menu: undefined,
   folder: "",
   folderLabel: "No folder",
+  folders: [],
+  workspaceFile: "",
+  untitled: false,
   recent: [],
   welcomeOpen: false,
   welcomePinned: false,
