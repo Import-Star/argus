@@ -230,10 +230,35 @@ It is released with the extension (same version and tag); see "Packaging Argus D
     the host that made the change has it locally already). Every window page also gets the flat settings for `config.*`
     `when` keys. Workspace state and workspace-scope settings stay inside their window. External edits of `settings.json`
     are still caught by each window's file watcher.
-  - Opening the same folder twice focuses the existing window. `vscode.openFolder`, File > New Window / Open Folder... /
-    Open Recent, and the palette commands `argus.desktop.openFolder` / `argus.desktop.openRecent` (listed in
-    `desktop/package.desktop.json`, registered by `exthost/host.ts`) all go through the same `openFolder`. Recent folders are
-    `recentFolders.json` (10, newest first); window bounds are saved per folder in `windowBounds.json` (a position no
+  - Opening the same folder twice focuses the existing window. `vscode.openFolder` (the core's "open in new window") always
+    goes to `openFolder()` in `main/index.ts`. A folder the USER picks in a window (start screen, sidebar header menu,
+    File > Open Folder... / Open Recent, the palette commands in `desktop/package.desktop.json`) goes through
+    `openFolderFrom()`: `decideOpen()` in `shared/folders.ts` chooses focus-existing / reuse / new / ask (the native "This
+    Window / New Window / Cancel" box, or `argus.desktop.openFolderIn`). Reusing a window means a new `AppWindow` with
+    `replaces` (same bounds), then `closeReplaced(true)` on the old one (`openFolderFrom`/`closeFolderOf` call `confirmUnsaved()` first, so it does not ask again; it never hides to the tray);
+    Close Folder is the same with no folder. The window page has no request channel to main: it sends events
+    (`folders.open`, `folders.pick`, `folders.close`, `folders.reveal`, `folders.removeRecent`, `folders.clearRecent`) and main
+    pushes `recent.changed` (and `recent`, `folderLabel` in `shell.init`) to every window. The start screen / header /
+    folder menu are `shell/folders.tsx`; an empty window opens with the Welcome tab "pinned" in front (`welcomePinned`; the pin lapses 2.5s after start-up, `startPinned()`, and editor, terminal and log opens release it at once)
+    so the board's own reveal and restored tabs do not cover it. The folder menu is a shell-owned quick pick
+    (`openShellPick`, `ShellPick`) with no extension host round trip. Window titles come from `AppWindow.title()`
+    (`windowTitleFor()` with `label()`; the page's own `<title>` is ignored). The recent file holds `{kind: "folder"|"workspace", path}`
+    entries (`shared/recentList.ts`; the older plain-string form still loads; `recent.list()` returns folders only).
+    **Workspaces.** An `AppWindow` holds `entries` (the folders as the `.code-workspace` lists them, `shared/workspaceFile.ts`: JSONC
+    parse, relative paths, single-key edits), `folders` (the ones that exist; `folder` is the first), `codeWorkspace` and `untitled`.
+    Its `slot` (workspace file, else folder, else `blank:n`) is what `openFolder()` looks a window up by, so the `windows` map is by
+    window id. The key of the saved layout, `workspaceState`, bounds and slot is `workspaceKey(file)` (the file's path, case-folded
+    like a folder's). Add Folder in a one-folder window writes an untitled workspace under `<userData>/Workspaces/<id>/` and
+    `moveTo()` carries the window over WITHOUT restarting the host: it copies `layouts/<old>.json` and the workspace state
+    to the new key, swaps `layoutStore`/`workspaceState` (late debounced saves land in the new ones), then `foldersChanged()`
+    sends `folders.changed` to the host (the shim's `applyFolders` fires `onDidChangeWorkspaceFolders`; the core's
+    `SessionStore` refreshes on it, and `windowFilter()` already matches a session inside ANY folder), `workspace.changed` to the
+    page, sets the title and restarts the settings watchers. `SettingsStore` reads the workspace scope from the file's
+    `settings` key and keeps each folder's `.vscode/settings.json` separately (`folders` in the snapshot, `update("folder", ...)`),
+    which the shim's `getConfiguration(section, scope)` layers on top for a resource inside that folder. The file is watched like the
+    settings files (`syncWorkspaceFile()`). Save Workspace As / unsaved-workspace prompt: `saveWorkspaceAs()`, `confirmUntitled()`
+    (part of `confirmUnsaved()`). Events from the page: `folders.pickWorkspace`, `folders.add`, `folders.remove`, `folders.saveAs`.
+    Recent folders are `recentFolders.json` (10, newest first); window bounds are saved per folder in `windowBounds.json` (a position no
     screen shows any more is dropped). A new window with no saved bounds is offset from the focused one.
   - Closing: with close to tray on, only the last visible window hides; closing one of several really closes it, and its host
     saves the layout and stops. Quitting stops every host (3 s limit) after each has saved its layout.
@@ -364,6 +389,18 @@ again on the same user data folder; the layout file has every tab with its state
 Control Center) is restored (read from the "restoring" log lines) and clicking a chat restores only that chat. The smoke test
 also covers the Settings tab's desktop section, the tray count, the webview right-click menu (context merged, command run,
 clipboard put back afterwards), close to tray, and recovery from `forcefullyCrashRenderer()`. Unit tests: `test/desktopLayout.test.ts`.
+
+`npm run test:desktop` also runs `test/desktop/folders.mjs` (`test:desktop:folders`: an empty window opens on the start screen with the
+recent list, a plain click reuses it and Ctrl/Cmd-click opens a new window, the sidebar header and folder menu, the same folder
+focuses its window, the This Window / New Window question and `argus.desktop.openFolderIn`, Close Folder, Welcome from the palette,
+Help and File menu items, removing and clearing recent entries; native dialogs are stubbed). Unit tests: `test/desktopFolders.test.ts`.
+
+`npm run test:desktop` also runs `test/desktop/workspaces.mjs` (`test:desktop:workspaces`: Add Folder turns a one-folder window with a
+file tab into an untitled workspace in the same window with the tab kept, the layout and state carried to the workspace key
+and the board showing both folders' sessions; closing an unsaved workspace asks; Save Workspace As writes the file with
+relative paths; edits to the file from outside, Remove Folder, Close Workspace, reopening from the recent list with its tabs,
+Open Workspace from File, and the same file never opening in two windows; dialogs are stubbed). Unit tests:
+`test/desktopWorkspaces.test.ts` (parsing, key, settings scopes, shim folders, board scope).
 
 `npm run test:desktop` also runs `test/desktop/windows.mjs` (`test:desktop:windows`: a second window opened from the palette's
 Open Recent shows only its folder's sessions, the same folder focuses its window, a settings toggle in one window shows in the

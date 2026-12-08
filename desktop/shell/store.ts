@@ -4,6 +4,7 @@ import type { ThemeKind } from "../shared/theme.ts";
 import type { Keybinding } from "../shared/keybinding.ts";
 import type { Contributes, MenuEntry } from "../shared/menus.ts";
 import type { FilterItem } from "../shared/quickFilter.ts";
+import type { RecentEntry } from "../shared/folders.ts";
 import { lookupFrom } from "../shared/whenClause.ts";
 import type { ContextLookup } from "../shared/whenClause.ts";
 
@@ -35,6 +36,8 @@ export interface Toast {
 }
 
 export const LOGS_TAB = "logs";
+// The start screen's tab (not an extension panel).
+export const WELCOME_TAB = "welcome";
 
 export type WireColor = { theme: string } | { css: string };
 
@@ -56,6 +59,12 @@ export interface QuickItem extends FilterItem {
   picked?: boolean;
   icon?: { id: string; color?: string };
   buttons?: Array<{ icon?: { id: string }; tooltip?: string }>;
+}
+
+// A pick the window page owns and answers itself (the folder menu): no extension host involved.
+export interface ShellPick {
+  accept(handle: number, modifiers: { newWindow: boolean }): void;
+  button?(handle: number, index: number): void;
 }
 
 export interface QuickState {
@@ -82,6 +91,7 @@ export interface QuickState {
   active: number[];
   selected: number[];
   validation?: { message: string; severity: number };
+  shellPick?: ShellPick;
 }
 
 export interface ProgressEntry {
@@ -129,6 +139,22 @@ export interface ShellState {
   progress: ProgressEntry[];
   sidebarVisible: boolean;
   menu: PopupMenu | undefined;
+  // The folder the window has open ("" for none), the name shown for it, and the recent list.
+  folder: string;
+  folderLabel: string;
+  // Every folder of the window (several in a workspace), the .code-workspace file it is on ("" for none) and whether
+  // that file is the app's own unsaved one.
+  folders: string[];
+  workspaceFile: string;
+  untitled: boolean;
+  recent: RecentEntry[];
+  // The Welcome tab (the start screen) is open; pinned: it stays in front until the user picks another tab.
+  welcomeOpen: boolean;
+  welcomePinned: boolean;
+  // When the start screen was pinned: panels opened in the first moments (the board, restored tabs) stay behind it, but
+  // later ones (a command, a board click) come to the front.
+  welcomePinnedAt: number;
+  initialised: boolean;
 }
 
 export const state: ShellState = {
@@ -149,7 +175,17 @@ export const state: ShellState = {
   quick: undefined,
   progress: [],
   sidebarVisible: true,
-  menu: undefined
+  menu: undefined,
+  folder: "",
+  folderLabel: "No folder",
+  folders: [],
+  workspaceFile: "",
+  untitled: false,
+  recent: [],
+  welcomeOpen: false,
+  welcomePinned: false,
+  welcomePinnedAt: 0,
+  initialised: false
 };
 
 // Context keys for `when` clauses: what the extension set, the settings, and what the page itself knows.
@@ -197,6 +233,9 @@ export function applyTheme(kind: ThemeKind): void {
 
 // Makes a tab the one in front.
 export function activatePanel(id: string): void {
+  if (id !== WELCOME_TAB) {
+    state.welcomePinned = false;
+  }
   if (state.active !== id) {
     state.active = id;
     changed();
@@ -215,4 +254,13 @@ export function removePanel(id: string): boolean {
   }
   changed();
   return true;
+}
+
+// True while the start screen of an empty window is still holding the front during start-up; a panel opened after
+// that moment releases the pin and takes the front like any other.
+export function startPinned(): boolean {
+  if (state.welcomePinned && Date.now() - state.welcomePinnedAt > 2500) {
+    state.welcomePinned = false;
+  }
+  return state.welcomePinned;
 }

@@ -29,6 +29,21 @@
           },
           "default": [],
           "markdownDescription": "Arguments for `#argus.desktop.terminal.shell#`. Empty: none (a login shell, `-l`, on macOS when the shell is `$SHELL`)."
+        },
+        "argus.desktop.openFolderIn": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "currentWindow",
+            "newWindow"
+          ],
+          "enumDescriptions": [
+            "Ask each time a folder is opened in a window that already has one.",
+            "Replace the folder of the current window.",
+            "Open it in a new window."
+          ],
+          "default": "ask",
+          "markdownDescription": "Where a folder you pick (Open Folder, Open Recent, the folder menu) opens when the window already has a folder. A window with no folder is always reused, and a folder that is already open in a window just brings that window forward. Ctrl/Cmd-click a recent folder, or use its \"Open in New Window\" button, to always get a new window."
         }
       }
     },
@@ -51,6 +66,51 @@
       {
         "command": "argus.desktop.openRecent",
         "title": "Open Recent...",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.folderMenu",
+        "title": "Switch Folder...",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.openWorkspace",
+        "title": "Open Workspace from File...",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.addFolder",
+        "title": "Add Folder to Workspace...",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.removeFolder",
+        "title": "Remove Folder from Workspace...",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.saveWorkspaceAs",
+        "title": "Save Workspace As...",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.closeFolder",
+        "title": "Close Folder or Workspace",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.revealFolder",
+        "title": "Reveal Folder in File Manager",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.clearRecent",
+        "title": "Clear Recently Opened",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.showWelcome",
+        "title": "Welcome",
         "category": "Argus Desktop"
       }
     ]

@@ -108,6 +108,7 @@ function openPanel(params: any): void {
       state.active = params.id;
     }
   } else if (params.active) {
+    state.welcomePinned = false;
     state.active = params.id;
     terminals.get(params.id)!.wantFocus = true;
   }

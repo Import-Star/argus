@@ -12,7 +12,7 @@ export function logFileName(channel: string): string {
 }
 
 export class LogFiles {
-  private readonly dir: string;
+  private dir: string;
   private readonly buffers = new Map<string, string>();
 
   private readonly maxBytes: number;
@@ -21,6 +21,22 @@ export class LogFiles {
   constructor(dir: string, maxBytes = MAX_LOG_BYTES) {
     this.dir = dir;
     this.maxBytes = maxBytes;
+  }
+
+  // The logs continue in another folder (the window moved to a workspace): what is there is copied over first.
+  moveTo(dir: string): void {
+    if (dir === this.dir) {
+      return;
+    }
+    try {
+      if (fs.existsSync(this.dir) && !fs.existsSync(dir)) {
+        fs.cpSync(this.dir, dir, { recursive: true });
+      }
+    } catch {
+      // The history stays where it was; new lines go to the new folder.
+    }
+    this.dir = dir;
+    this.sizes.clear();
   }
 
   append(channel: string, text: string): void {

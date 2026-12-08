@@ -6,7 +6,7 @@ import { SHELL_ACTION_TITLES, shellActions } from "./actions.ts";
 import { sendEvent } from "./bridge.ts";
 import { Codicon, Label } from "./icons.tsx";
 import { changed, contextLookup, state } from "./store.ts";
-import type { QuickState } from "./store.ts";
+import type { QuickItem, QuickState, ShellPick } from "./store.ts";
 
 const BLANK: Omit<QuickState, "id" | "owner" | "kind"> = { value: "", busy: false, enabled: true, ignoreFocusOut: false, canSelectMany: false, matchOnDescription: false, matchOnDetail: false, buttons: [], items: [], active: [], selected: [] };
 
@@ -65,6 +65,16 @@ export function openPalette(): void {
   changed();
 }
 
+// Shows a pick the page answers itself.
+export function openShellPick(options: { id: string; placeholder: string; items: QuickItem[]; pick: ShellPick }): void {
+  if (state.quick?.owner === "host") {
+    send(state.quick, "hide");
+  }
+  const first = options.items.find((item) => !item.separator);
+  state.quick = { ...BLANK, id: options.id, owner: "shell", kind: "pick", placeholder: options.placeholder, items: options.items, active: first ? [first.handle] : [], shellPick: options.pick };
+  changed();
+}
+
 export function runKeybindingCommand(command: string, args?: unknown): void {
   const action = shellActions.get(command);
   if (command === "argus.shell.commandPalette") {
@@ -118,9 +128,18 @@ export function handleQuickEvent(name: string, params: any): boolean {
 
 // ---- the overlay ------------------------------------------------------------------------------------------------
 
-function accept(q: QuickState): void {
+function accept(q: QuickState, newWindow = false): void {
   if (q.kind === "input") {
     send(q, "accept", { value: q.value });
+    return;
+  }
+  if (q.shellPick) {
+    const handle = q.active[0];
+    const pick = q.shellPick;
+    closeQuiet();
+    if (handle !== undefined) {
+      pick.accept(handle, { newWindow });
+    }
     return;
   }
   if (q.owner === "shell") {
@@ -196,7 +215,7 @@ function QuickBox({ q }: { q: QuickState }) {
               dismiss();
             } else if (event.key === "Enter") {
               event.preventDefault();
-              accept(q);
+              accept(q, event.ctrlKey || event.metaKey);
             } else if (q.kind === "pick" && event.key === "ArrowDown") {
               event.preventDefault();
               move(1);
@@ -229,13 +248,13 @@ function QuickBox({ q }: { q: QuickState }) {
                   class={`quick-item${q.active.includes(handle) ? " active" : ""}`}
                   role="option"
                   aria-selected={q.active.includes(handle)}
-                  onClick={() => {
+                  onClick={(event) => {
                     if (q.canSelectMany) {
                       setActive(q, [handle]);
                       toggle(q, handle);
                     } else {
                       setActive(q, [handle]);
-                      accept(q);
+                      accept(q, event.ctrlKey || event.metaKey);
                     }
                   }}
                   onMouseMove={() => {
@@ -257,7 +276,13 @@ function QuickBox({ q }: { q: QuickState }) {
                       title={button.tooltip}
                       onClick={(event) => {
                         event.stopPropagation();
-                        send(q, "itemButton", { item: handle, index });
+                        if (q.shellPick) {
+                          const pick = q.shellPick;
+                          closeQuiet();
+                          pick.button?.(handle, index);
+                        } else {
+                          send(q, "itemButton", { item: handle, index });
+                        }
                       }}
                     >
                       {button.icon ? <Codicon id={button.icon.id} /> : button.tooltip}

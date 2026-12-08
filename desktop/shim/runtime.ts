@@ -27,8 +27,14 @@ export interface ShimInit {
   // Not running from an installed/packed app: the extension is in Development mode.
   unpackaged: boolean;
   folders: string[];
-  // Flat settings maps keyed by full setting name ("argus.usage.enabled"), per scope.
-  settings: { user: Record<string, unknown>; workspace: Record<string, unknown> };
+  // The name each folder shows (a .code-workspace file can rename them), in the same order.
+  folderNames?: string[];
+  // The .code-workspace file the window is on and its name; absent in a window on one folder or none.
+  workspaceFile?: string;
+  workspaceName?: string;
+  // Flat settings maps keyed by full setting name ("argus.usage.enabled"), per scope. `folders`: each folder's own
+  // settings, only in a window on a .code-workspace file.
+  settings: { user: Record<string, unknown>; workspace: Record<string, unknown>; folders?: Record<string, Record<string, unknown>> };
   globalState: Record<string, unknown>;
   workspaceState: Record<string, unknown>;
   focused: boolean;
