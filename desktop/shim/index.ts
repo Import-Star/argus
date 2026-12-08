@@ -14,6 +14,7 @@ import { implementedClasses, setListenerErrorReporter } from "./types.ts";
 import api from "./vscodeApi.json" with { type: "json" };
 import { createWindow } from "./window.ts";
 import { createWorkspace } from "./workspace.ts";
+import type { FolderSpec } from "./workspace.ts";
 
 const declared = api as unknown as { namespaces: Record<string, NamespaceApi>; classes: string[]; enums: Record<string, Record<string, number>>; variables: string[] };
 
@@ -66,8 +67,8 @@ export function createShim(runtime: Runtime, init: ShimInit): Shim {
 
   const subscriptions = [
     runtime.on("window.focus", (params: { focused: boolean }) => window.applyFocus(params.focused)),
-    runtime.on("settings.changed", (params: { user: Record<string, unknown>; workspace: Record<string, unknown> }) => workspace.configuration.applyRemote(params)),
-    runtime.on("folders.changed", (params: { folders: string[] }) => workspace.applyFolders(params.folders)),
+    runtime.on("settings.changed", (params: { user: Record<string, unknown>; workspace: Record<string, unknown>; folders?: Record<string, Record<string, unknown>> }) => workspace.configuration.applyRemote(params)),
+    runtime.on("folders.changed", (params: FolderSpec) => workspace.applyFolders(params)),
     runtime.on("state.changed", (params: { scope: "global" | "workspace"; key: string; value: unknown }) => (params.scope === "global" ? global : local).applyRemote(params.key, params.value)),
     runtime.on("uri.open", (params: { uri: string }) => window.deliverUri(params.uri)),
     runtime.on("command.run", (params: { command: string; args?: unknown[] }) => runCommand(params.command, params.args ?? [])),

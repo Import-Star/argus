@@ -30,6 +30,11 @@ export function windowTitle(productName: string, folder: string | undefined): st
   return folder ? `${folderLabel(folder)} - ${productName}` : productName;
 }
 
+// The same for a label already worked out ("my (Workspace)"): "<label> - Argus Desktop", or the product name alone.
+export function windowTitleFor(productName: string, label: string | undefined): string {
+  return label ? `${label} - ${productName}` : productName;
+}
+
 export type OpenSetting = "ask" | "currentWindow" | "newWindow";
 
 export function openSetting(value: unknown): OpenSetting {
