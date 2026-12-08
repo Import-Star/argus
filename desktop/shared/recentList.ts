@@ -37,3 +37,16 @@ export function removeRecent(list: readonly RecentEntry[], file: string, platfor
   return list.filter((entry) => folderKey(entry.path, platform) !== key);
 }
 
+
+export const MAX_RECENT_FILES = 40;
+
+// The files Go to File lists first: absolute paths, newest first, each once (compared the way the file system does).
+export function addRecentFile(list: readonly string[], file: string, platform: string = process.platform, max = MAX_RECENT_FILES): string[] {
+  const next = path.resolve(file);
+  const key = folderKey(next, platform);
+  return [next, ...list.filter((existing) => folderKey(existing, platform) !== key)].slice(0, max);
+}
+
+export function parseRecentFiles(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.filter((file): file is string => typeof file === "string" && path.isAbsolute(file)) : [];
+}
