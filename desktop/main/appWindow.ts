@@ -978,7 +978,7 @@ export class AppWindow {
         // the old file is gone: nothing to copy
       }
     }
-    const kept = this.entries.map((entry) => ({ path: entry.path, name: entry.name, raw: entry.raw, relative: this.untitled || (entry.raw !== undefined && !path.isAbsolute(entry.raw)) }));
+    const kept = this.entries.map((entry) => ({ path: entry.path, name: entry.name, raw: entry.raw, relative: this.untitled || !this.codeWorkspace || (entry.raw !== undefined && !path.isAbsolute(entry.raw)) }));
     const text = oldText !== undefined ? editWorkspaceFolders(oldText, file, kept) : formatWorkspaceFile(file, kept);
     try {
       writeFileAtomic(file, text);

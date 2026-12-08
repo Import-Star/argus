@@ -119,6 +119,13 @@ describe(".code-workspace writing", () => {
     const same = JSON.parse(formatWorkspaceFile(path.resolve("/projects/team/x.code-workspace"), [{ path: path.resolve("/projects/work"), raw: "../work", relative: true }])).folders;
     assert.equal(same[0].path, "../work");
   });
+  it("writes absolute entries relative when saving an untitled or one-folder workspace", () => {
+    const file = path.resolve("/projects/team/mine.code-workspace");
+    const entries = [{ path: path.resolve("/projects/team/work"), raw: path.resolve("/projects/team/work"), relative: true }, { path: path.resolve("/projects/team"), raw: path.resolve("/projects/team"), relative: true }, { path: path.resolve("/projects/other"), relative: true }];
+    assert.deepEqual(JSON.parse(formatWorkspaceFile(file, entries)).folders.map((folder: { path: string }) => folder.path), ["work", ".", "../other"]);
+    const above = path.resolve("/projects/team/sub/x.code-workspace");
+    assert.deepEqual(JSON.parse(formatWorkspaceFile(above, entries)).folders.map((folder: { path: string }) => folder.path), ["../work", "..", "../../other"]);
+  });
   it("sets and removes one key of settings, creating the object when needed", () => {
     const withKey = editWorkspaceSetting(`{\n  // c\n  "folders": []\n}\n`, "argus.sessions.scope", "all");
     assert.ok(withKey.includes("// c"));

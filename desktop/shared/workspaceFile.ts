@@ -94,7 +94,10 @@ export function pathForFile(file: string, folder: string): string {
 type FolderOut = { path: string; name?: string; raw?: string; relative?: boolean };
 const toJson = (file: string, folder: FolderOut) => {
   let written: string;
-  if (folder.raw && path.resolve(path.dirname(file), folder.raw) === path.resolve(folder.path)) {
+  // A raw path is kept as written, except an absolute one when the workspace is written relative: untitled and
+  // one-folder windows hold absolute paths, which must not leak into the file.
+  const keepRaw = folder.raw !== undefined && folder.raw !== "" && !(folder.relative && path.isAbsolute(folder.raw));
+  if (keepRaw && folder.raw && path.resolve(path.dirname(file), folder.raw) === path.resolve(folder.path)) {
     written = folder.raw;
   } else {
     const up = folder.relative ? path.relative(path.dirname(file), folder.path) : "";
