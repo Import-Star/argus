@@ -185,6 +185,7 @@ function onHostEvent(name: string, params: any): void {
       } else if (!params.preserveFocus || !state.panels.some((panel) => panel.id === state.active)) {
         // A panel opened with preserveFocus stays behind unless nothing else is open.
         state.active = params.id;
+        state.terminalMaximized = false;
       }
       changed();
       break;

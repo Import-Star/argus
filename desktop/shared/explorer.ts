@@ -225,6 +225,32 @@ export class ExplorerModel {
     }
   }
 
+  // A file or folder was renamed: open folders on and under it keep their place under the new path.
+  renamed(from: string, to: string): void {
+    const fromKey = this.key(from);
+    const under = (dir: string): string | undefined => {
+      const key = this.key(dir);
+      return key === fromKey || key.startsWith(`${fromKey}/`) ? dir.slice(from.length) : undefined;
+    };
+    const moved: string[] = [];
+    for (const dir of [...this.expanded]) {
+      const rest = under(dir);
+      if (rest !== undefined) {
+        this.expanded.delete(dir);
+        this.expanded.add(to + rest);
+        moved.push(to + rest);
+      }
+    }
+    for (const dir of [...this.children.keys()]) {
+      if (under(dir) !== undefined) {
+        this.children.delete(dir);
+        this.errors.delete(dir);
+      }
+    }
+    moved.forEach((dir) => void this.load(dir));
+    this.onChange();
+  }
+
   // The folders that are open and listed: what main should watch.
   watched(): string[] {
     return [...this.children.keys()].filter((dir) => this.expanded.has(dir) || this.roots.includes(dir));

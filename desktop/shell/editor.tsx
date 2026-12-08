@@ -260,6 +260,7 @@ function openPanel(params: any): void {
     }
   } else if (!params.preserveFocus || !state.panels.some((panel) => panel.id === state.active)) {
     state.active = params.id;
+    state.terminalMaximized = false;
     state.welcomePinned = false;
     ed.wantFocus = takesFocus(params.uri ?? state.panels.find((panel) => panel.id === params.id)?.uri);
   }

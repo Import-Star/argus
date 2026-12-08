@@ -267,8 +267,10 @@ export function activatePanel(id: string): void {
   if (id !== WELCOME_TAB) {
     state.welcomePinned = false;
   }
-  if (state.active !== id) {
+  // An editor or panel brought to the front un-maximises the terminal panel, even when it was already the active one.
+  if (state.active !== id || state.terminalMaximized) {
     state.active = id;
+    state.terminalMaximized = false;
     changed();
   }
 }

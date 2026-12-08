@@ -203,6 +203,18 @@ describe("ExplorerModel", () => {
     assert.deepEqual(names(model), ["q.txt"]);
   });
 
+  it("keeps a renamed folder and the folders open below it open under the new path", async () => {
+    const { model } = make();
+    model.setRoots(["/p"]);
+    await model.toggle("/p/src", true);
+    model.renamed("/p/src", "/p/lib");
+    assert.ok(model.expanded.has("/p/lib") && !model.expanded.has("/p/src"));
+    assert.ok(!model.children.has("/p/src"));
+    model.expanded.add("/p/lib/sub");
+    model.renamed("/p/lib", "/p/pkg");
+    assert.deepEqual([...model.expanded].sort(), ["/p/pkg", "/p/pkg/sub"]);
+  });
+
   it("restores saved open folders on the first roots and puts the new-file row first in its folder", async () => {
     const { model } = make();
     model.expanded.add("/p/src");

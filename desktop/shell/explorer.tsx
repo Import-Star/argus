@@ -60,6 +60,9 @@ export function handleExplorerEvent(name: string, params: any): boolean {
       resolve?.(params.error !== undefined ? { error: String(params.error) } : (params.entries ?? []));
       return true;
     }
+    case "explorer.renamed":
+      getModel().renamed(String(params.from), String(params.to));
+      return true;
     case "explorer.changed":
       getModel().changedOnDisk(String(params.dir));
       return true;

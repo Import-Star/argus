@@ -303,6 +303,7 @@ export class ExplorerService {
       return;
     }
     this.host.renamed(file, target);
+    this.host.send("explorer.renamed", { from: file, to: target });
     this.host.send("explorer.changed", { dir: path.dirname(file) });
   }
 

@@ -154,7 +154,7 @@ which folders are open are kept per folder or workspace and come back after a re
   editor. Delete asks first and moves the file or folder to the Recycle Bin or Trash. A window's own folders can't be renamed or deleted.
 - **Keys.** Arrows move (Right opens a folder or steps into it, Left closes it or steps to its parent), Home and End, Enter
   opens a file or toggles a folder, **F2** renames, **Delete** deletes. The section's buttons: New File, New Folder, Refresh, Collapse All.
-- **Limit.** Renaming or deleting a file that is open in an editor tab does not rename or close that tab.
+- **Limit.** Deleting a file that is open in an editor tab does not close the tab; a renamed file's tab follows it unless it has unsaved changes.
 
 ## Terminal panel
 

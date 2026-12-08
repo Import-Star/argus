@@ -110,6 +110,21 @@ await sandbox.run(async ({ work, work2 }) => {
   await closeQuick(first);
   console.log("with an empty box the recently opened files are first, newest first");
 
+  // 5b. Opening a file while the terminal panel is maximised brings the editor back.
+  await first.keyboard.press("Control+`");
+  await first.locator("[data-terminal-action=maximize]").click();
+  await first.locator(".workspace > .content").waitFor({ state: "hidden", timeout: 5000 });
+  input = await quickOpen(first);
+  await input.fill("readme");
+  await itemFor(first, "README.md").waitFor();
+  await input.press("Enter");
+  await first.locator(".workspace > .content").waitFor({ state: "visible", timeout: 5000 });
+  assert.equal(await first.locator("[data-terminal-panel].maximized").count(), 0, "the panel stayed maximised");
+  // Kill the terminal again: the Open in Terminal step below expects to start with none.
+  await first.locator("[data-terminal-action=kill]").click();
+  await wait("terminal killed", async () => (await first.locator("[data-terminal-panel] .terminal-tab").count()) === 0);
+  console.log("opening a file un-maximises the terminal panel");
+
   // 6. A file made after the list was cached is found (the list is rebuilt on every open, the old one shown at once).
   await new Promise((r) => setTimeout(r, 2200));
   write(work, "src/latecomer.ts");
@@ -268,15 +283,20 @@ await sandbox.run(async ({ work, work2 }) => {
   await wait("deep.md listed", async () => (await labels(first)).some((l) => l.startsWith("deep.md")));
   await first.keyboard.press("Enter");
   await waitTab(first, "deep.md");
+  // The open file is revealed, so both folders are open: the rename has open folders to carry over.
+  await wait("deep.md revealed in the tree", async () => (await rowNames(first)).includes("deep.md"));
   await row(first, "deepdir").click({ button: "right" });
   await menuItem(first, "Rename...").click();
   await nameBox.waitFor({ timeout: 5000 });
   await nameBox.fill("deeper");
   await nameBox.press("Enter");
-  await first.waitForTimeout(2500); console.log("DBG", fs.readdirSync(work), await first.locator(".toast").allInnerTexts().catch(() => []));
   await wait("folder renamed on disk", async () => fs.existsSync(path.join(work, "deeper", "inner", "deep.md")) && !fs.existsSync(path.join(work, "deepdir")));
   await wait("tab follows the folder rename", async () => (await tabs(first)).some((label) => label.trim() === "deep.md"));
-  fs.rmSync(path.join(work, "deeper"), { recursive: true, force: true });
+  await wait("the renamed folder stays open", async () => (await rowNames(first)).includes("inner") && (await rowNames(first)).includes("deep.md"));
+  // Collapse it first: an open folder is watched, and on Windows a watched folder can't be removed.
+  await row(first, "deeper").click();
+  await wait("deeper collapsed", async () => !(await rowNames(first)).includes("inner"));
+  fs.rmSync(path.join(work, "deeper"), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   await wait("deeper gone", async () => !(await rowNames(first)).includes("deeper"));
   console.log("a folder can be renamed while a file below it is open, and the tab follows");
 
