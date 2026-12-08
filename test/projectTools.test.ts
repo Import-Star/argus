@@ -1,0 +1,142 @@
+import assert from "node:assert/strict";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { describe, it } from "node:test";
+import { projectThreads, reportBody, reportMessage, shouldReport, type ThreadHost, type ThreadSession } from "../chat/daemon/projects.ts";
+import type { OpenOptions } from "../src/chat/daemonProtocol.ts";
+import { addThread, createProject, listThreads, readThread } from "../src/services/argusProjects.ts";
+
+function setup() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "argus-tools-"));
+  const folder = path.join(root, "acme");
+  fs.mkdirSync(folder);
+  const project = createProject({ name: "Acme", goal: "", folders: [folder] }, root);
+  const opened: OpenOptions[] = [];
+  const sent: string[] = [];
+  const named: string[] = [];
+  const live = new Map<string, ThreadSession>();
+  const host: ThreadHost = {
+    live: (id) => live.get(id),
+    open: (options) => {
+      opened.push(options);
+      return { meta: { status: "idle" }, send: (text) => sent.push(text), syncName: (name) => named.push(name) };
+    }
+  };
+  const base = { claudePath: "claude", env: {}, hiddenModels: [], idleMinutes: 60, textOnly: true, chrome: true, model: "opus", effort: "max" } as unknown as OpenOptions;
+  return { root, folder, project, opened, sent, named, live, tools: projectThreads(base, host, () => project, root) };
+}
+
+describe("project conversation tools", () => {
+  it("starts a thread in a project folder and refuses another folder", async () => {
+    const { root, folder, project, opened, sent, named, tools } = setup();
+    assert.match(await tools.start({ title: "Elsewhere", prompt: "x", folder: os.tmpdir() }), /not one of the project's folders/);
+    assert.equal(opened.length, 0);
+    await tools.start({ title: "Fix it", prompt: "Fix the bug", model: "haiku" });
+    const [id] = listThreads(project.id, root);
+    assert.equal(opened[0].sessionId, id);
+    assert.equal(opened[0].cwd, folder);
+    assert.equal(opened[0].model, "haiku");
+    assert.equal(opened[0].resume, false);
+    assert.deepEqual(sent, ["Fix the bug"]);
+    assert.deepEqual(named, ["Fix it"]);
+    assert.equal(opened[0].textOnly, true);
+    assert.equal(opened[0].chrome, true);
+    assert.deepEqual(readThread(project.id, id, root), { title: "Fix it", cwd: folder, model: "haiku", effort: opened[0].effort });
+  });
+
+  it("resumes a thread the daemon has closed and rejects an unknown id", async () => {
+    const { root, project, opened, sent, tools } = setup();
+    await tools.start({ title: "Fix it", prompt: "go", model: "haiku" });
+    const [id] = listThreads(project.id, root);
+    const effort = opened[0].effort;
+    opened.length = 0;
+    await tools.message(id, "also add a test");
+    assert.equal(opened[0].resume, true);
+    assert.equal(opened[0].model, "haiku");
+    assert.equal(opened[0].effort, effort);
+    assert.deepEqual(sent.at(-1), "also add a test");
+    assert.match(await tools.message("nope", "hi"), /not a thread of this project/);
+  });
+
+  it("resumes a thread started outside the tools with the project's model and effort", async () => {
+    const { root, folder, project, opened, tools } = setup();
+    project.threadModel = "haiku";
+    project.threadEffort = "low";
+    addThread(project.id, "s1", { cwd: folder }, root);
+    await tools.message("s1", "hi");
+    assert.equal(opened[0].model, "haiku");
+    assert.equal(opened[0].effort, "low");
+  });
+
+  it("runs a thread in the project's own spelling of the folder and lists its live title", async () => {
+    const { folder, opened, tools, live } = setup();
+    await tools.start({ title: "Fix it", prompt: "go", folder: `${folder}${path.sep}` });
+    assert.equal(opened[0].cwd, folder);
+    const [, id] = (await tools.list()).match(/^- (\S+) "Fix it"/) ?? [];
+    live.set(id, { meta: { status: "idle", title: "Renamed" }, lastMessage: "Done", send: () => {}, syncName: () => {} });
+    assert.match(await tools.list(), /"Renamed" \(idle\): Done/);
+  });
+
+  it("refuses an id that points outside the threads folder", async () => {
+    const { root, project, opened, tools } = setup();
+    const before = fs.readFileSync(path.join(root, project.id, "project.json"), "utf8");
+    assert.match(await tools.message("../project", "hi"), /not a thread of this project/);
+    assert.equal(opened.length, 0);
+    assert.equal(fs.readFileSync(path.join(root, project.id, "project.json"), "utf8"), before);
+  });
+
+  it("leaves no thread behind when the session fails to open", async () => {
+    const { root, project } = setup();
+    const failing = projectThreads({} as OpenOptions, { live: () => undefined, open: () => { throw new Error("claude not found"); } }, () => project, root);
+    await assert.rejects(failing.start({ title: "Fix it", prompt: "go" }), /claude not found/);
+    assert.deepEqual(listThreads(project.id, root), []);
+  });
+
+  it("says when a message only queued, and won't resume in a folder the project dropped", async () => {
+    const { root, folder, project, opened, live, tools } = setup();
+    addThread(project.id, "s1", { cwd: folder }, root);
+    live.set("s1", { meta: { status: "needs-you" }, send: () => {}, syncName: () => {} });
+    assert.match(await tools.message("s1", "hi"), /^Queued.*waiting on an approval/);
+    live.set("s1", { meta: { status: "working" }, send: () => {}, syncName: () => {} });
+    assert.match(await tools.message("s1", "hi"), /^Queued.*working/);
+    live.clear();
+    addThread(project.id, "s2", { cwd: os.tmpdir() }, root);
+    assert.match(await tools.message("s2", "hi"), /not one of the project's folders/);
+    assert.equal(opened.length, 0);
+  });
+});
+
+describe("thread reports", () => {
+  const idle = { reportTurn: true, status: "idle", backgroundTasks: 0 };
+
+  it("reports only a finished turn the conversation started", () => {
+    assert.equal(shouldReport(idle), true);
+    assert.equal(shouldReport({ ...idle, reportTurn: false }), false);
+    assert.equal(shouldReport({ ...idle, backgroundTasks: 1 }), false);
+    assert.equal(shouldReport({ ...idle, status: "needs-you" }), false);
+    assert.equal(shouldReport({ ...idle, status: "error" }), true);
+  });
+
+  it("says why a failed or silent turn has no message", () => {
+    assert.equal(reportBody({ status: "idle", text: " Done. " }), "Done.");
+    assert.match(reportBody({ status: "error", error: "spawn failed" }), /stopped with an error: spawn failed/);
+    assert.match(reportBody({ status: "error", text: "Looking.", error: "exit 1" }), /error: exit 1\. Its last message: Looking\./);
+    assert.match(reportBody({ status: "idle" }), /ended without a message/);
+  });
+
+  it("holds off while an earlier turn's result is still coming, and reports a stopped thread at once", () => {
+    assert.equal(shouldReport({ ...idle, turnsOpen: 1 }), false);
+    assert.equal(shouldReport({ ...idle, status: "ended", backgroundTasks: 1 }), true);
+    assert.match(reportBody({ status: "ended", text: "Half done." }), /stopped before.*Half done\./);
+  });
+
+  it("declares the thread's own permission class and never sends a prompting thread's text to a bypass conversation", () => {
+    const origin = (thread: string, conversation: string) => reportMessage("t1", "Fix it", "Done.\n", thread, conversation).origin as { fromMode: string } | undefined;
+    assert.equal(origin("bypassPermissions", "default")?.fromMode, "bypass");
+    assert.equal(origin("default", "default")?.fromMode, "prompting");
+    assert.equal((origin("default", "bypassPermissions") as unknown as { kind: string }).kind, "task-notification");
+    assert.doesNotMatch(reportMessage("t1", "Fix it", "Done.", "default", "bypassPermissions").text, /Done\./);
+    assert.equal(reportMessage("t1", "Fix it", "Done.\n", "default", "default").text, 'Report from thread "Fix it":\n\nDone.');
+  });
+});

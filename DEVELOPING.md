@@ -563,9 +563,10 @@ src/providers/
   AttentionNotifier.ts            notifications when a session needs you or finishes
   SettingsTab.ts                  the Settings tab: package.json settings in, user-level edits out
   PluginsTab.ts                   the Plugins tab: marketplace and installed plugins, install/update/uninstall
+  ProjectsTab.ts                  the Projects tab: projects and their threads grouped by state; also registers the project label chip on board cards and feeds the project conversation's Overview pane (`overviewFor`, re-pushed on its `onDidChangeOverview` when sessions, project files, instructions or notes change; `setThreadArchived` and `openSettings` back its resolve and Project settings buttons); `projectOf` gives the Sessions tab each card's project for group by project
   UsageStatusBar.ts               Claude plan usage status bar item
 src/services/
-  SessionStore.ts                 merges hook records + Claude Code's session registry into cards and columns
+  SessionStore.ts                 merges hook records + Claude Code's session registry into cards and columns; `cardsFor(ids)` builds cards outside the window scope, which the Projects tab needs
   TranscriptIndex.ts              reads transcripts incrementally for per-card token use and transcript search
   HookInstaller.ts                edits ~/.claude/settings.json, copies the hook script
   GhPrSyncService.ts              PR state through the gh CLI, exposed to plugins as api.prs
@@ -574,6 +575,11 @@ src/services/
   chatDetails.ts                  plugin sections for the chat Details pane (registerChatDetails)
   chatExtensions.ts               plugin scripts that run in the chat webview (registerChatExtension)
   search.ts                       Argus search over chats and plugin items (registerSearchSource)
+  argusProjects.ts                projects on disk (~/.claude/argus/projects): project.json, instructions, notes, threads; no vscode import; `threadSetup` resolves a thread's model, effort and permission mode (thread, then project, then Claude Code); `paused` is checked by the daemon tools, `reportBack` and `ChatManager.openInProject`; tested modules import siblings with a `.ts` extension
+  claudeSettings.ts               model, effort, permission mode and Remote Control read from Claude Code's settings files; shared by the host and the daemon
+  threadWorktree.ts               `createThreadWorktree` (git worktree add through `execFile`, for `start_thread` when a project's `worktrees` is on) and `worktreeSlug`; no vscode import
+  projectOverview.ts              `threadGroups` (the rows the Projects tab and the Overview pane both draw) and `buildOverview` (goal, folders, instructions length, notes); no vscode import
+  projectThreads.ts               thread state groups for the Projects tab (`threadGroup` shows a thread idle over a week as Resolved, computed at render) and the in-memory session-to-project index; no vscode import
   importChats.ts                  builds session records from existing Claude Code transcripts (Import Existing Claude Chats)
   PrLinkParser.ts                 PR URL parsing, exposed as api.prs.parse
   UsageService.ts                 Claude plan usage, reads from Anthropic's OAuth endpoint
@@ -585,11 +591,13 @@ hooks/session-tracker.ts         runs inside Claude Code hooks, writes session J
 media/host.js, styles.css        Control Center webview shell: tab switching, shared CSS classes, timers
 media/sessions.js                the Sessions tab: board, search, keyboard shortcuts, multi-select
 media/settings.js, settings.css  the Settings tab
+media/projects.js, projects.css  the Projects tab
 media/welcome.js                 Welcome page buttons
 media/search.js, search.css      the search overlay, loaded by the Control Center and bundled into the chat webview
 chat/host/ChatSession.ts         window-side stand-in for a chat: forwards its calls to the daemon
 chat/host/daemonClient.ts        the window's connection to the daemon: spawn, hello, reconnect
 chat/daemon/AgentSession.ts      the session that runs the Agent SDK query
+chat/daemon/projects.ts          the project conversation's thread tools: start_thread, list_threads, message_thread; the daemon opens threads itself, with no window; `shouldReport` is the rule for when a thread's turn reports to the conversation (`reportBack` in `server.ts` sends it); the session's `reportTurn` is set when the conversation's message starts its turn and kept until a report is sent, so a message you type never cancels it; `reportBack` runs on the `meta` event before the idle and restart checks, on a result and when a thread is stopped (`closeSession`), not when background tasks change (the CLI starts a notification turn that ends the work), and also reports an error; `openTurns` holds a report back while an interrupted turn's result is still due; `reportMessage` sets `fromMode` from the thread, never the conversation, and withholds the text from a bypass conversation
 chat/daemon/server.ts            socket server, idle rule, restart when idle
 chat/daemon/main.ts              daemon entry point
 chat/webview/                    the chat UI (Preact), bundled by scripts/build-chat.mjs
@@ -597,6 +605,9 @@ src/chat/                        chat pieces the window uses: local slash comman
 src/diffReview/                  diff review
 src/services/claudeSetup.ts      finds, installs and updates Claude Code
 src/chat/daemonProtocol.ts       message format between a window and the daemon
+src/chat/protocol.ts             also holds `EFFORT_LEVELS` and `PERMISSION_MODE_CHOICES`, the lists the chat pickers and the Projects tab Settings share
+chat/webview/components/OverviewPane.tsx  the project conversation's side pane (Threads, Context, Details tabs) from the `overview` host message, which only a project conversation gets; it stays out of the daemon protocol
+src/chat/projectPrompt.ts        the text appended to the system prompt of a chat that belongs to a project
 ```
 
 Data flow: Claude Code fires a hook, `session-tracker` writes `~/.claude/argus/sessions/<id>.json`,

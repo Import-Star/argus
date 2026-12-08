@@ -27,6 +27,11 @@ example `Ubuntu`): Argus then runs `wsl.exe -d <distro> -- docker` and maps its 
 
 **Scheduled** and **Archived** show as a thin strip until you click them open.
 
+**Needs you** lists cards by what they need from you: a tool waiting for approval first, then a question, then an
+interrupted session, then a finished turn that wrote or edited a file or opened a PR, then a finished turn that only
+replied in text. Within each of those, the newest is first. A turn whose files were all written by sub-agents counts
+as a text reply.
+
 - The activity bar badge counts sessions that need you. A status bar item shows how many there are and the longest
   wait; click it to jump to one (or run **Argus: Sessions Needing You**).
 - Open a session from its card: it opens in [Argus chat](chat.md), resuming the session.
@@ -58,6 +63,7 @@ example `Ubuntu`): Argus then runs `wsl.exe -d <distro> -- docker` and maps its 
 | `Esc` | Clear the selection |
 | `n` | New chat |
 | `g` | Group by repo (Control Center) |
+| `p` | Group by project (Control Center, once a chat is in a project) |
 
 ## Archiving
 

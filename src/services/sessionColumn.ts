@@ -83,6 +83,21 @@ export function columnFor(
   return "idle";
 }
 
+// Where a card sits in "Needs you", lowest first: a tool waiting for approval, a question, a turn cut short, a
+// finished turn that made something (a file or a PR), then a finished turn that only replied in text.
+export function needsYouRank(record: Pick<SessionRecord, "state" | "producedAt" | "lastPromptAt">, interrupted: boolean): number {
+  if (record.state === "permission") {
+    return 0;
+  }
+  if (record.state === "question") {
+    return 1;
+  }
+  if (interrupted) {
+    return 2;
+  }
+  return (record.producedAt ?? -1) >= (record.lastPromptAt ?? 0) ? 3 : 4;
+}
+
 // A finished reply in a chat in front of you counts as read; permissions and questions still need you.
 export function seenReplies(
   cards: readonly { column: SessionColumn; record: Pick<SessionRecord, "sessionId" | "state"> }[],

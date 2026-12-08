@@ -32,7 +32,8 @@ running there warns you first, since two processes would write to one transcript
 - **Rewind to here** restores files and the conversation to a message. **Fork from here** starts a new chat from it.
 - Cmd/Ctrl+F searches the transcript, folded tool output included.
 - **Ask aside** (Cmd/Ctrl+;) asks a side question without adding it to the transcript. It's answered from the
-  conversation so far, using only read-only tools (Read, Grep, Glob), and changes nothing.
+  conversation so far, using only read-only tools (Read, Grep, Glob), and changes nothing. It can read the chat's
+  `/add-dir` folders and, in a project chat, the project's other folders and notes.
 - While Claude is working, a message you send is queued. Queued messages can be edited, reordered, removed or sent now
   (**Send now** interrupts Claude and sends it next). Esc stops the current turn.
 - Start a message with `!` to run a shell command in the chat's folder. Tab completes it from earlier commands, Esc
@@ -57,7 +58,13 @@ running there warns you first, since two processes would write to one transcript
   `cdn.tailwindcss.com`, and inline `onclick=` attributes don't run. A button in the widget can call
   `argus.send(text)` to put text in the message box, or `argus.send(text, { append: true })` to add it on a new
   line after what's there; you still press send. Clicking a link in the widget opens it in
-  your browser. The widget uses your theme's `--vscode-*` colours and font, grows up to 600px tall and scrolls past that. **Show source** shows its HTML.
+  your browser, and a `#id` link scrolls to that part of the widget. The widget uses your theme's `--vscode-*` colours and font, grows up to 600px tall (Claude can set a taller limit per widget) and scrolls past that. **Full screen** fills the chat panel with
+  it (Esc closes it) and **Show source** shows its HTML. Claude can keep a widget up to date while it works: showing it again
+  under the same name redraws the card where it is, and `update_html` sends it data, which the widget reads with
+  `argus.onUpdate(fn)`. Updates are replayed when the chat reloads.
+  By default Claude uses a widget only when interacting with it helps. Turn on `argus.chat.preferWidgets` to have it
+  show one whenever a visual explains something better than text (a comparison, timeline, status or step-by-step
+  flow). The setting applies to new chats; an existing chat keeps the instructions it started with.
 
 ## Details pane
 
@@ -68,6 +75,8 @@ The details pane beside a chat shows:
 - The worktrees linked to the session, and its PRs.
 - Plan usage and context, background shells, monitors and agents (with their output and a stop button).
 - Sections added by [plugins](../plugins/writing.md#chat-details).
+
+A project's conversation shows this under the **Details** tab of its [Overview pane](projects.md#overview-pane).
 
 ## Workflow pane
 

@@ -9,6 +9,7 @@ import { AttentionStatusBar } from "./providers/AttentionStatusBar";
 import { ControlCenter } from "./providers/ControlCenter";
 import { SessionTreeProvider } from "./providers/SessionTreeProvider";
 import { createPluginsTab } from "./providers/PluginsTab";
+import { createProjectsTab } from "./providers/ProjectsTab";
 import { createSessionsTab } from "./providers/SessionsTab";
 import { createSettingsTab } from "./providers/SettingsTab";
 import { ComposeMonitor } from "./services/ComposeMonitor";
@@ -21,6 +22,7 @@ import { KeepAwake } from "./services/KeepAwake";
 import { chooseKeepAwakeMode } from "./services/keepAwakeMode";
 import { registerClaudeSetup } from "./services/claudeSetup";
 import { findChats, readChat, writeChats } from "./services/importChats";
+import { registerProjectCommands } from "./services/projectCommands";
 import { newChat, openSession, openWorktree, routeChatsTo, routeCloseTo } from "./services/openSession";
 import { PluginHost, PLUGINS_DIR } from "./services/PluginHost";
 import { renameSessionPrompt, SessionStore, SESSIONS_DIR } from "./services/SessionStore";
@@ -103,6 +105,10 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
     pluginSections: (card) => chatDetails.sectionsFor(card),
     pluginAction: (sessionId, key, itemId, value) => chatDetails.action(sessionId, key, itemId, value),
     onDidChangePluginSections: (listener) => chatDetails.onDidChange(listener),
+    projectOverview: (sessionId) => projectsTab.overviewFor(sessionId),
+    onDidChangeProjectOverview: (listener) => projectsTab.onDidChangeOverview(listener),
+    setThreadArchived: (sessionId, archived) => projectsTab.setThreadArchived(sessionId, archived),
+    openProjectSettings: (projectId) => projectsTab.openSettings(projectId),
     composeProjects: (record) => compose.forSession(record),
     onDidChangeCompose: compose.onDidChange,
     chatExtensions,
@@ -114,9 +120,28 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   registerDiffReview(context, chat);
   const tracking = new TrackingMonitor(context);
   context.subscriptions.push(tracking);
-  const sessionsTab = createSessionsTab(context.extensionUri, sessions, chips, archiveCleanup, chat, tracking);
+  const projectsTab = createProjectsTab(context.extensionUri, sessions, archiveCleanup, chips, chat);
+  const sessionsTab = createSessionsTab(context.extensionUri, sessions, chips, archiveCleanup, chat, tracking, projectsTab.projectOf, projectsTab.boardCards);
   const sessionsTabHandle = api.registerTab(sessionsTab.tab);
   sessionsTab.attach(sessionsTabHandle);
+
+  let projectsTabHandle: ReturnType<typeof api.registerTab> | undefined;
+  const applyProjectsSetting = () => {
+    const on = vscode.workspace.getConfiguration("argus").get("projects.enabled", false);
+    if (on && !projectsTabHandle) {
+      projectsTabHandle = api.registerTab(projectsTab.tab);
+      projectsTab.attach(projectsTabHandle);
+    } else if (!on) {
+      projectsTabHandle?.dispose();
+      projectsTabHandle = undefined;
+    }
+  };
+  applyProjectsSetting();
+  context.subscriptions.push(
+    vscode.workspace.onDidChangeConfiguration((event) => event.affectsConfiguration("argus.projects.enabled") && applyProjectsSetting()),
+    { dispose: () => projectsTabHandle?.dispose() },
+    ...projectsTab.disposables
+  );
 
   const settingsTab = createSettingsTab(context);
   const settingsTabHandle = api.registerTab(settingsTab.tab);
@@ -185,6 +210,7 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   registerClaudeSetup(context);
   chat.apply();
   register("argus.chat.new", () => chat.host?.open());
+  registerProjectCommands(context, chat);
   register("argus.chat.openGrid", () => chat.host?.openGrid());
   register("argus.chat.copyLink", (context) => vscode.env.clipboard.writeText((context as { url: string }).url));
   register("argus.chat.copyLinkText", (context) => vscode.env.clipboard.writeText((context as { text: string }).text));

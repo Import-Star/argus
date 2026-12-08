@@ -316,8 +316,10 @@
               "id": "toolu_widget_1",
               "name": "mcp__argus__show_html",
               "input": {
+                "id": "temp",
                 "title": "Celsius to Fahrenheit",
-                "html": "<style>button{background:var(--vscode-button-background);color:var(--vscode-button-foreground);border:0;padding:4px 10px;border-radius:4px}</style>\n<label>Celsius <input id=\"c\" type=\"range\" min=\"-20\" max=\"50\" value=\"21\"></label>\n<p id=\"out\"></p>\n<button id=\"pick\">Use this value</button>\n<script>\nconst c = document.getElementById(\"c\"), out = document.getElementById(\"out\");\nconst show = () => (out.textContent = `${c.value} °C = ${(c.value * 9 / 5 + 32).toFixed(1)} °F`);\nc.addEventListener(\"input\", show);\nshow();\ndocument.getElementById(\"pick\").addEventListener(\"click\", () => argus.send(`Use ${out.textContent}`));\n</script>"
+                "maxHeight": 3000,
+                "html": "<style>button{background:var(--vscode-button-background);color:var(--vscode-button-foreground);border:0;padding:4px 10px;border-radius:4px}</style>\n<label>Celsius <input id=\"c\" type=\"range\" min=\"-20\" max=\"50\" value=\"21\"></label>\n<p id=\"out\"></p>\n<p id=\"upd\"></p>\n<button id=\"pick\">Use this value</button>\n<script>\nconst c = document.getElementById(\"c\"), out = document.getElementById(\"out\");\nconst show = () => (out.textContent = `${c.value} °C = ${(c.value * 9 / 5 + 32).toFixed(1)} °F`);\nc.addEventListener(\"input\", show);\nshow();\ndocument.getElementById(\"pick\").addEventListener(\"click\", () => argus.send(`Use ${out.textContent}`));\nargus.onUpdate((data) => (document.getElementById(\"upd\").textContent = `Update: ${data.step}`));\n</script>"
               }
             }
           ]
@@ -344,6 +346,60 @@
                   "text": "Shown in the chat."
                 }
               ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "sdk",
+      "sessionId": "11111111-0000-4000-8000-000000000001",
+      "message": {
+        "session_id": "11111111-0000-4000-8000-000000000001",
+        "parent_tool_use_id": null,
+        "type": "assistant",
+        "uuid": "00000000-0000-4000-8000-000000000311",
+        "message": {
+          "role": "assistant",
+          "model": "claude-sonnet-5",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_widget_upd1",
+              "name": "mcp__argus__update_html",
+              "input": {
+                "id": "temp",
+                "data": {
+                  "step": 1
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "sdk",
+      "sessionId": "11111111-0000-4000-8000-000000000001",
+      "message": {
+        "session_id": "11111111-0000-4000-8000-000000000001",
+        "parent_tool_use_id": null,
+        "type": "assistant",
+        "uuid": "00000000-0000-4000-8000-000000000312",
+        "message": {
+          "role": "assistant",
+          "model": "claude-sonnet-5",
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "toolu_widget_upd2",
+              "name": "mcp__argus__update_html",
+              "input": {
+                "id": "temp",
+                "data": {
+                  "step": 2
+                }
+              }
             }
           ]
         }

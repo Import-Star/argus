@@ -69,6 +69,27 @@ describe("session-tracker hook", () => {
     fire({ hook_event_name: "Stop", transcript_path: transcript });
     assert.equal(saved().title, "Mine");
   });
+  it("notes when the turn wrote a file or opened a PR, and not when it only read", () => {
+    fire({ hook_event_name: "UserPromptSubmit", prompt: "hi" });
+    fire({ hook_event_name: "PreToolUse", tool_name: "Read", tool_input: { file_path: "a.ts" } });
+    assert.equal(saved().producedAt, undefined);
+    fire({ hook_event_name: "PreToolUse", tool_name: "Edit", tool_input: { file_path: "a.ts" } });
+    const edited = saved().producedAt as number;
+    assert.ok(edited >= (saved().lastPromptAt as number));
+    fire({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "gh pr list" }, tool_response: { stdout: "https://github.com/acme/app/pull/1\n" } });
+    assert.equal(saved().producedAt, edited);
+    fire({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "gh pr create --fill" }, tool_response: { stdout: "https://github.com/acme/app/pull/2\n" } });
+    assert.ok((saved().producedAt as number) >= edited);
+  });
+  it("keeps a question a question when its permission request follows", () => {
+    const question = { tool_name: "AskUserQuestion", tool_input: { questions: [{ question: "Blue or green?" }] } };
+    fire({ hook_event_name: "UserPromptSubmit", prompt: "hi" });
+    fire({ hook_event_name: "PreToolUse", ...question });
+    fire({ hook_event_name: "PermissionRequest", ...question });
+    fire({ hook_event_name: "Notification", notification_type: "permission_prompt" });
+    assert.equal(saved().state, "question");
+    assert.equal(saved().pending, "Blue or green?");
+  });
   it("lists the PRs a sub-agent or workflow agent opens for the parent session", () => {
     fire({ hook_event_name: "UserPromptSubmit", prompt: "hi" });
     const pr = (n: number, agent_type: string) => ({

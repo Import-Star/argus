@@ -2,6 +2,70 @@
 
 First public release.
 
+## 0.26.0
+
+### Highlights
+
+- **Projects (alpha).** Turn on `argus.projects.enabled` to group chats under a project with a shared goal,
+  instructions, notes and folders. A project conversation starts threads for you, hears back when each one finishes,
+  and can give each thread its own git worktree.
+
+  ![The Projects tab with a project's actions and a thread ready for review](media/whats-new/0.26.0-projects.png)
+
+- **Ask Claude for more widgets.** Turn on `argus.chat.preferWidgets` and Claude shows a widget for comparisons,
+  timelines, status and step-by-step flows, not only for things you interact with.
+
+### Changes
+
+- Add `argus.chat.preferWidgets`: when on, Claude shows a widget whenever a visual explains something better than text, not only for things you interact with.
+- Add projects: **Argus: New Project**, **New Chat in Project** and **Edit Project Instructions** start chats that share a goal, instructions, shared notes and folders. Argus chats now need a restart of the chat background process once after updating (the protocol changed), which the existing "Restart Now" prompt covers.
+- Notes in a project's `memory` folder are written without asking, unless the path goes through a symlink out of the folder. A fork of a project chat stays in the project.
+- Side questions (`/btw`) in a chat can now read the chat's extra folders, including a project's other folders and notes folder, and `/add-dir` folders.
+- A project chat whose first folder is missing now shows a warning naming it instead of failing with a misleading binary error.
+- Add a Projects tab to the Control Center: pick a project to see its chats grouped as Ready for review, Waiting on you, Working, Idle and Resolved, start a chat, edit its instructions, open its notes and change its name, goal, folders and models. Chats in a project now show a project label on their Sessions board card.
+- Add **Argus: Open Project Conversation**: a chat for a project with `start_thread`, `list_threads` and `message_thread` tools, run without asking. It starts chats in the project's folders from Argus's background process, so they keep running when the window closes.
+  A thread keeps the model and effort it started with when resumed (the project's thread model and effort for chats started from the Projects tab or forked), and its title becomes its Claude Code name.
+  `list_threads` shows a thread's current title and its last message, and a thread's file keeps the model, effort and title you change in the chat. A thread nobody has opened that is waiting on an approval, with no message queued and no background task, no longer holds back an Argus update; `message_thread` or opening it resumes it. `message_thread` says when it only queued the message.
+- A project thread now reports back: when a turn the project conversation started ends or fails with no background task running, Argus sends the thread's last message to the conversation, even with no window open (it reopens the conversation in the background). Turns you type into a thread yourself don't report. The transcript shows a report as one line. A report carries the thread's own permission mode; a bypass conversation gets a fixed note instead of a prompting thread's text. A thread you stop reports that it was stopped. A report waits for the turn that handles a finished background task. A conversation reopened in the background keeps the model, effort, permission mode and folders it had until Argus's background process restarts. A failed turn's report carries the error and the thread's last message. A thread that crashes during a background task, restarts for a Chrome or folder change, or has a message folded into a running turn still reports, and the bypass note no longer takes shell output you were holding.
+- The project conversation's Overview pane lists its threads by state; press one to open it. The Sessions board gets **by project** (`p`) beside **by repo**, splitting the columns into one row per project.
+- A saved **by project** grouping no longer leaves the board in a single "No project" lane once no card is in a project.
+- Add **Worktree per thread** to a project's Settings. When on, `start_thread` creates a git worktree for the thread on a new `argus/<title>` branch under `<folder>/.claude/worktrees/` and starts the thread there; `.claude/worktrees/` is added to the repo's `info/exclude`, a thread that fails to open removes its worktree and branch, and a folder that isn't the top level of a git repo reports an error and starts nothing.
+- Threads started at the same time with the same title (including from two folders that are the same repo, such as a symlink) each get their own worktree (`fix-it`, `fix-it-2`) instead of the second one failing.
+- The project conversation is now told how to coordinate (one thread per unrelated task, follow-ups to the thread that owns the work, tell you which thread got what, keep to your limits and save your preferences to the project notes), and project threads are told to end each turn with a short report, stop and say what is missing, and work on a new branch.
+- A project's Settings now have a **Thread permission mode** dropdown (`threadPermissionMode`) for threads the conversation starts and **New Chat in Project**, and **Thread effort** is a dropdown instead of a text box. **Your default** still lets threads edit and run commands without asking.
+- A thread idle for more than a week now shows under **Resolved** in the Projects tab until it has new activity.
+- Add **Pause** to the Projects tab: a paused project can't start or message threads, refuses new chats, interrupts working threads and holds back reports until you resume it.
+- Add **Delete** to the Projects tab: after a confirmation it removes the project's folder; its chats stay as ordinary chats.
+- The first time you open a project's conversation, its message box holds a draft asking Claude to propose the first threads. Nothing is sent until you send it.
+- Picking a project in the Projects tab, or clicking the project label on a Sessions board card, now opens the project conversation, with its threads listed in the Overview pane beside it. **Open project conversation** is the tab's main button.
+- The project conversation now has an **Overview** pane beside it with **Threads** (every thread grouped by state, with its state line, folder, PRs and age; press one to open it, **resolve** or **unarchive** in place), **Context** (goal, folders, instructions with their character count out of 16,000, and the notes; press a file to open it) and **Details**. It replaces the Threads section of the Details pane, which was capped at 30.
+- Projects are alpha and off by default: turn them on with the new `argus.projects.enabled` setting.
+- The Sessions board shows a project as its conversation only, under Needs you or Working when any of its threads is.
+
+## 0.25.0
+
+### Highlights
+
+- **Needs you puts the most urgent card first.** A tool waiting for approval comes first, then a question, then an
+  interrupted session, then a finished turn that wrote a file or opened a PR, then a finished turn that only replied
+  in text.
+
+  ![The Needs you column: two approvals, a question, then two finished replies](media/whats-new/0.25.0-needs-you.png)
+
+- **Mark read and archive without hovering.** Every board card shows **archive**, and **mark read** when it has a
+  finished reply you haven't read. Click anywhere else on a card to open its chat.
+- **Widgets that update and go full screen.** Claude can redraw a widget it showed earlier or send it new data, and
+  you can open a widget full screen from its card.
+
+### Changes
+
+- Order **Needs you** by what each card needs: a tool waiting for approval, then a question, then an interrupted session, then a finished turn that wrote a file or opened a PR, then a finished turn that only replied in text.
+- Show **mark read** and **archive** on every board card without hovering, and drop the **open** and **Open chat** buttons: click a card to open its chat.
+- The board's **Always allow** button now shows the rule it will save.
+- Widgets in Argus chat can link to their own sections with `#id` links, and Claude can let a long widget grow taller than 600px before it scrolls.
+- Open a widget full screen from its card.
+- Claude can update a widget it showed earlier, either redrawing it in place or sending it data (`update_html`), e.g. for a status card.
+
 ## 0.24.0
 
 ### Highlights

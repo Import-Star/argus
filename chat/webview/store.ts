@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "preact/hooks";
 import type { Panel } from "../../src/chat/panels";
-import type { CardInfo, ChangeScope, ChatGroup, ChatMeta, FileChange, FileDiff, HostMessage, PermissionRequest, PlanUsage, QueuedMessage, RailSession,SDKMessage, ShellRun, WebviewMessage } from "../../src/chat/protocol";
+import type { CardInfo, ChangeScope, ChatGroup, ChatMeta, FileChange, FileDiff, HostMessage, PermissionRequest, PlanUsage, ProjectOverview, QueuedMessage, RailSession,SDKMessage, ShellRun, WebviewMessage } from "../../src/chat/protocol";
 
 import { noteArrival } from "./backgroundTasks";
 import { EMPTY_REVIEW, type ReviewState } from "./review";
@@ -27,11 +27,14 @@ export interface SessionUi {
   agentConversation?: string;
   textOnly?: boolean;
   draft?: string;
+  overviewTab?: "threads" | "context" | "details";
 }
 
 export interface SessionState {
   meta?: ChatMeta;
   card?: CardInfo;
+  // Set only on a project conversation.
+  overview?: ProjectOverview;
   messages: SDKMessage[];
   permissions: PermissionRequest[];
   fileSuggestions?: { query: string; files: string[] };
@@ -105,6 +108,9 @@ export function dispatch(message: HostMessage): void {
       return;
     case "card":
       updateSession(message.card.sessionId, (session) => ({ ...session, card: message.card }));
+      return;
+    case "overview":
+      updateSession(message.sessionId, (session) => ({ ...session, overview: message.overview }));
       return;
     case "history":
       updateSession(message.sessionId, (session) => ({ ...session, messages: message.messages }));
