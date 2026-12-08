@@ -21,8 +21,11 @@ Everything the [sidebar](sessions-board.md) has, plus:
 - Search through every prompt and reply in each session's transcript, archived sessions included, with the
   matching text shown on the card. It starts at three characters.
 - The sub-agents running in each session, by type.
-- Cards waiting on a permission or question from an Argus chat expand in place: **Allow once**, **Always allow** or
-  **Deny**, or choose an option and **Send answer**. Plan approvals open the chat.
+- Cards waiting on a permission or question from an Argus chat expand in place: **Allow once**, **Always allow** (the
+  button shows the rule it saves) or **Deny**, or choose an option and **Send answer**. For a plan approval, click
+  the card to open the chat.
+- Every card shows **archive**, and **mark read** when it has a finished reply you haven't read. Click anywhere
+  else on a card to open its chat.
 - Multi-select for bulk archiving: ctrl/⌘-click cards, shift-click for a range, or press `x` on the selected card.
   A bar shows how many are picked with **Archive** (or `e`), **Unarchive**, **Select all shown** and **Clear**
   (`Esc`). Worktree and plugin cleanup for the whole batch is offered in one prompt.

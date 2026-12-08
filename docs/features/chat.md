@@ -57,7 +57,13 @@ running there warns you first, since two processes would write to one transcript
   `cdn.tailwindcss.com`, and inline `onclick=` attributes don't run. A button in the widget can call
   `argus.send(text)` to put text in the message box, or `argus.send(text, { append: true })` to add it on a new
   line after what's there; you still press send. Clicking a link in the widget opens it in
-  your browser. The widget uses your theme's `--vscode-*` colours and font, grows up to 600px tall and scrolls past that. **Show source** shows its HTML.
+  your browser, and a `#id` link scrolls to that part of the widget. The widget uses your theme's `--vscode-*` colours and font, grows up to 600px tall (Claude can set a taller limit per widget) and scrolls past that. **Full screen** fills the chat panel with
+  it (Esc closes it) and **Show source** shows its HTML. Claude can keep a widget up to date while it works: showing it again
+  under the same name redraws the card where it is, and `update_html` sends it data, which the widget reads with
+  `argus.onUpdate(fn)`. Updates are replayed when the chat reloads.
+  By default Claude uses a widget only when interacting with it helps. Turn on `argus.chat.preferWidgets` to have it
+  show one whenever a visual explains something better than text (a comparison, timeline, status or step-by-step
+  flow). The setting applies to new chats; an existing chat keeps the instructions it started with.
 
 ## Details pane
 

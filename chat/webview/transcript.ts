@@ -1,4 +1,5 @@
-import { REVIEW_PROMPT_START, SHOW_HTML_TOOL, THREAD_REPORT_START, type SDKMessage } from "../../src/chat/protocol";
+import { REVIEW_PROMPT_START, SHOW_HTML_TOOL, THREAD_REPORT_START, UPDATE_HTML_TOOL, type SDKMessage } from "../../src/chat/protocol";
+import { widgetCall, type WidgetCard } from "./htmlWidget";
 import { findingsFromText } from "./findings";
 import { isPlainOutput } from "../../src/chat/commandOutput";
 import { cleanUserText, splitShell } from "../../src/chat/conversationText";
@@ -45,7 +46,7 @@ export type Item =
   | { kind: "agent"; id: string; toolUseId: string; subagentType: string; description: string; taskId?: string; pending: boolean; error?: string }
   | { kind: "workflow"; id: string; toolUseId: string; input: Record<string, unknown> }
   | { kind: "tool"; id: string; name: string; summary: string; pending: boolean; error?: string }
-  | { kind: "html"; id: string; title: string; html: string }
+  | WidgetCard
   | { kind: "findings"; id: string; level?: string; findings: Finding[]; pending: boolean; error?: string }
   | { kind: "answers"; id: string; pairs: Answer[]; pending: boolean; skipped?: boolean }
   | { kind: "note"; id: string; text: string; tone: "muted" | "error"; reply?: boolean }
@@ -300,6 +301,7 @@ export function buildItems(messages: SDKMessage[]): Item[] {
   let lastCost: number | undefined;
   let humanTurns = 0;
   const tasks: { id?: string; todo: Todo }[] = [];
+  const widgets = new Map<string, WidgetCard>();
 
   const addTool = (id: string, name: string, input: Input) => {
     if (name in LOOKUP_TOOLS) {
@@ -369,8 +371,11 @@ export function buildItems(messages: SDKMessage[]): Item[] {
       items.push(item);
     } else if (name === "Workflow") {
       items.push({ kind: "workflow", id, toolUseId: id, input });
-    } else if (name === SHOW_HTML_TOOL) {
-      items.push({ kind: "html", id, title: str(input.title), html: str(input.html) });
+    } else if (name === SHOW_HTML_TOOL || name === UPDATE_HTML_TOOL) {
+      const card = widgetCall(widgets, id, name === UPDATE_HTML_TOOL, input);
+      if (card) {
+        items.push(card);
+      }
     } else {
       const item: Extract<Item, { kind: "tool" }> = { kind: "tool", id, name, summary: toolSummary(input), pending: true };
       waiting.set(id, (result) => Object.assign(item, { pending: false, error: result.isError ? result.text : undefined }));

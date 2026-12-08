@@ -8,7 +8,7 @@ import { output } from "./log";
 import { searchTerms, snippet } from "./search";
 import { TranscriptIndex, TranscriptRef } from "./TranscriptIndex";
 import { addToGroup, CardGroup, groupCards, GroupOf, pruneGroups, removeFromGroup } from "./sessionGroups";
-import { columnFor, isArchivedManually, isInterrupted, LiveChat, RegistryEntry, seenReplies, withLiveChats } from "./sessionColumn";
+import { columnFor, isArchivedManually, isInterrupted, LiveChat, needsYouRank, RegistryEntry, seenReplies, withLiveChats } from "./sessionColumn";
 import { describeCwd, existingWorktrees, replaceFileSync } from "./paths";
 import { windowFilter } from "./windowScope";
 
@@ -154,7 +154,8 @@ export class SessionStore implements vscode.Disposable {
       .filter((card): card is SessionCard => card !== undefined)
       .sort((a, b) => {
         const byColumn = COLUMN_ORDER.indexOf(a.column) - COLUMN_ORDER.indexOf(b.column);
-        return byColumn !== 0 ? byColumn : (b.record.lastMessageAt ?? b.record.startedAt) - (a.record.lastMessageAt ?? a.record.startedAt);
+        const byRank = byColumn === 0 ? (a.needsYouRank ?? 0) - (b.needsYouRank ?? 0) : 0;
+        return byColumn || byRank || (b.record.lastMessageAt ?? b.record.startedAt) - (a.record.lastMessageAt ?? a.record.startedAt);
       });
 
     // Marking a reply read refreshes again, and that refresh shows the board.
@@ -374,6 +375,7 @@ export class SessionStore implements vscode.Disposable {
       archivedManually,
       prs,
       column,
+      needsYouRank: column === "needs-you" ? needsYouRank(record, interrupted) : undefined,
       usage: record.transcriptPath ? this.transcripts.usage({ sessionId: record.sessionId, transcriptPath: record.transcriptPath }) : undefined,
       timers
     };

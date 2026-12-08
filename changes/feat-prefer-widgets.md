@@ -1,0 +1,1 @@
+- Add `argus.chat.preferWidgets`: when on, Claude shows a widget whenever a visual explains something better than text, not only for things you interact with.

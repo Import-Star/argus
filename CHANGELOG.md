@@ -2,6 +2,30 @@
 
 First public release.
 
+## 0.25.0
+
+### Highlights
+
+- **Needs you puts the most urgent card first.** A tool waiting for approval comes first, then a question, then an
+  interrupted session, then a finished turn that wrote a file or opened a PR, then a finished turn that only replied
+  in text.
+
+  ![The Needs you column: two approvals, a question, then two finished replies](media/whats-new/0.25.0-needs-you.png)
+
+- **Mark read and archive without hovering.** Every board card shows **archive**, and **mark read** when it has a
+  finished reply you haven't read. Click anywhere else on a card to open its chat.
+- **Widgets that update and go full screen.** Claude can redraw a widget it showed earlier or send it new data, and
+  you can open a widget full screen from its card.
+
+### Changes
+
+- Order **Needs you** by what each card needs: a tool waiting for approval, then a question, then an interrupted session, then a finished turn that wrote a file or opened a PR, then a finished turn that only replied in text.
+- Show **mark read** and **archive** on every board card without hovering, and drop the **open** and **Open chat** buttons: click a card to open its chat.
+- The board's **Always allow** button now shows the rule it will save.
+- Widgets in Argus chat can link to their own sections with `#id` links, and Claude can let a long widget grow taller than 600px before it scrolls.
+- Open a widget full screen from its card.
+- Claude can update a widget it showed earlier, either redrawing it in place or sending it data (`update_html`), e.g. for a status card.
+
 ## 0.24.0
 
 ### Highlights

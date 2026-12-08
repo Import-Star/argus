@@ -19,7 +19,7 @@ import { PROJECT_TOOLS, type projectThreads } from "./projects";
 import { projectPrompt } from "../../src/chat/projectPrompt";
 import { addThread, isProjectNote, notesDir, projectOfSession, readInstructions, readMemoryIndex, readThread } from "../../src/services/argusProjects";
 import { uniquePaths } from "../../src/services/paths";
-import { EFFORT_LEVELS, MAX_WIDGET_HEIGHT, SHOW_HTML_TOOL, WIDGET_SCRIPT_HOSTS, type ChatMeta, type ChatStatus, type EffortLevel, type HostMessage, type PermissionDecision, type PermissionMode, type PermissionRequest, type QueuedMessage } from "../../src/chat/protocol";
+import { EFFORT_LEVELS, MAX_WIDGET_HEIGHT, SHOW_HTML_TOOL, UPDATE_HTML_TOOL, WIDGET_SCRIPT_HOSTS, type ChatMeta, type ChatStatus, type EffortLevel, type HostMessage, type PermissionDecision, type PermissionMode, type PermissionRequest, type QueuedMessage } from "../../src/chat/protocol";
 
 export interface AgentSessionOptions {
   sessionId?: string;
@@ -38,6 +38,7 @@ export interface AgentSessionOptions {
   // Turn Remote Control on whenever the process starts (Claude Code's remoteControlAtStartup).
   remoteControlAtStartup?: boolean;
   hiddenModels: string[];
+  preferWidgets?: boolean;
   env: Record<string, string | undefined>;
   log(line: string): void;
   refreshPanel(kind: PanelKind): void;
@@ -45,6 +46,8 @@ export interface AgentSessionOptions {
   newAgent(request: NewAgentRequest): boolean;
   threads?: ReturnType<typeof projectThreads>;
 }
+
+const PREFER_WIDGETS_PROMPT = "When a reply explains a flow, sequence, structure, timeline, status or how numbers relate, show it with the mcp__argus__show_html tool as well as, or instead of, text. Keep short or plain answers as text.";
 
 // The SDK runtime has these, but sdk.d.ts doesn't declare them.
 type RemoteControlQuery = Query & {
@@ -243,6 +246,10 @@ export class AgentSession {
       this.options.additionalDirectories = uniquePaths([...this.options.additionalDirectories, ...membership.project.folders, notesDir(membership.project.id)]);
     }
     const { additionalDirectories } = this.options;
+    const append = [
+      membership && projectPrompt(membership.project, membership.role, readInstructions(membership.project.id), readMemoryIndex(membership.project.id), notesDir(membership.project.id)),
+      this.options.preferWidgets && PREFER_WIDGETS_PROMPT
+    ].filter(Boolean).join("\n\n");
     this.q = query({
       prompt: this.input,
       options: {
@@ -251,12 +258,7 @@ export class AgentSession {
         resume: resume ? this.sessionId : undefined,
         resumeSessionAt: resumeAt,
         // The project conversation passes snapshot: false so edits to its instructions reach it on resume.
-        systemPrompt: membership && {
-          type: "preset",
-          preset: "claude_code",
-          append: projectPrompt(membership.project, membership.role, readInstructions(membership.project.id), readMemoryIndex(membership.project.id), notesDir(membership.project.id)),
-          snapshot: membership.role === "conversation" ? false : undefined
-        },
+        systemPrompt: append ? { type: "preset", preset: "claude_code", append, snapshot: membership?.role === "conversation" ? false : undefined } : undefined,
         enableFileCheckpointing: true,
         sessionId: resume ? undefined : this.sessionId,
         model,
@@ -277,7 +279,7 @@ export class AgentSession {
         // The widget is sandboxed away from the chat, files and network, so there's nothing to approve.
         // Notes are the project's shared memory, so writing one in default mode doesn't ask either.
         canUseTool: (toolName, input, { signal, suggestions, decisionReason, blockedPath, toolUseID }) =>
-          toolName === SHOW_HTML_TOOL || PROJECT_TOOLS.has(toolName) || (membership && EDIT_TOOLS.has(toolName) && typeof input.file_path === "string" && isProjectNote(membership.project.id, input.file_path)) ? Promise.resolve({ behavior: "allow", updatedInput: input }) : this.ask({ toolName, input, suggestions, decisionReason, blockedPath, toolUseId: toolUseID, signal }),
+          toolName === SHOW_HTML_TOOL || toolName === UPDATE_HTML_TOOL || PROJECT_TOOLS.has(toolName) || (membership && EDIT_TOOLS.has(toolName) && typeof input.file_path === "string" && isProjectNote(membership.project.id, input.file_path)) ? Promise.resolve({ behavior: "allow", updatedInput: input }) : this.ask({ toolName, input, suggestions, decisionReason, blockedPath, toolUseId: toolUseID, signal }),
         stderr: (data) => log(`[${this.sessionId}] ${data.trimEnd()}`)
       }
     });
@@ -314,12 +316,15 @@ export class AgentSession {
     );
     const showHtml = tool(
       "show_html",
-      `Show a small interactive HTML/JS widget (a calculator, slider, form or chart) as a card in this chat. Use it only when interacting helps the user more than text, a table or a mermaid diagram. The widget runs in a sandboxed frame with no access to the chat, files or network: fetch/XHR are blocked, and scripts must be inline or load from ${WIDGET_SCRIPT_HOSTS.join(" or ")} (pin a version). Images must be data: URLs. Inline on* attributes like onclick="..." are blocked, so attach handlers with addEventListener in a <script>. argus.send(text) puts text in the user's message box for them to send, replacing what's there; argus.send(text, { append: true }) adds it on a new line instead, so a widget can build up a message over several clicks. The body already uses the chat theme's font and colours. Use the theme's --vscode-* CSS variables for every colour, never hard-coded ones, so the widget reads in light and dark themes: e.g. --vscode-button-background/-foreground, --vscode-input-background/-foreground/-border, --vscode-panel-border, --vscode-descriptionForeground, --vscode-errorForeground. Links already use --vscode-textLink-foreground and open in the user's browser. The card shows up to ${MAX_WIDGET_HEIGHT}px tall and scrolls past that.`,
+      `Show a small interactive HTML/JS widget (a calculator, slider, form or chart) as a card in this chat. ${this.options.preferWidgets ? "" : "Use it only when interacting helps the user more than text, a table or a mermaid diagram. "}The widget runs in a sandboxed frame with no access to the chat, files or network: fetch/XHR are blocked, and scripts must be inline or load from ${WIDGET_SCRIPT_HOSTS.join(" or ")} (pin a version). Images must be data: URLs. Inline on* attributes like onclick="..." are blocked, so attach handlers with addEventListener in a <script>. argus.send(text) puts text in the user's message box for them to send, replacing what's there; argus.send(text, { append: true }) adds it on a new line instead, so a widget can build up a message over several clicks. The body already uses the chat theme's font and colours. Use the theme's --vscode-* CSS variables for every colour, never hard-coded ones, so the widget reads in light and dark themes: e.g. --vscode-button-background/-foreground, --vscode-input-background/-foreground/-border, --vscode-panel-border, --vscode-descriptionForeground, --vscode-errorForeground. Links already use --vscode-textLink-foreground and open in the user's browser; a href="#id" link scrolls to that element instead, so a long widget can have a jump bar or contents. The card shows up to maxHeight px tall (default ${MAX_WIDGET_HEIGHT}) and scrolls past that. Give it an id to change it later: show_html again with the same id redraws that card in place, and update_html sends it data without a redraw. The user can open the card full screen.`,
       {
         title: z.string().min(1).describe("Short name shown on the card."),
-        html: z.string().min(1).describe("An HTML fragment or a full document.")
+        html: z.string().min(1).describe("An HTML fragment or a full document."),
+        id: z.string().min(1).optional().describe("Name for this card, so a later show_html or update_html with the same id changes it instead of adding a new card."),
+        maxHeight: z.number().int().min(120).optional().describe(`How tall the card can grow, in px, before it scrolls. Defaults to ${MAX_WIDGET_HEIGHT}. Raise it for a long report the user reads top to bottom, so it doesn't scroll inside the chat.`)
       },
-      async () => ({ content: [{ type: "text", text: "Shown in the chat." }] })
+      async () => ({ content: [{ type: "text", text: "Shown in the chat." }] }),
+      { alwaysLoad: this.options.preferWidgets }
     );
     const { threads } = this.options;
     const projectTools = projectConversation && threads ? [
@@ -343,7 +348,17 @@ export class AgentSession {
         async ({ threadId, text }) => ({ content: [{ type: "text", text: await threads.message(threadId, text) }] })
       )
     ] : [];
-    return createSdkMcpServer({ name: "argus", tools: [newAgent, showHtml, ...projectTools] });
+    const updateHtml = tool(
+      "update_html",
+      "Send data to a widget shown earlier with show_html and an id, e.g. to move a status card on as work goes. The widget gets it with argus.onUpdate(fn); on a chat reload every earlier update is passed to fn again in order, so draw from the data rather than adding to the page. show_html with the same id clears the updates.",
+      {
+        id: z.string().min(1).describe("The id the widget was shown with."),
+        data: z.any().describe("Any JSON value; passed to the widget's argus.onUpdate handlers.")
+      },
+      async () => ({ content: [{ type: "text", text: "Sent to the widget." }] }),
+      { alwaysLoad: this.options.preferWidgets }
+    );
+    return createSdkMcpServer({ name: "argus", tools: [newAgent, showHtml, updateHtml, ...projectTools] });
   }
 
   // Session-only loops as of the last finished turn; undefined until the first one ends.

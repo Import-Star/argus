@@ -90,6 +90,22 @@ async function widgetSteps(page) {
   await widget.evaluate(() => document.body.insertAdjacentHTML("beforeend", '<a href="https://example.com/docs">docs</a>'));
   await frame.locator("a").click();
   await page.waitForFunction(() => window.__posted.some((message) => message.type === "openUrl" && message.url === "https://example.com/docs"), null, { timeout: 2000 });
+  // maxHeight lets this widget grow past 600px, so a #link inside it has to scroll the transcript.
+  await widget.evaluate(() => document.body.insertAdjacentHTML("beforeend", '<div id="tall"><a href="#end">jump</a><div style="height:1500px"></div><p id="end">end</p></div>'));
+  await page.waitForFunction(() => document.querySelector(".html-widget iframe").getBoundingClientRect().height > 1500, null, { timeout: 2000 });
+  await frame.locator('a[href="#end"]').click();
+  await page.waitForFunction(() => {
+    const frame = document.querySelector(".html-widget iframe");
+    const end = frame.getBoundingClientRect().top + 1500;
+    return end > 0 && end < window.innerHeight;
+  }, null, { timeout: 2000 });
+  await widget.evaluate(() => document.getElementById("tall").remove());
+  // update_html calls in the fixture reach the widget in order, after its script has registered.
+  await frame.locator("#upd", { hasText: "Update: 2" }).waitFor({ timeout: 2000 });
+  await page.locator(".html-widget button", { hasText: "Full screen" }).click();
+  await page.waitForFunction(() => document.querySelector(".html-widget iframe").getBoundingClientRect().height > window.innerHeight - 80, null, { timeout: 2000 });
+  await frame.locator("#c").press("Escape");
+  await page.waitForFunction(() => !document.querySelector(".html-widget.full"), null, { timeout: 2000 });
   // Remote images would let a widget send data out, so none of these may leave the frame.
   const leaks = [];
   page.on("requestfinished", (request) => request.url().startsWith("https://example.com/") && leaks.push(request.url()));
@@ -416,7 +432,7 @@ const SCREENS = [
   { name: "review-markdown", ...CHAT_PAGE, fixture: "review", steps: reviewMarkdownSteps, whatsNew: { file: "0.16.0-review-markdown.png", clip: (page) => [page.locator(".review-rendered table"), page.locator(".review-rendered .review-thread")] }, expect: { overlay: ".review", rendered: ".review-rendered table", changed: ".review-block-add", thread: ".review-rendered .review-thread" } },
   { name: "review-pr", ...CHAT_PAGE, messages: () => [...fixture("review").messages, ...fixture("review-pr").messages], steps: reviewPrSteps, expect: { overlay: ".review", prTab: '.review-tabs [aria-selected="true"]', files: ".review-file", deleted: ".review-k-del", gapCollapsed: ".review-gap", gapExpanded: ".review-line.review-k-ctx" } },
   { name: "grid", ...CHAT_PAGE, whatsNew: { file: "0.17.0-agents.png", clip: (page) => [page.locator(".grid-bar"), page.locator(".grid-tiles")] }, expect: { tiles: ".grid-tile", needsYou: ".grid-tile.needs", summary: ".grid-needs", groupName: ".grid-group", addAgent: ".add-agent.split" } },
-  { name: "board", ...CENTER_PAGE, height: 1200, tab: "sessions", messages: () => fixture("board").messages, steps: boardSteps, expect: { cards: ".row", permission: ".pending-code", question: ".pending-q", columns: ".scol", group: ".row.group", agents: ".row.group .agent", groupPending: ".row.group .agent-pending .pending-code" } },
+  { name: "board", ...CENTER_PAGE, height: 1200, tab: "sessions", messages: () => fixture("board").messages, steps: boardSteps, whatsNew: { file: "0.25.0-needs-you.png", clip: (page) => [page.locator(".scol").first()] }, expect: { cards: ".row", permission: ".pending-code", question: ".pending-q", columns: ".scol", group: ".row.group", agents: ".row.group .agent", groupPending: ".row.group .agent-pending .pending-code" } },
   { name: "workflow", ...CHAT_PAGE, steps: workflowSteps, expect: { card: ".wf-card", pane: ".wf-pane", phases: ".wf-column", failed: ".wf-agent-failed", detail: ".wf-detail" } },
   { name: "workflow-conversation", ...CHAT_PAGE, fixture: "workflow", steps: workflowConversationSteps, expect: { conversation: ".wf-conversation", user: ".wf-conversation .tr-user", bash: ".wf-conversation .tr-bash-cmd" } },
   { name: "findings", ...CHAT_PAGE, steps: findingsSteps, expect: { card: ".tr-finding", file: ".tr-finding-file", severity: ".tr-sev", rows: ".tr-finding-rows dt", actions: ".tr-finding-actions button" } },

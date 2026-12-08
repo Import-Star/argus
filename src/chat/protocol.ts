@@ -23,6 +23,7 @@ export const THREAD_REPORT_START = "Report from thread";
 export const threadReportText = (title: string, body: string) => `${THREAD_REPORT_START} "${title}":\n\n${body}`;
 
 export const SHOW_HTML_TOOL = "mcp__argus__show_html";
+export const UPDATE_HTML_TOOL = "mcp__argus__update_html";
 export const WIDGET_SCRIPT_HOSTS = ["https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net", "https://unpkg.com", "https://cdn.tailwindcss.com"];
 export const MAX_WIDGET_HEIGHT = 600;
 
