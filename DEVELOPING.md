@@ -106,10 +106,10 @@ src/services/
   chatDetails.ts                  plugin sections for the chat Details pane (registerChatDetails)
   chatExtensions.ts               plugin scripts that run in the chat webview (registerChatExtension)
   search.ts                       Argus search over chats and plugin items (registerSearchSource)
-  argusProjects.ts                projects on disk (~/.claude/argus/projects): project.json, instructions, notes, threads; no vscode import; tested modules import siblings with a `.ts` extension
+  argusProjects.ts                projects on disk (~/.claude/argus/projects): project.json, instructions, notes, threads; no vscode import; `threadSetup` resolves a thread's model, effort and permission mode (thread, then project, then Claude Code); `paused` is checked by the daemon tools, `reportBack` and `ChatManager.openInProject`; tested modules import siblings with a `.ts` extension
   claudeSettings.ts               model, effort, permission mode and Remote Control read from Claude Code's settings files; shared by the host and the daemon
   threadWorktree.ts               `createThreadWorktree` (git worktree add through `execFile`, for `start_thread` when a project's `worktrees` is on) and `worktreeSlug`; no vscode import
-  projectThreads.ts               thread state groups for the Projects tab and the in-memory session-to-project index; no vscode import
+  projectThreads.ts               thread state groups for the Projects tab (`threadGroup` shows a thread idle over a week as Resolved, computed at render) and the in-memory session-to-project index; no vscode import
   importChats.ts                  builds session records from existing Claude Code transcripts (Import Existing Claude Chats)
   PrLinkParser.ts                 PR URL parsing, exposed as api.prs.parse
   UsageService.ts                 Claude plan usage, reads from Anthropic's OAuth endpoint
@@ -135,6 +135,7 @@ src/chat/                        chat pieces the window uses: local slash comman
 src/diffReview/                  diff review
 src/services/claudeSetup.ts      finds, installs and updates Claude Code
 src/chat/daemonProtocol.ts       message format between a window and the daemon
+src/chat/protocol.ts             also holds `EFFORT_LEVELS` and `PERMISSION_MODE_CHOICES`, the lists the chat pickers and the Projects tab Settings share
 src/chat/projectPrompt.ts        the text appended to the system prompt of a chat that belongs to a project
 ```
 

@@ -15,7 +15,7 @@ describe("project store", () => {
     fs.writeFileSync(path.join(dir, "acme", "project.json"), JSON.stringify({ name: "Acme", folders: ["/work/acme", 7] }));
     fs.mkdirSync(path.join(dir, "broken"));
     fs.writeFileSync(path.join(dir, "broken", "project.json"), "{");
-    assert.deepEqual(readProject("acme", dir), { id: "acme", name: "Acme", goal: "", folders: ["/work/acme"], conversationModel: undefined, threadModel: undefined, threadEffort: undefined, conversationSessionId: undefined, conversationCwd: undefined, worktrees: false, paused: false, archived: false });
+    assert.deepEqual(readProject("acme", dir), { id: "acme", name: "Acme", goal: "", folders: ["/work/acme"], conversationModel: undefined, threadModel: undefined, threadEffort: undefined, threadPermissionMode: undefined, conversationSessionId: undefined, conversationCwd: undefined, worktrees: false, paused: false, archived: false });
     assert.deepEqual(listProjects(dir).map((project) => project.id), ["acme"]);
   });
 
@@ -68,16 +68,19 @@ describe("projectPrompt", () => {
   it("names the role and includes goal, instructions and the notes index", () => {
     const thread = projectPrompt(project, "thread", "Use pnpm.", "- [Deploy](deploy.md)", "/notes");
     assert.match(thread, /thread of the project/);
+    assert.match(thread, /end every turn with a short report/);
     assert.match(thread, /Ship the site/);
     assert.match(thread, /Use pnpm\./);
     assert.match(thread, /\/notes/);
     assert.match(thread, /\[Deploy\]\(deploy\.md\)/);
-    assert.match(projectPrompt(project, "conversation", "", "", "/notes"), /project conversation/);
+    const conversation = projectPrompt(project, "conversation", "", "", "/notes");
+    assert.match(conversation, /You coordinate the project's work; threads do it/);
+    assert.match(conversation, /Report from thread/);
   });
 
   it("cuts instructions at the cap and leaves empty sections out", () => {
-    const long = projectPrompt(project, "thread", "x".repeat(MAX_INSTRUCTIONS + 500), "", "/notes");
-    assert.equal(long.split("x").length - 1, MAX_INSTRUCTIONS);
+    const long = projectPrompt(project, "thread", "§".repeat(MAX_INSTRUCTIONS + 500), "", "/notes");
+    assert.equal(long.split("§").length - 1, MAX_INSTRUCTIONS);
     assert.match(long, /Cut off/);
     assert.doesNotMatch(projectPrompt({ ...project, goal: "" }, "thread", " ", "", "/notes"), /## Goal|## Project instructions|MEMORY\.md\n/);
   });
@@ -86,7 +89,12 @@ describe("projectPrompt", () => {
 describe("threadSetup", () => {
   it("prefers the thread, then the project, then Claude Code's settings", () => {
     const project = { threadModel: "project-model", threadEffort: "low" };
-    assert.deepEqual(threadSetup(project, { model: "thread-model" }, { model: "claude-model", effort: "high" }), { model: "thread-model", effort: "low" });
-    assert.deepEqual(threadSetup({}, undefined, { model: "claude-model", effort: "high" }), { model: "claude-model", effort: "high" });
+    assert.deepEqual(threadSetup(project, { model: "thread-model" }, { model: "claude-model", effort: "high" }), { model: "thread-model", effort: "low", permissionMode: "default" });
+    assert.deepEqual(threadSetup({}, undefined, { model: "claude-model", effort: "high" }), { model: "claude-model", effort: "high", permissionMode: "default" });
+  });
+
+  it("takes the permission mode from the project, then Claude Code, then default", () => {
+    assert.equal(threadSetup({ threadPermissionMode: "auto" }, undefined, { permissionMode: "plan" }).permissionMode, "auto");
+    assert.equal(threadSetup({}, undefined, { permissionMode: "plan" }).permissionMode, "plan");
   });
 });

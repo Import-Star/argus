@@ -42,6 +42,13 @@
       return `<label class="pj-field"><span class="muted">${esc(label)}</span><input type="text" data-field="${name}" value="${esc(name in this.draft ? this.draft[name] : value || "")}" placeholder="${esc(hint || "")}"></label>`;
     },
 
+    select(label, name, value, options) {
+      const { esc } = this.ctx;
+      const current = name in this.draft ? this.draft[name] : value || "";
+      const items = [{ value: "", label: "Your default" }, ...options].map((option) => `<option value="${esc(option.value)}"${option.value === current ? " selected" : ""}>${esc(option.label)}</option>`).join("");
+      return `<label class="pj-field"><span class="muted">${esc(label)}</span><select data-field="${name}">${items}</select></label>`;
+    },
+
     settings(project) {
       const { esc } = this.ctx;
       const folders = project.folders.map((folder) => `<li><span class="mono">${esc(folder)}</span><button class="link" data-remove-folder="${esc(folder)}">remove</button></li>`).join("");
@@ -52,7 +59,9 @@
           ${this.field("Goal", "goal", project.goal, "What the project is for")}
           ${this.field("Project conversation model", "conversationModel", project.conversationModel, "Your default")}
           ${this.field("Thread model", "threadModel", project.threadModel, "Your default")}
-          ${this.field("Thread effort", "threadEffort", project.threadEffort, "Your default, e.g. high")}
+          ${this.select("Thread effort", "threadEffort", project.threadEffort, (this.state.efforts || []).map((value) => ({ value, label: value })))}
+          ${this.select("Thread permission mode", "threadPermissionMode", project.threadPermissionMode, this.state.modes || [])}
+          <p class="muted">Your default lets threads edit files and run commands without asking, unless Claude Code's settings say otherwise. Threads run in the background, so one that needs approval waits under Waiting on you.</p>
           <label class="toggle"><input type="checkbox" id="pj-worktrees"${project.worktrees ? " checked" : ""}> Worktree per thread</label>
           <div class="pj-field"><span class="muted">Folders</span><ul class="pj-folders">${folders || `<li class="muted">None: chats start in your workspace folder.</li>`}</ul><div><button id="pj-add-folder">Add folder</button></div></div>
           <div><button class="primary" id="pj-save">Save</button></div>
@@ -69,13 +78,15 @@
       const conversation = project.conversationSessionId ? `<button data-open="${esc(project.conversationSessionId)}">Open project conversation</button>` : "";
       return `
         <div class="pj-head">
-          <span class="pj-name">${esc(project.name)}</span>${project.archived ? `<span class="muted"> · archived</span>` : ""}
+          <span class="pj-name">${esc(project.name)}</span>${project.paused ? `<span class="muted"> · Paused</span>` : ""}${project.archived ? `<span class="muted"> · archived</span>` : ""}
           <span class="pj-actions">
             ${conversation}
             <button class="primary" id="pj-chat">New chat</button>
             <button id="pj-instructions">Edit instructions</button>
             <button id="pj-notes">Open notes</button>
+            <button id="pj-pause">${project.paused ? "Resume" : "Pause"}</button>
             <button id="pj-archive">${project.archived ? "Unarchive" : "Archive"}</button>
+            <button id="pj-delete">Delete</button>
           </span>
         </div>
         ${project.goal ? `<p class="muted">${esc(project.goal)}</p>` : ""}
@@ -87,7 +98,7 @@
       const { esc } = this.ctx;
       const focused = document.activeElement;
       const focusedField = this.root.contains(focused) && focused.getAttribute ? focused.getAttribute("data-field") : null;
-      const caret = focusedField ? [focused.selectionStart, focused.selectionEnd] : null;
+      const caret = focusedField && focused.setSelectionRange ? [focused.selectionStart, focused.selectionEnd] : null;
       const all = this.state.projects;
       const shown = all.filter((project) => !project.archived || this.view.showArchived || project.id === this.view.selected);
       const project = all.find((candidate) => candidate.id === this.view.selected) || shown[0];
@@ -107,7 +118,7 @@
       if (focusedField) {
         const input = this.root.querySelector(`[data-field="${focusedField}"]`);
         input?.focus();
-        input?.setSelectionRange(caret[0], caret[1]);
+        if (caret) input?.setSelectionRange(caret[0], caret[1]);
       }
     },
 
@@ -133,6 +144,8 @@
       on("#pj-chat", () => post({ type: "newChat", id }));
       on("#pj-instructions", () => post({ type: "editInstructions", id }));
       on("#pj-notes", () => post({ type: "openNotes", id }));
+      on("#pj-pause", () => post({ type: "setPaused", id, paused: !project.paused }));
+      on("#pj-delete", () => post({ type: "deleteProject", id }));
       on("#pj-archive", () => post({ type: "archiveProject", id, archived: !project.archived }));
       this.root.querySelector("#pj-worktrees")?.addEventListener("change", (event) => post({ type: "setWorktrees", id, on: event.target.checked }));
       on("#pj-add-folder", () => post({ type: "addFolder", id }));

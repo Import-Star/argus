@@ -1,6 +1,8 @@
 {
   "projects": {
     "type": "projects",
+    "efforts": ["low", "medium", "high", "xhigh", "max"],
+    "modes": [{ "value": "default", "label": "Ask before edits" }, { "value": "acceptEdits", "label": "Accept edits" }, { "value": "plan", "label": "Plan" }, { "value": "auto", "label": "Auto" }],
     "projects": [
       {
         "id": "acme-web",
@@ -8,6 +10,9 @@
         "goal": "Ship the new checkout flow",
         "folders": ["/work/acme-web", "/work/acme-api"],
         "threadModel": "sonnet",
+        "threadEffort": "high",
+        "threadPermissionMode": "acceptEdits",
+        "paused": true,
         "conversationSessionId": "c1",
         "archived": false,
         "notes": "/Users/jane/.claude/argus/projects/acme-web/memory",

@@ -48,6 +48,9 @@ function gitBranch(folder: string): string | undefined {
   }
 }
 
+// Put in the project conversation's composer the first time it is created, not sent.
+const FIRST_TURN_DRAFT = "Look over this project's folders and goal, then propose the first threads and anything the project instructions should say. Don't start any thread until I say go.";
+
 export class ChatManager implements vscode.Disposable {
   private readonly branches = new BranchCache(gitBranch);
   private readonly sessions = new Map<string, ChatSession>();
@@ -342,9 +345,17 @@ export class ChatManager implements vscode.Disposable {
     await this.show(sessionId ? await this.resume(sessionId) : await this.create(options), prompt, column, draft);
   }
 
+  public async interruptSession(sessionId: string): Promise<void> {
+    await this.client.request({ op: "call", sessionId, method: "interrupt", args: [] }).catch((error) => this.log.appendLine(`interrupt ${sessionId}: ${error}`));
+  }
+
   public async openInProject(projectId: string): Promise<void> {
     const project = readProject(projectId);
     if (!project || !this.claudeReady()) {
+      return;
+    }
+    if (project.paused) {
+      void vscode.window.showWarningMessage(`Argus: project ${project.name} is paused. Resume it in the Projects tab to start a chat.`);
       return;
     }
     const cwd = project.folders[0] ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? os.homedir();
@@ -354,9 +365,9 @@ export class ChatManager implements vscode.Disposable {
     }
     const sessionId = randomUUID();
     const defaults = this.defaults(cwd);
-    const { model, effort } = threadSetup(project, undefined, defaults);
+    const { model, effort, permissionMode } = threadSetup(project, undefined, defaults);
     addThread(projectId, sessionId, { cwd, model, effort });
-    await this.show(this.add(new ChatSession(this.client, { sessionId, cwd, resume: false, ...defaults, model, effort })));
+    await this.show(this.add(new ChatSession(this.client, { sessionId, cwd, resume: false, ...defaults, model, effort, permissionMode })));
   }
 
   // The project's one conversation: created on first use, then reopened from its stored session id.
@@ -380,7 +391,8 @@ export class ChatManager implements vscode.Disposable {
       writeProject({ ...project, conversationSessionId: sessionId, conversationCwd: cwd });
     }
     const defaults = this.defaults(cwd, sessionId);
-    await this.show(this.add(new ChatSession(this.client, { sessionId, cwd, resume: hasTranscript(sessionId), ...defaults, model: project.conversationModel ?? defaults.model, title: `${project.name} conversation` })));
+    const first = !project.conversationSessionId;
+    await this.show(this.add(new ChatSession(this.client, { sessionId, cwd, resume: hasTranscript(sessionId), ...defaults, model: project.conversationModel ?? defaults.model, title: `${project.name} conversation` })), undefined, undefined, first ? FIRST_TURN_DRAFT : undefined);
   }
 
   private async show(session: ChatSession | undefined, prompt?: string, column?: vscode.ViewColumn, draft?: string): Promise<void> {
@@ -819,7 +831,7 @@ export class ChatManager implements vscode.Disposable {
       additionalDirectories: (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath),
       model: remembered.model ?? setup.model,
       effort: remembered.effort ?? setup.effort,
-      permissionMode: remembered.permissionMode ?? claude.permissionMode ?? "default",
+      permissionMode: remembered.permissionMode ?? setup.permissionMode ?? "default",
       textOnly: remembered.textOnly ?? config.get<boolean>("textOnlyDefault", false),
       // SDK sessions ignore Claude Code's own "/chrome → Enabled by default", so Argus applies it.
       chrome: remembered.chrome ?? (chromeDefaultEnabled() || undefined),

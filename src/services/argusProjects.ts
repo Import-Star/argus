@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import type { EffortLevel } from "../chat/protocol";
+import { PERMISSION_MODE_CHOICES, type EffortLevel, type PermissionMode } from "../chat/protocol.ts";
 import { pathKey, replaceFileSync } from "./paths.ts";
 
 export const PROJECTS_DIR = path.join(os.homedir(), ".claude", "argus", "projects");
@@ -15,6 +15,8 @@ export interface ArgusProject {
   conversationModel?: string;
   threadModel?: string;
   threadEffort?: string;
+  // The permission mode threads start in; unset follows Claude Code's default mode.
+  threadPermissionMode?: PermissionMode;
   conversationSessionId?: string;
   // Where the conversation started, so reopening it resumes under the folder its transcript is in.
   conversationCwd?: string;
@@ -71,6 +73,7 @@ export function readProject(id: string, root = PROJECTS_DIR): ArgusProject | und
     conversationModel: text(raw.conversationModel),
     threadModel: text(raw.threadModel),
     threadEffort: text(raw.threadEffort),
+    threadPermissionMode: PERMISSION_MODE_CHOICES.find((mode) => mode.value === raw.threadPermissionMode)?.value,
     conversationSessionId: text(raw.conversationSessionId),
     conversationCwd: text(raw.conversationCwd),
     worktrees: raw.worktrees === true,
@@ -179,6 +182,6 @@ export function isProjectNote(projectId: string, file: string, root = PROJECTS_D
 }
 
 // A thread's own model and effort win, then the project's, then Claude Code's settings.
-export function threadSetup(project: Pick<ArgusProject, "threadModel" | "threadEffort">, thread: Pick<ProjectThread, "model" | "effort"> | undefined, claude: { model?: string; effort?: EffortLevel }): { model?: string; effort?: EffortLevel } {
-  return { model: thread?.model ?? project.threadModel ?? claude.model, effort: (thread?.effort ?? project.threadEffort ?? claude.effort) as EffortLevel | undefined };
+export function threadSetup(project: Pick<ArgusProject, "threadModel" | "threadEffort" | "threadPermissionMode">, thread: Pick<ProjectThread, "model" | "effort"> | undefined, claude: { model?: string; effort?: EffortLevel; permissionMode?: PermissionMode }): { model?: string; effort?: EffortLevel; permissionMode: PermissionMode } {
+  return { model: thread?.model ?? project.threadModel ?? claude.model, effort: (thread?.effort ?? project.threadEffort ?? claude.effort) as EffortLevel | undefined, permissionMode: project.threadPermissionMode ?? claude.permissionMode ?? "default" };
 }

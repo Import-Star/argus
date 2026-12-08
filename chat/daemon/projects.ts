@@ -3,7 +3,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { getSessionInfo, getSessionMessages, type SDKMessageOrigin } from "@anthropic-ai/claude-agent-sdk";
 import type { OpenOptions } from "../../src/chat/daemonProtocol.ts";
-import { threadReportText, type ChatMeta, type EffortLevel } from "../../src/chat/protocol.ts";
+import { threadReportText, type ChatMeta, type EffortLevel, type PermissionMode } from "../../src/chat/protocol.ts";
 import { addThread, listThreads, readThread, removeThread, threadSetup, type ArgusProject } from "../../src/services/argusProjects.ts";
 import { textOf } from "../../src/chat/conversationText.ts";
 import { readClaudeSettings } from "../../src/services/claudeSettings.ts";
@@ -49,7 +49,7 @@ function lastReply(messages: unknown[]): string | undefined {
 }
 
 // A session the daemon opens itself takes the opener's claude path, env and idle time and Claude Code's settings for its folder.
-export function sessionOptions(base: OpenOptions, sessionId: string, cwd: string, resume: boolean, fields: Pick<OpenOptions, "title" | "model" | "effort">): OpenOptions {
+export function sessionOptions(base: OpenOptions, sessionId: string, cwd: string, resume: boolean, fields: Pick<OpenOptions, "title" | "model" | "effort"> & { permissionMode?: PermissionMode }): OpenOptions {
   const claude = readClaudeSettings(cwd);
   return {
     claudePath: base.claudePath,
@@ -63,7 +63,7 @@ export function sessionOptions(base: OpenOptions, sessionId: string, cwd: string
     cwd,
     resume,
     additionalDirectories: [],
-    permissionMode: claude.permissionMode ?? "default",
+    permissionMode: fields.permissionMode ?? claude.permissionMode ?? "default",
     remoteControlAtStartup: claude.remoteControlAtStartup,
     color: undefined
   };
@@ -106,8 +106,9 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
     }
     return found;
   };
+  const PAUSED = "This project is paused, so no thread can be started or messaged. Tell the user; they resume it in the Projects tab.";
 
-  const open = (sessionId: string, cwd: string, resume: boolean, fields: Pick<OpenOptions, "title" | "model" | "effort">): ThreadSession => host.open(sessionOptions(base, sessionId, cwd, resume, fields));
+  const open = (sessionId: string, cwd: string, resume: boolean, fields: Pick<OpenOptions, "title" | "model" | "effort" | "permissionMode">): ThreadSession => host.open(sessionOptions(base, sessionId, cwd, resume, fields));
 
   const projectFolder = (folders: string[], requested: string | undefined): { folder: string } | { error: string } => {
     const folder = requested ? folders.find((allowed) => pathKey(allowed) === pathKey(requested)) : undefined;
@@ -120,6 +121,9 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
   return {
     async start(request: StartThreadRequest): Promise<string> {
       const project = current();
+      if (project.paused) {
+        return PAUSED;
+      }
       const { folders, id } = project;
       const found = projectFolder(folders, request.folder ?? folders[0]);
       if ("error" in found) {
@@ -138,11 +142,11 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
       }
       const claude = readClaudeSettings(folder);
       const sessionId = randomUUID();
-      const { model, effort } = threadSetup(project, { model: request.model, effort: request.effort }, claude);
+      const { model, effort, permissionMode } = threadSetup(project, { model: request.model, effort: request.effort }, claude);
       addThread(id, sessionId, { title: request.title, cwd: folder, model, effort }, root);
       let session: ThreadSession;
       try {
-        session = open(sessionId, folder, false, { title: request.title, model, effort });
+        session = open(sessionId, folder, false, { title: request.title, model, effort, permissionMode });
       } catch (error) {
         removeThread(id, sessionId, root);
         if (created && "path" in created) {
@@ -172,6 +176,9 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
 
     async message(threadId: string, text: string): Promise<string> {
       const project = current();
+      if (project.paused) {
+        return PAUSED;
+      }
       const { id, folders } = project;
       const thread = listThreads(id, root).includes(threadId) ? readThread(id, threadId, root) : undefined;
       if (!thread) {
@@ -184,8 +191,8 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
       }
       const cwd = found?.folder;
       const claude = cwd ? readClaudeSettings(cwd) : undefined;
-      const { model, effort } = threadSetup(project, thread, claude ?? {});
-      const session = live ?? open(threadId, cwd as string, true, { title: thread.title, model, effort });
+      const { model, effort, permissionMode } = threadSetup(project, thread, claude ?? {});
+      const session = live ?? open(threadId, cwd as string, true, { title: thread.title, model, effort, permissionMode });
       const { status } = session.meta;
       session.send(text, [], undefined, true);
       if (status === "needs-you") {

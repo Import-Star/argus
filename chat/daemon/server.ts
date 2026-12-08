@@ -213,6 +213,10 @@ function reportBack(entry: Entry, stopped = false): void {
     return;
   }
   const { project } = membership;
+  // The report stays owed (reportTurn is kept) and goes out when this thread's next turn ends after a resume.
+  if (project.paused) {
+    return;
+  }
   const target = project.conversationSessionId;
   const cwd = project.conversationCwd ?? project.folders[0];
   if (!target || !cwd) {

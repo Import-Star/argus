@@ -11,10 +11,12 @@ export const THREAD_GROUPS: { id: ThreadGroupId; label: string }[] = [
   { id: "resolved", label: "Resolved" }
 ];
 
-type GroupableCard = Pick<SessionCard, "column" | "prs">;
+type GroupableCard = Pick<SessionCard, "column" | "prs"> & { record: Pick<SessionCard["record"], "updatedAt"> };
 
-// Not the board's pr-open column, which also holds a PR that was just merged or closed.
-export function threadGroup(card: GroupableCard): ThreadGroupId {
+export const RESOLVED_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
+
+// Not the board's pr-open column, which also holds a PR that was just merged or closed. Idle for a week counts as resolved, shown only.
+export function threadGroup(card: GroupableCard, now = Date.now()): ThreadGroupId {
   if (card.column === "archived") {
     return "resolved";
   }
@@ -24,11 +26,14 @@ export function threadGroup(card: GroupableCard): ThreadGroupId {
   if (card.column === "working" || card.column === "scheduled") {
     return "working";
   }
-  return card.prs.some((pr) => pr.state === "OPEN") ? "review" : "idle";
+  if (card.prs.some((pr) => pr.state === "OPEN")) {
+    return "review";
+  }
+  return now - card.record.updatedAt > RESOLVED_AFTER_MS ? "resolved" : "idle";
 }
 
-export function groupThreads<T extends GroupableCard>(cards: T[]): { id: ThreadGroupId; label: string; cards: T[] }[] {
-  return THREAD_GROUPS.map((group) => ({ ...group, cards: cards.filter((card) => threadGroup(card) === group.id) })).filter((group) => group.cards.length > 0);
+export function groupThreads<T extends GroupableCard>(cards: T[], now = Date.now()): { id: ThreadGroupId; label: string; cards: T[] }[] {
+  return THREAD_GROUPS.map((group) => ({ ...group, cards: cards.filter((card) => threadGroup(card, now) === group.id) })).filter((group) => group.cards.length > 0);
 }
 
 // Keeps the first `max` cards in group order, so the cut falls on the last group (Resolved) first.

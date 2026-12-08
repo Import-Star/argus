@@ -10,8 +10,8 @@
 [data-tab-root="projects"] .pj-settings { margin-top: 22px; }
 [data-tab-root="projects"] .pj-settings summary { cursor: pointer; font-weight: 600; margin-bottom: 8px; }
 [data-tab-root="projects"] .pj-field { display: flex; flex-direction: column; gap: 3px; margin-bottom: 10px; }
-[data-tab-root="projects"] .pj-field input { width: 100%; max-width: 420px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--vscode-input-background, var(--row)); color: var(--text); font: inherit; }
-[data-tab-root="projects"] .pj-field input:focus { outline: 0; border-color: var(--coral); }
+[data-tab-root="projects"] .pj-field input, [data-tab-root="projects"] .pj-field select { width: 100%; max-width: 420px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--vscode-input-background, var(--row)); color: var(--text); font: inherit; }
+[data-tab-root="projects"] .pj-field input:focus, [data-tab-root="projects"] .pj-field select:focus { outline: 0; border-color: var(--coral); }
 [data-tab-root="projects"] .pj-folders { list-style: none; margin: 0 0 6px; padding: 0; }
 [data-tab-root="projects"] .pj-folders li { display: flex; align-items: baseline; gap: 10px; padding: 2px 0; }
 [data-tab-root="projects"] .toggle { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; cursor: pointer; }

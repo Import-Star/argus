@@ -50,6 +50,8 @@ export interface ChatHost extends vscode.Disposable {
   // Starts a new chat in the project: its folders, model and instructions apply.
   openInProject(projectId: string): Promise<void>;
   openConversation(projectId: string): Promise<void>;
+  // Stops the turn a session is running; resolves when the session has none or isn't running.
+  interruptSession(sessionId: string): Promise<void>;
   openGrid(sessionIds?: string[], groupId?: string): void;
   review(sessionId: string, target: { worktree?: string; prUrl?: string }): Promise<void>;
   isChatSession(sessionId: string): boolean;

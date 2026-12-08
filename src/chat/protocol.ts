@@ -4,6 +4,16 @@ import type { SearchResult } from "../services/search";
 
 export type { EffortLevel, PermissionMode, SDKMessage };
 
+export const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const satisfies readonly EffortLevel[];
+
+// The modes the chat's permission picker offers.
+export const PERMISSION_MODE_CHOICES: { value: PermissionMode; label: string }[] = [
+  { value: "default", label: "Ask before edits" },
+  { value: "acceptEdits", label: "Accept edits" },
+  { value: "plan", label: "Plan" },
+  { value: "auto", label: "Auto" }
+];
+
 // Starts every review-comments prompt, so the transcript can show it as one short line.
 export const REVIEW_PROMPT_START = "Review comments on your changes.";
 

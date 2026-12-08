@@ -19,10 +19,20 @@ It is a local copy of Claude Code's cloud Projects, so a chat on this machine ca
   chat in the project should know as a note in the project's `memory` folder. Writing there doesn't ask for
   approval. Claude Code's own `CLAUDE.md` and memory still apply as usual.
 - Changing the instructions changes new chats only. A chat that has already started may pick the changes up when its process restarts or the chat compacts.
-- A project's thread model and effort (an effort level such as `high`) can be set in the Projects tab's **Settings**
-  or in `project.json` as `threadModel` and `threadEffort`; new chats in the project use them, and unset ones follow
-  your usual defaults.
-- **Argus: Open Project Conversation** opens the project's one conversation, creating it the first time. It is a normal chat
+- A project's thread model, effort and permission mode can be set in the Projects tab's **Settings** or in
+  `project.json` as `threadModel`, `threadEffort` (`low`, `medium`, `high`, `xhigh` or `max`) and
+  `threadPermissionMode` (`default`, `acceptEdits`, `plan` or `auto`, the modes the chat's permission picker offers).
+  New chats in the project and the threads its conversation starts use them. Unset ones follow your usual
+  defaults. **Your default** permission mode is whatever Claude Code's settings give, which lets threads edit files and run
+  commands without asking unless you have set it otherwise; pick **Ask before edits** to make them ask.
+- **Argus: Open Project Conversation** opens the project's one conversation, creating it the first time; its message
+  box then holds a draft asking Claude to look over the project and propose the first threads, which is sent only if you
+  send it. The conversation is told to coordinate: answer quick questions itself, start one thread per unrelated task
+  with a prompt that holds the whole task, send a follow-up to the thread that owns the work, say which thread got
+  what, wait for a go-ahead when you ask for proposals first, keep to limits you give it, and save your preferences and
+  decisions to the project notes. A thread is told to end each turn with a short report (what it did, how it checked,
+  the branch and pull request, what it needs), to stop and say so when something it needs is missing, and to work on a
+  new branch rather than the default one unless the project instructions say otherwise. It is a normal chat
   with three extra tools: `start_thread` starts a chat in one of the project's folders with a first message,
   `list_threads` shows each thread's state and last message, and `message_thread` sends a thread a message. Ask it to
   take a task and it starts a thread for it. These tools run without asking, and only this chat has them. Threads run
@@ -44,7 +54,17 @@ It is a local copy of Claude Code's cloud Projects, so a chat on this machine ca
   top level of a git repo, or git fails, the tool returns an error and starts no thread; if the thread then fails to
   open, its worktree and branch are removed. Archiving the chat offers to
   remove the worktree as for any session. Setup a fresh checkout needs (installs, env files) belongs in the project's instructions.
-- A project is removed by deleting its folder. **Archive** in the Projects tab hides it from the list instead.
+- **Pause** (a button in the Projects tab, `paused` in `project.json`) stops the project's threads without losing
+  anything. While paused, `start_thread` and `message_thread` return an error, **New Chat in Project** and the tab's
+  **New chat** refuse with a message, working threads are interrupted, and reports are not sent: a report a thread
+  owes stays owed and goes out when the thread's next turn ends after you **Resume**, while the report of a thread
+  that was stopped is dropped. The tab shows **Paused** beside the project's name.
+- **Delete** in the Projects tab asks first, then removes the project's folder under `~/.claude/argus/projects`:
+  its instructions, notes and thread list. Its chats stay as ordinary chats. **Archive** hides a project instead.
+- A thread in **Idle** for more than a week shows under **Resolved**. Nothing is written: it moves back to Idle on its
+  next activity.
+- Notifications: a project thread that starts waiting on you uses the same `argus.notifications` setting and
+  notification as any session, with a button that opens it, when the thread's folder is in the window's session scope.
 - A fork of a project chat stays in the project. A chat that isn't in a project behaves as before.
 
 ## Projects tab
@@ -53,11 +73,11 @@ The **Projects** tab in the Control Center lists your projects as pills; pick on
 
 - **Ready for review**: an open PR is linked and nothing else needs you.
 - **Waiting on you**: a permission, a question, an unread finished reply or an interrupted chat. The row says which.
-- **Working**, **Idle**, and **Resolved** (archived on the board; **resolve** archives a chat, **unarchive** brings it back).
+- **Working**, **Idle**, and **Resolved** (archived on the board, or idle for more than a week; **resolve** archives a chat, **unarchive** brings it back).
 
 The tab shows a project's chats from every VS Code window, not only the folders of this one. A chat that has no
-session record yet isn't listed. A project's buttons start a chat, edit its instructions, open its notes folder and
-archive it. **Settings** edits the name, goal, models and folders. Each project chat's card on the Sessions board
+session record yet isn't listed. A project's buttons start a chat, edit its instructions, open its notes folder,
+pause, archive and delete it. **Settings** edits the name, goal, models, effort, permission mode and folders. Each project chat's card on the Sessions board
 carries a label with the project's name; click it to open this tab. On the Sessions board, **by project** (`p`) splits
 the columns into one row per project, with chats outside a project under "No project". The project conversation's
 Details pane has a **Threads** section: its threads by state, each a button that opens the thread. It shows up to 30, cutting Resolved first, and points to the Projects tab for the rest.

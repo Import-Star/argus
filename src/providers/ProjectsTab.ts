@@ -1,11 +1,13 @@
 import * as fs from "fs";
 import * as vscode from "vscode";
+import type { ChatLoader } from "../chat/loader";
+import { EFFORT_LEVELS, PERMISSION_MODE_CHOICES } from "../chat/protocol";
 import { ArgusTab, ChatDetailsItem, SessionCard, SessionChip, TabHandle } from "../types";
 import { SessionChipsRegistry } from "../api";
 import { ArchiveCleanupRegistry, archiveManyWithCleanup } from "../services/archiveSession";
 import { ChatDetailsRegistry } from "../services/chatDetails";
 import { openSession } from "../services/openSession";
-import { ArgusProject, notesDir, PROJECTS_DIR, readProject, writeProject } from "../services/argusProjects";
+import { ArgusProject, notesDir, PROJECTS_DIR, projectDir, readProject, writeProject } from "../services/argusProjects";
 import { groupThreads, limitGroups, indexProjects, ProjectIndex, waitingReason } from "../services/projectThreads";
 import { SessionStore } from "../services/SessionStore";
 
@@ -18,6 +20,8 @@ type FromWebview =
   | { type: "archiveProject"; id: string; archived: boolean }
   | { type: "saveProject"; id: string; fields: Record<string, unknown> }
   | { type: "setWorktrees"; id: string; on: boolean }
+  | { type: "setPaused"; id: string; paused: boolean }
+  | { type: "deleteProject"; id: string }
   | { type: "addFolder"; id: string }
   | { type: "removeFolder"; id: string; folder: string }
   | { type: "archiveThread"; sessionId: string }
@@ -48,7 +52,8 @@ export function createProjectsTab(
   sessions: SessionStore,
   archiveCleanup: ArchiveCleanupRegistry,
   chips: SessionChipsRegistry,
-  chatDetails: ChatDetailsRegistry
+  chatDetails: ChatDetailsRegistry,
+  chat: ChatLoader
 ): { tab: ArgusTab; attach(handle: TabHandle): void; projectOf(sessionId: string): string | undefined; disposables: vscode.Disposable[] } {
   let handle: TabHandle | undefined;
   let index: ProjectIndex = indexProjects();
@@ -68,14 +73,16 @@ export function createProjectsTab(
         conversationModel: project.conversationModel,
         threadModel: project.threadModel,
         threadEffort: project.threadEffort,
+        threadPermissionMode: project.threadPermissionMode,
         conversationSessionId: conversation?.record.sessionId,
         worktrees: project.worktrees,
+        paused: project.paused,
         archived: project.archived,
         notes: notesDir(project.id),
         groups: groupThreads(threads).map((group) => ({ id: group.id, label: group.label, threads: group.cards.map(wireThread) }))
       };
     });
-    handle?.post({ type: "projects", projects });
+    handle?.post({ type: "projects", projects, efforts: EFFORT_LEVELS, modes: PERMISSION_MODE_CHOICES });
   };
 
   const chipHandle = chips.register((card): SessionChip[] | undefined => {
@@ -190,9 +197,34 @@ export function createProjectsTab(
         case "setWorktrees":
           writeProject({ ...project, worktrees: msg.on === true });
           return;
+        case "setPaused": {
+          const paused = msg.paused === true;
+          writeProject({ ...project, paused });
+          if (paused) {
+            const working = sessions.cardsFor(index.projects.find((entry) => entry.project.id === project.id)?.threadIds ?? []).filter((card) => card.column === "working");
+            await Promise.all(working.map((card) => chat.host?.interruptSession(card.record.sessionId)));
+          }
+          return;
+        }
+        case "deleteProject": {
+          const choice = await vscode.window.showWarningMessage(`Delete project ${project.name}?`, { modal: true, detail: "This removes its instructions, notes and thread list from this machine. Its chats stay as ordinary chats." }, "Delete");
+          if (choice === "Delete") {
+            fs.rmSync(projectDir(project.id), { recursive: true, force: true });
+            reload();
+          }
+          return;
+        }
         case "saveProject": {
-          const { name, goal, conversationModel, threadModel, threadEffort } = msg.fields ?? {};
-          writeProject({ ...project, name: text(name) || project.name, goal: text(goal), conversationModel: text(conversationModel) || undefined, threadModel: text(threadModel) || undefined, threadEffort: text(threadEffort) || undefined });
+          const { name, goal, conversationModel, threadModel, threadEffort, threadPermissionMode } = msg.fields ?? {};
+          writeProject({
+            ...project,
+            name: text(name) || project.name,
+            goal: text(goal),
+            conversationModel: text(conversationModel) || undefined,
+            threadModel: text(threadModel) || undefined,
+            threadEffort: EFFORT_LEVELS.find((level) => level === text(threadEffort)),
+            threadPermissionMode: PERMISSION_MODE_CHOICES.find((mode) => mode.value === text(threadPermissionMode))?.value
+          });
           return;
         }
         case "addFolder": {

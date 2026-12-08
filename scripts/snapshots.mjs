@@ -159,6 +159,10 @@ async function detailsSteps(page) {
   await page.getByRole("button", { name: /Show 1 finished/ }).click();
 }
 
+async function projectsSteps(page) {
+  await page.locator(".pj-settings summary").click();
+}
+
 async function slashSteps(page) {
   await page.getByLabel("Message Claude").first().pressSequentially("/re");
   await page.locator(".cmp-command").first().waitFor();
@@ -443,7 +447,7 @@ const SCREENS = [
   { name: "widget", html: "mermaid.html", steps: widgetSteps, cspBlocks: true, whatsNew: { file: "0.21.0-widget.png", clip: (page) => [page.locator(".tr-user").last(), page.locator(".html-widget")] }, expect: { card: ".html-widget", frame: ".html-widget iframe" } },
   { name: "mermaid", html: "mermaid.html", steps: mermaidSteps, expect: { diagrams: ".mermaid-diagram:not([hidden]) svg", toggle: ".mermaid-toggle:not([hidden])", error: ".mermaid-error:not([hidden])", fallback: ".mermaid-block[data-state=error] .code-block" } },
   { name: "plugins", ...CENTER_PAGE, tab: "plugins", whatsNew: { file: "0.24.0-plugins.png", clip: (page) => [page.locator(".plugin").first(), page.locator(".plugin").nth(1)] }, messages: () => [{ type: "tab", tab: "plugins", message: fixture("plugins").plugins }], expect: { cards: ".plugin", install: "[data-install]", uninstall: "[data-uninstall]" } },
-  { name: "projects", ...CENTER_PAGE, height: 1100, tab: "projects", messages: () => [{ type: "tab", tab: "projects", message: fixture("projects").projects }], expect: { pills: ".pj-pill", groups: ".pj-group", threads: ".pj-group .row", review: ".chip.pr-open", settings: ".pj-settings" } },
+  { name: "projects", ...CENTER_PAGE, height: 1500, tab: "projects", messages: () => [{ type: "tab", tab: "projects", message: fixture("projects").projects }], steps: projectsSteps, expect: { pills: ".pj-pill", groups: ".pj-group", threads: ".pj-group .row", review: ".chip.pr-open", settings: ".pj-settings[open]", effort: "select[data-field=threadEffort]", mode: "select[data-field=threadPermissionMode]", pause: "#pj-pause", delete: "#pj-delete" } },
   { name: "memory", ...CENTER_PAGE, tab: "memory", messages: () => [{ type: "tab", tab: "memory", message: fixture("plugins").memory }], expect: { rows: ".memory", problems: ".sync-error", unlink: "[data-unlink]" } },
   { name: "settings", ...CENTER_PAGE, tab: "settings", messages: () => [settingsMessage()], expect: { groups: ".setting-group", settings: ".setting" } },
   { name: "search", ...CHAT_PAGE, fixture: "chat", steps: argusSearchSteps, whatsNew: { file: "0.20.0-search.png", clip: (page) => [page.locator(".argus-search-box")] }, expect: { box: ".argus-search-box", groups: ".argus-search-group", rows: ".argus-search-row", selected: ".argus-search-row.selected", marks: ".argus-search mark" } },
