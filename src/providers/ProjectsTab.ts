@@ -48,7 +48,9 @@ export function createProjectsTab(
   disposables: vscode.Disposable[];
 } {
   let handle: TabHandle | undefined;
-  let index: ProjectIndex = indexProjects();
+  const enabled = () => vscode.workspace.getConfiguration("argus").get("projects.enabled", false);
+  const load = (): ProjectIndex => (enabled() ? indexProjects() : { projects: [], membership: new Map() });
+  let index = load();
   let pendingSelect: { id: string; at: number } | undefined;
   const overviewChanged = new vscode.EventEmitter<void>();
 
@@ -104,7 +106,7 @@ export function createProjectsTab(
   });
 
   const reload = () => {
-    index = indexProjects();
+    index = load();
     chipHandle.refresh();
     push();
     overviewChanged.fire();
@@ -112,7 +114,7 @@ export function createProjectsTab(
 
   let debounce: NodeJS.Timeout | undefined;
   let needsReload = false;
-  const disposables: vscode.Disposable[] = [chipHandle, overviewChanged, sessions.onDidChange(() => (push(), overviewChanged.fire()))];
+  const disposables: vscode.Disposable[] = [chipHandle, overviewChanged, vscode.workspace.onDidChangeConfiguration((event) => event.affectsConfiguration("argus.projects.enabled") && reload()), sessions.onDidChange(() => (push(), overviewChanged.fire()))];
   try {
     fs.mkdirSync(PROJECTS_DIR, { recursive: true });
     const watcher = fs.watch(PROJECTS_DIR, { recursive: true }, (_event, filename) => {

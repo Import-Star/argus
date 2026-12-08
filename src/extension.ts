@@ -110,9 +110,23 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   const sessionsTabHandle = api.registerTab(sessionsTab.tab);
   sessionsTab.attach(sessionsTabHandle);
 
-  const projectsTabHandle = api.registerTab(projectsTab.tab);
-  projectsTab.attach(projectsTabHandle);
-  context.subscriptions.push(projectsTabHandle, ...projectsTab.disposables);
+  let projectsTabHandle: ReturnType<typeof api.registerTab> | undefined;
+  const applyProjectsSetting = () => {
+    const on = vscode.workspace.getConfiguration("argus").get("projects.enabled", false);
+    if (on && !projectsTabHandle) {
+      projectsTabHandle = api.registerTab(projectsTab.tab);
+      projectsTab.attach(projectsTabHandle);
+    } else if (!on) {
+      projectsTabHandle?.dispose();
+      projectsTabHandle = undefined;
+    }
+  };
+  applyProjectsSetting();
+  context.subscriptions.push(
+    vscode.workspace.onDidChangeConfiguration((event) => event.affectsConfiguration("argus.projects.enabled") && applyProjectsSetting()),
+    { dispose: () => projectsTabHandle?.dispose() },
+    ...projectsTab.disposables
+  );
 
   const settingsTab = createSettingsTab(context);
   const settingsTabHandle = api.registerTab(settingsTab.tab);

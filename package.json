@@ -212,6 +212,11 @@
           "minimum": 1,
           "description": "How often PR states refresh in the background, for session cards. Merged PRs and PRs in archived sessions are skipped."
         },
+        "argus.projects.enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Alpha, still being tested and likely to change: turns on Projects. A project gives its chats a shared goal, instructions, notes and folders, and has a project conversation that starts chats (threads) for the tasks you hand it and gets their reports back. Shows the Projects tab, the Argus: ...Project commands, project labels on session cards and the Overview pane beside a project conversation. Turning it off hides these; chats already in a project keep their project setup."
+        },
         "argus.sessions.retentionDays": {
           "type": "number",
           "default": 30,
@@ -391,6 +396,22 @@
         {
           "command": "argus.chat.copyLinkText",
           "when": "false"
+        },
+        {
+          "command": "argus.projects.new",
+          "when": "config.argus.projects.enabled"
+        },
+        {
+          "command": "argus.projects.newChat",
+          "when": "config.argus.projects.enabled"
+        },
+        {
+          "command": "argus.projects.openConversation",
+          "when": "config.argus.projects.enabled"
+        },
+        {
+          "command": "argus.projects.editInstructions",
+          "when": "config.argus.projects.enabled"
         }
       ],
       "webview/context": [

@@ -6,6 +6,8 @@ nav_order: 8
 
 # Projects
 
+**Alpha: still being tested and likely to change.** Projects are off by default; turn them on with the `argus.projects.enabled` setting. Turning the setting off hides the Projects tab, commands, card labels and Overview pane; chats already in a project keep their project setup.
+
 A project gives every chat you start in it the same setup: a goal, instructions, shared notes, folders and a model.
 It is a local copy of Claude Code's cloud Projects, so a chat on this machine can follow it.
 
