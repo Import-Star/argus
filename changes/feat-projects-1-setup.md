@@ -1,4 +1,0 @@
-- Add projects: **Argus: New Project**, **New Chat in Project** and **Edit Project Instructions** start chats that share a goal, instructions, shared notes and folders. Argus chats now need a restart of the chat background process once after updating (the protocol changed), which the existing "Restart Now" prompt covers.
-- Notes in a project's `memory` folder are written without asking, unless the path goes through a symlink out of the folder. A fork of a project chat stays in the project.
-- Side questions (`/btw`) in a chat can now read the chat's extra folders, including a project's other folders and notes folder, and `/add-dir` folders.
-- A project chat whose first folder is missing now shows a warning naming it instead of failing with a misleading binary error.

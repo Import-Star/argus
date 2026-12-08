@@ -32,7 +32,8 @@ running there warns you first, since two processes would write to one transcript
 - **Rewind to here** restores files and the conversation to a message. **Fork from here** starts a new chat from it.
 - Cmd/Ctrl+F searches the transcript, folded tool output included.
 - **Ask aside** (Cmd/Ctrl+;) asks a side question without adding it to the transcript. It's answered from the
-  conversation so far, using only read-only tools (Read, Grep, Glob), and changes nothing.
+  conversation so far, using only read-only tools (Read, Grep, Glob), and changes nothing. It can read the chat's
+  `/add-dir` folders and, in a project chat, the project's other folders and notes.
 - While Claude is working, a message you send is queued. Queued messages can be edited, reordered, removed or sent now
   (**Send now** interrupts Claude and sends it next). Esc stops the current turn.
 - Start a message with `!` to run a shell command in the chat's folder. Tab completes it from earlier commands, Esc
