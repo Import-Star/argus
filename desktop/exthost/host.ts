@@ -165,6 +165,13 @@ function registerDesktopCommands(shim: Shim, bridge: Bridge): void {
     }
     await vscode.window.showTextDocument(vscode.Uri.file(String(file)));
   });
+  // The Explorer renamed a file or folder: its open editor tabs follow it (tabs with unsaved changes stay, with a warning).
+  shim.commands.registerCommand("argus.desktop.fileRenamed", async (from: unknown, to: unknown) => {
+    const kept = await shim.window.editors.renamed(String(from), String(to));
+    if (kept.length > 0) {
+      void vscode.window.showWarningMessage(`${kept.join(", ")} has unsaved changes and still points to the old name. Saving it creates the old file again.`);
+    }
+  });
   // The terminal panel belongs to the window page: these only forward (the palette and menus reach them by name).
   for (const name of ["toggleTerminal", "killTerminal", "clearTerminal", "maximizeTerminal"]) {
     shim.commands.registerCommand(`argus.desktop.${name}`, () => bridge.notify("shell.action", { action: `argus.desktop.${name}` }));

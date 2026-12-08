@@ -192,9 +192,9 @@ await sandbox.run(async ({ work, work2 }) => {
   await nameBox.press("Enter");
   await wait("renamed on disk", async () => fs.existsSync(path.join(work, "notes", "renamed.md")) && !fs.existsSync(path.join(work, "notes", "fresh.md")));
   await wait("renamed in the tree", async () => (await rowNames(first)).includes("renamed.md") && !(await rowNames(first)).includes("fresh.md"));
-  // Opening a file moves the focus to its editor, so put it back on the tree for the keys.
+  // A click on a file opens it but leaves the keyboard in the tree, so F2 and Delete go to the tree.
   await row(first, "renamed.md").click();
-  await first.locator(".explorer-body").focus();
+  await wait("the tree keeps the focus after a click", async () => first.evaluate(() => Boolean(document.activeElement?.closest(".explorer-body"))));
   await first.keyboard.press("F2");
   await nameBox.waitFor({ timeout: 5000 });
   await nameBox.press("Escape");
@@ -210,11 +210,55 @@ await sandbox.run(async ({ work, work2 }) => {
   assert.ok(fs.existsSync(path.join(work, "notes", "renamed.md")), "Cancel kept the file");
   await stubDialogs(0);
   await row(first, "renamed.md").click();
-  await first.locator(".explorer-body").focus();
   await first.keyboard.press("Delete");
   await wait("deleted from disk", async () => !fs.existsSync(path.join(work, "notes", "renamed.md")));
   await wait("gone from the tree", async () => !(await rowNames(first)).includes("renamed.md"));
   console.log("Delete asks first and moves the file to the trash");
+
+  // 8f2. A folder collapsed is not watched: what appeared in it meanwhile is there when it opens again.
+  await row(first, "notes").click();
+  await wait("notes collapsed", async () => !(await rowNames(first)).includes("todo.md"));
+  write(work, "notes/while-collapsed.md");
+  await row(first, "notes").click();
+  await wait("the file made while collapsed", async () => (await rowNames(first)).includes("while-collapsed.md"));
+  fs.rmSync(path.join(work, "notes", "while-collapsed.md"));
+  await wait("it goes again", async () => !(await rowNames(first)).includes("while-collapsed.md"));
+  console.log("a folder collapsed and opened again lists what changed meanwhile");
+
+  // 8f3. Folding the Explorer section stays folded when the active editor changes.
+  const header = first.locator("[data-explorer-header]");
+  await header.click();
+  await wait("section folded", async () => (await header.getAttribute("aria-expanded")) === "false");
+  await first.locator(".tabs .tab", { hasText: "alpha.ts" }).first().click();
+  await first.waitForTimeout(500);
+  assert.equal(await header.getAttribute("aria-expanded"), "false", "a tab switch unfolded the Explorer");
+  await header.click();
+  await wait("section unfolded", async () => (await header.getAttribute("aria-expanded")) === "true");
+  console.log("a folded Explorer stays folded when another tab comes to the front");
+
+  // 8f4. Renaming a file that is open in a tab: the tab follows it, and saving does not bring the old file back.
+  write(work, "notes/open-me.md", "start\n");
+  await wait("open-me row", async () => (await rowNames(first)).includes("open-me.md"));
+  await row(first, "open-me.md").click();
+  await waitTab(first, "open-me.md");
+  await row(first, "open-me.md").click({ button: "right" });
+  await menuItem(first, "Rename...").click();
+  await nameBox.waitFor({ timeout: 5000 });
+  await nameBox.fill("moved.md");
+  await nameBox.press("Enter");
+  await wait("tab follows the rename", async () => {
+    const labels = await tabs(first);
+    return labels.some((label) => label.trim() === "moved.md") && !labels.some((label) => label.trim() === "open-me.md");
+  });
+  await first.locator(".tabs .tab", { hasText: "moved.md" }).first().click();
+  await first.locator(".editor-pane .cm-content >> visible=true").first().click();
+  await first.keyboard.type("EDIT");
+  await first.keyboard.press(mod === "Meta" ? "Meta+S" : "Control+S");
+  await wait("saved under the new name", async () => fs.readFileSync(path.join(work, "notes", "moved.md"), "utf8").includes("EDIT"));
+  assert.ok(!fs.existsSync(path.join(work, "notes", "open-me.md")), "the old file came back");
+  fs.rmSync(path.join(work, "notes", "moved.md"));
+  await wait("moved.md gone", async () => !(await rowNames(first)).includes("moved.md"));
+  console.log("an open file that is renamed keeps its tab, and saving writes the new file");
 
   // 8g. Keyboard: arrows move, Right opens a folder, Left closes it, Enter on a file opens it.
   await row(first, "notes").click();
@@ -230,12 +274,17 @@ await sandbox.run(async ({ work, work2 }) => {
   console.log("the arrow keys, Enter and F2 drive the tree");
 
   // 8h. Copy Relative Path puts the path on the clipboard.
-  await row(first, "todo.md").click({ button: "right" });
-  await menuItem(first, "Copy Relative Path").click();
-  await wait("clipboard", async () => (await sandbox.app.evaluate(({ clipboard }) => clipboard.readText())) === "notes/todo.md");
-  await row(first, "todo.md").click({ button: "right" });
-  await menuItem(first, "Copy Path").click();
-  await wait("clipboard path", async () => (await sandbox.app.evaluate(({ clipboard }) => clipboard.readText())) === path.join(work, "notes", "todo.md"));
+  const savedClipboard = await sandbox.app.evaluate(({ clipboard }) => clipboard.readText());
+  try {
+    await row(first, "todo.md").click({ button: "right" });
+    await menuItem(first, "Copy Relative Path").click();
+    await wait("clipboard", async () => (await sandbox.app.evaluate(({ clipboard }) => clipboard.readText())) === "notes/todo.md");
+    await row(first, "todo.md").click({ button: "right" });
+    await menuItem(first, "Copy Path").click();
+    await wait("clipboard path", async () => (await sandbox.app.evaluate(({ clipboard }) => clipboard.readText())) === path.join(work, "notes", "todo.md"));
+  } finally {
+    await sandbox.app.evaluate(({ clipboard }, text) => clipboard.writeText(text), savedClipboard);
+  }
   console.log("Copy Path and Copy Relative Path fill the clipboard");
 
   // 8h2. Open in Terminal opens the terminal panel with a shell (the terminal is killed again; the panel closes with it).

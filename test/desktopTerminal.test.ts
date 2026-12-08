@@ -14,7 +14,7 @@ import type { Pty } from "../desktop/main/terminals.ts";
 import type { Runtime } from "../desktop/shim/runtime.ts";
 import { createTabs } from "../desktop/shim/tabs.ts";
 import { createTerminals, specOf } from "../desktop/shim/terminals.ts";
-import { TabInputTerminal, Uri } from "../desktop/shim/types.ts";
+import { Uri } from "../desktop/shim/types.ts";
 
 const context = (over: Partial<LaunchContext> = {}): LaunchContext => ({
   platform: "linux",
@@ -252,7 +252,7 @@ function setup() {
   const host = fakeHost();
   const tabs = createTabs(host.runtime);
   const errors: string[] = [];
-  const terminals = createTerminals(host.runtime, tabs, { showError: (message) => errors.push(message) });
+  const terminals = createTerminals(host.runtime, { showError: (message) => errors.push(message) });
   created.push(terminals, tabs);
   return { host, tabs, terminals, errors, window: terminals.window as any };
 }
@@ -264,7 +264,7 @@ describe("terminal shim", () => {
     }
   });
 
-  it("creates a terminal: stable identity, events, a tab with TabInputTerminal, process id", async () => {
+  it("creates a terminal: stable identity, events, no editor tab, process id", async () => {
     const { host, tabs, window } = setup();
     const opened: any[] = [];
     window.onDidOpenTerminal((terminal: any) => opened.push(terminal));
@@ -273,9 +273,7 @@ describe("terminal shim", () => {
     assert.deepEqual(opened, [terminal]);
     assert.deepEqual(window.terminals, [terminal]);
     assert.equal(window.terminals[0], terminal, "the same object every time");
-    assert.equal(tabs.group.tabs.length, 1);
-    assert.ok(tabs.group.tabs[0].input instanceof TabInputTerminal);
-    assert.equal(tabs.group.tabs[0].label, "Install");
+    assert.equal(tabs.group.tabs.length, 0, "a panel terminal is not in tabGroups");
     assert.equal(await terminal.processId, 77);
     // The tab opens in the page before the process starts, in that order.
     assert.deepEqual(host.calls.map((c) => c.method), ["terminal.open", "terminal.create"]);
@@ -302,7 +300,7 @@ describe("terminal shim", () => {
     assert.equal(window.activeTerminal, undefined);
     two.show();
     assert.equal(window.activeTerminal, two);
-    assert.equal(tabs.group.activeTab.label, "two");
+    assert.equal(tabs.group.activeTab, undefined);
     one.show(true);
     assert.equal(window.activeTerminal, two, "preserveFocus leaves the focus alone");
     one.show();
@@ -310,6 +308,20 @@ describe("terminal shim", () => {
     one.sendText("ls");
     one.sendText("partial", false);
     assert.deepEqual(host.sent("terminal.write").map((call) => call.params), [{ id: "terminal-1", data: "ls\r" }, { id: "terminal-1", data: "partial" }]);
+  });
+
+  it("showing a terminal leaves the editor tabs and the active editor alone", () => {
+    const { host, tabs, window } = setup();
+    const editorTab = { label: "a.ts", input: {}, group: tabs.group, isActive: false, isDirty: false, isPinned: false, isPreview: false };
+    tabs.track(editorTab, { saved: () => undefined, replay: () => {} }, { activate: true });
+    const changes: any[] = [];
+    tabs.activeChanged.event((tab: any) => changes.push(tab));
+    const terminal = window.createTerminal("one");
+    terminal.show();
+    host.push("terminal.viewState", { id: "terminal-1", active: true });
+    assert.equal(tabs.group.activeTab, editorTab, "the editor is still the active tab");
+    assert.deepEqual(changes, []);
+    assert.equal(window.activeTerminal, terminal);
   });
 
   it("the page switching to a terminal's tab makes it active", () => {
@@ -366,16 +378,15 @@ describe("terminal shim", () => {
     assert.equal(host.sent("terminal.open").length, 0);
     assert.equal(host.sent("terminal.create")[0].ui, false);
     hidden.show();
-    assert.equal(tabs.group.tabs.length, 1);
     assert.equal(host.sent("terminal.open").length, 1);
   });
 
-  it("is not saved in the layout, and replays its tab to a reloaded page", () => {
-    const { host, tabs, window } = setup();
+  it("is not saved in the layout, and replays itself to a reloaded page", () => {
+    const { host, tabs, terminals, window } = setup();
     window.createTerminal("one").show();
     assert.deepEqual(tabs.snapshot().tabs, []);
     host.calls.length = 0;
-    tabs.replay();
+    terminals.replay();
     assert.equal(host.sent("terminal.open")[0].params.replay, true);
     assert.equal(host.sent("terminal.open")[0].params.active, true);
   });
@@ -390,7 +401,7 @@ describe("terminal shim", () => {
     };
     const tabs = createTabs(host.runtime);
     const errors: string[] = [];
-    const terminals = createTerminals(host.runtime, tabs, { showError: (message) => errors.push(message) });
+    const terminals = createTerminals(host.runtime, { showError: (message) => errors.push(message) });
     created.push(terminals, tabs);
     const window = terminals.window as any;
     const terminal = window.createTerminal("bad");

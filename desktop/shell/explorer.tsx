@@ -81,10 +81,15 @@ export function handleExplorerEvent(name: string, params: any): boolean {
   }
 }
 
-async function revealAndSelect(file: string): Promise<void> {
+// `open`: an explicit reveal (a new folder) also unfolds the section; a change of the active editor does not, so a
+// section the user folded stays folded.
+async function revealAndSelect(file: string, open = true): Promise<void> {
   const m = getModel();
+  if (!open && !sectionOpen) {
+    return;
+  }
   if (await m.reveal(file)) {
-    sectionOpen = true;
+    sectionOpen = sectionOpen || open;
     selectedPath = m.canonical(file);
     scrollTo = selectedPath;
     changed();
@@ -114,7 +119,7 @@ function sync(): void {
   if (active !== lastActive) {
     lastActive = active;
     if (active && restored) {
-      void revealAndSelect(active);
+      void revealAndSelect(active, false);
     }
   }
   const watched = JSON.stringify(m.watched().sort());
@@ -164,7 +169,9 @@ function startRename(row: ExplorerRow): void {
   }
 }
 
-function openFile(file: string): void {
+// `keepFocus`: a click leaves the keyboard in the tree (so F2 and Delete go on working); Enter moves into the editor.
+function openFile(file: string, keepFocus = false): void {
+  state.keepFocusUntil = keepFocus ? Date.now() + 2000 : 0;
   sendEvent("command.run", { command: "argus.desktop.openInEditor", args: [file] });
 }
 
@@ -295,7 +302,7 @@ function Row({ row }: { row: ExplorerRow }) {
         if (row.dir) {
           void m.toggle(row.path);
         } else {
-          openFile(row.path);
+          openFile(row.path, true);
         }
       }}
       onContextMenu={(event) => {

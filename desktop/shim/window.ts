@@ -96,7 +96,7 @@ export function createWindow(runtime: Runtime, init: { focused: boolean; themeKi
     workspaceFolders: () => (deps.workspaceFolders() ?? []).map((folder) => folder.uri.fsPath),
     showError: (message) => void showMessage(runtime, "error", message, []).catch(() => {})
   });
-  const terminals = createTerminals(runtime, tabs, { showError: (message) => void showMessage(runtime, "error", message, []).catch(() => {}) });
+  const terminals = createTerminals(runtime, { showError: (message) => void showMessage(runtime, "error", message, []).catch(() => {}) });
   // The tabs of the last run, in their saved order, whatever they are.
   tabs.load(init.layout, (saved) => (saved.kind === "editor" ? editors.restoreTab(saved) : webviews.restoreTab(saved)));
   webviews.startPruning();
@@ -185,6 +185,7 @@ export function createWindow(runtime: Runtime, init: { focused: boolean; themeKi
         runtime.notify("tree.register", view, { ui: true });
       }
       tabs.replay();
+      terminals.replay();
     },
     dispose() {
       editors.dispose();

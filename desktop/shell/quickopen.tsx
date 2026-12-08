@@ -49,7 +49,18 @@ function inside(file: string, folders: string[]): FileEntry | undefined {
 }
 
 // The files of the list plus the recent ones that are outside every folder (folder -1: `path` is the whole path).
+let pooled: { data: FileData | undefined; entries: FileEntry[]; result: { entries: FileEntry[]; recentRank: (entry: FileEntry) => number | undefined } } | undefined;
 function allEntries(): { entries: FileEntry[]; recentRank: (entry: FileEntry) => number | undefined } {
+  // The same list for the same data (so a longer query can narrow the last one).
+  if (pooled && pooled.data === data && pooled.entries === entries) {
+    return pooled.result;
+  }
+  const result = buildEntries();
+  pooled = { data, entries, result };
+  return result;
+}
+
+function buildEntries(): { entries: FileEntry[]; recentRank: (entry: FileEntry) => number | undefined } {
   const folders = data?.folders ?? [];
   const rank = new Map<string, number>();
   const outside: FileEntry[] = [];
@@ -90,16 +101,24 @@ function itemFor(hit: FileHit, handle: number): QuickItem {
   };
 }
 
+let narrowing: { pool: FileEntry[]; needle: string; matched: FileEntry[] } | undefined;
+
 function search(value: string): QuickItem[] {
   targets = new Map();
   const items: QuickItem[] = [];
   let handle = 0;
   const folders = data?.folders ?? [];
-  if (folders.length === 0) {
-    targets.set(handle, { hint: true });
-    items.push({ handle: handle++, label: "Open a folder to search all its files...", alwaysShow: true, icon: { id: "folder-opened" } });
-  }
   const { query } = parseFileQuery(value);
+  // The hint leads an empty box; once something is typed it follows the hits, so Enter opens the first hit.
+  const hint = () => {
+    if (folders.length === 0) {
+      targets.set(handle, { hint: true });
+      items.push({ handle: handle++, label: "Open a folder to search all its files...", alwaysShow: true, icon: { id: "folder-opened" } });
+    }
+  };
+  if (!query) {
+    hint();
+  }
   const { entries: pool, recentRank } = allEntries();
   if (!query) {
     const recent = (data?.recent ?? []).map((file): FileEntry => inside(file, folders) ?? { folder: -1, path: slashes(file) });
@@ -119,9 +138,16 @@ function search(value: string): QuickItem[] {
     }
     return items;
   }
-  for (const hit of rankFiles(query, pool, { limit: SHOWN, recent: recentRank })) {
+  // Typing more of the same query can only keep files that already matched, so it starts from those.
+  const needle = query.replace(/s+/g, "").toLowerCase();
+  const narrowed = narrowing && narrowing.pool === pool && needle.startsWith(narrowing.needle) ? narrowing.matched : pool;
+  let matched: FileEntry[] = [];
+  const ranked = rankFiles(query, narrowed, { limit: SHOWN, recent: recentRank, matched: (found) => (matched = found) });
+  narrowing = { pool, needle, matched };
+  for (const hit of ranked) {
     items.push(itemFor(hit, handle++));
   }
+  hint();
   return items;
 }
 

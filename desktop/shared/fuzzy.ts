@@ -55,6 +55,8 @@ function toRanges(positions: number[]): Range[] {
   return ranges;
 }
 
+let scoreBlock = new Float64Array(4096);
+let fromBlock = new Int32Array(4096);
 const CONSECUTIVE = 6;
 const GAP = -1.5;
 
@@ -73,11 +75,16 @@ export function fuzzyMatch(query: string, text: string): FuzzyMatch | undefined 
   const m = needle.length;
   const NONE = Number.NEGATIVE_INFINITY;
   // best[i][j]: the best score with needle[i] matched at text[j]; from[i][j]: where needle[i-1] was in that placement.
+  // The tables are one reused block (a query is matched against tens of thousands of paths), not new arrays per call.
+  if (scoreBlock.length < m * n) {
+    scoreBlock = new Float64Array(m * n);
+    fromBlock = new Int32Array(m * n);
+  }
   const best: Float64Array[] = [];
   const from: Int32Array[] = [];
   for (let i = 0; i < m; i++) {
-    const row = new Float64Array(n).fill(NONE);
-    const back = new Int32Array(n).fill(-1);
+    const row = scoreBlock.subarray(i * n, (i + 1) * n).fill(NONE);
+    const back = fromBlock.subarray(i * n, (i + 1) * n).fill(-1);
     let running = NONE;
     let runningAt = -1;
     for (let j = 0; j < n; j++) {
@@ -165,6 +172,10 @@ export function matchFile(query: string, entry: FileEntry, recentBonus = 0): Fil
     return { entry, score: recentBonus, nameRanges: [], dirRanges: [] };
   }
   const lowerNeedle = needle.toLowerCase();
+  // Every way of matching needs the letters in order somewhere in the path: most files stop here, cheaply.
+  if (!isSubsequence(lowerNeedle.replace(/\\/g, "/"), entry.path.toLowerCase())) {
+    return undefined;
+  }
   const lowerName = name.toLowerCase();
   const nameMatch = needle.includes("/") ? undefined : fuzzyMatch(needle, name);
   if (nameMatch) {
@@ -201,7 +212,7 @@ const collator = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 // The best `limit` hits, best first. `recent` maps a file to its rank among the recently opened (0 is the latest): those
 // win ties and get a small bonus. Equal scores: shorter path, then alphabetical.
-export function rankFiles(query: string, entries: readonly FileEntry[], options: { limit: number; recent?: (entry: FileEntry) => number | undefined }): FileHit[] {
+export function rankFiles(query: string, entries: readonly FileEntry[], options: { limit: number; recent?: (entry: FileEntry) => number | undefined; matched?: (entries: FileEntry[]) => void }): FileHit[] {
   const hits: FileHit[] = [];
   for (const entry of entries) {
     const rank = options.recent?.(entry);
@@ -210,6 +221,8 @@ export function rankFiles(query: string, entries: readonly FileEntry[], options:
       hits.push(hit);
     }
   }
+  // Every file that matched (not just the best): a longer query only needs to look at these.
+  options.matched?.(hits.map((hit) => hit.entry));
   hits.sort((a, b) => b.score - a.score || a.entry.path.length - b.entry.path.length || collator(a.entry.path, b.entry.path) || a.entry.folder - b.entry.folder);
   return hits.slice(0, options.limit);
 }

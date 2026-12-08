@@ -241,11 +241,14 @@ export function initTerminalPanel(saved: unknown): void {
 
 let lastSaved = "";
 // Panel open/height are kept per window (not the terminals: shells are not restored, as in VS Code).
+// A drag of the sash changes the height on every mouse move: only the value it settles on is sent.
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
 subscribe(() => {
   const next = JSON.stringify({ open: state.terminalOpen, height: state.terminalHeight });
   if (lastSaved && next !== lastSaved) {
     lastSaved = next;
-    sendEvent("terminalPanel.state", { open: state.terminalOpen, height: state.terminalHeight });
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => sendEvent("terminalPanel.state", { open: state.terminalOpen, height: state.terminalHeight }), 300);
   }
 });
 

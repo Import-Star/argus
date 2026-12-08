@@ -158,6 +158,7 @@ export class AppWindow {
     reveal: (file) => shell.showItemInFolder(file),
     copy: (text) => clipboard.writeText(text),
     openFile: (file) => this.runCommand("argus.desktop.openInEditor", [file]),
+    renamed: (from, to) => this.runCommand("argus.desktop.fileRenamed", [from, to]),
     openTerminal: (dir) => this.runCommand("argus.desktop.newTerminal", [dir])
   });
   private shutdownPromise: Promise<void> | undefined;
@@ -1256,8 +1257,8 @@ export class AppWindow {
   }
 
   // A file the user opened in an editor tab goes to the front of the recent files (a tab restored at start-up does not).
-  private noteOpenedFile(params: { uri?: unknown; placeholder?: unknown }): void {
-    if (params.placeholder || typeof params.uri !== "string" || !path.isAbsolute(params.uri)) {
+  private noteOpenedFile(params: { uri?: unknown; placeholder?: unknown; replay?: unknown }): void {
+    if (params.placeholder || params.replay || typeof params.uri !== "string" || !path.isAbsolute(params.uri)) {
       return;
     }
     const key = "argus.desktop.recentFiles";

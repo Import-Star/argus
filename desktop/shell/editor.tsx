@@ -245,7 +245,7 @@ function openPanel(params: any): void {
   } else if (!params.preserveFocus || !state.panels.some((panel) => panel.id === state.active)) {
     state.active = params.id;
     state.welcomePinned = false;
-    ed.wantFocus = true;
+    ed.wantFocus = Date.now() >= state.keepFocusUntil;
   }
   changed();
 }
@@ -309,7 +309,7 @@ export function handleEditorEvent(name: string, params: any): boolean {
     case "editor.focus": {
       const ed = editors.get(params.id);
       if (ed) {
-        ed.wantFocus = true;
+        ed.wantFocus = Date.now() >= state.keepFocusUntil;
       }
       activatePanel(params.id);
       changed();

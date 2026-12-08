@@ -163,6 +163,8 @@ export interface ShellState {
   // When the start screen was pinned: panels opened in the first moments (the board, restored tabs) stay behind it, but
   // later ones (a command, a board click) come to the front.
   welcomePinnedAt: number;
+  // Until this time an editor that opens or comes to the front does not take the keyboard focus (a click in the Explorer).
+  keepFocusUntil: number;
   initialised: boolean;
   // The terminal panel under the editor area: shown or not, its height in px, maximised (it fills the editor's space)
   // and which terminal it shows. Terminals are PanelState entries (kind "terminal") that are not editor tabs.
@@ -202,6 +204,7 @@ export const state: ShellState = {
   welcomeOpen: false,
   welcomePinned: false,
   welcomePinnedAt: 0,
+  keepFocusUntil: 0,
   initialised: false,
   terminalOpen: false,
   terminalHeight: DEFAULT_TERMINAL_HEIGHT,
@@ -269,6 +272,8 @@ export function removePanel(id: string): boolean {
   if (index < 0) {
     return false;
   }
+  // Where the tab sat among the tabs (terminals are in the same list but are not tabs).
+  const at = state.panels.slice(0, index).filter((panel) => panel.kind !== "terminal").length;
   state.panels = state.panels.filter((panel) => panel.id !== id);
   if (state.terminalActive === id) {
     // The next terminal of the panel shows; the last one closing closes the panel (as in VS Code).
@@ -280,7 +285,7 @@ export function removePanel(id: string): boolean {
   }
   if (state.active === id) {
     const tabs = state.panels.filter((panel) => panel.kind !== "terminal");
-    state.active = tabs[Math.min(index, tabs.length - 1)]?.id ?? LOGS_TAB;
+    state.active = tabs[Math.min(at, tabs.length - 1)]?.id ?? LOGS_TAB;
   }
   changed();
   return true;

@@ -45,18 +45,18 @@ await sandbox.run(async () => {
     console.log("the Docker tab lists the throwaway container");
 
     await row.locator('button[data-act="terminal"]').first().click();
-    await page.tab(`docker: ${name}`).first().waitFor({ timeout: 20000 });
+    await win.locator("[data-terminal-panel] .terminal-tab", { hasText: `docker: ${name}` }).first().waitFor({ timeout: 20000 });
     const screen = () => win.locator(".terminal-pane:not(.hidden) .xterm-rows").innerText();
     await win.locator(".terminal-pane:not(.hidden) .xterm").waitFor({ timeout: 20000 });
     await page.waitFor(async () => (await screen()).trim().length > 0, "the container shell printed nothing", 30000);
     await win.keyboard.type("echo argus-$((20+22))");
     await win.keyboard.press("Enter");
     await page.waitFor(async () => (await screen()).includes("argus-42"), `no output from the container shell; screen:\n${await screen()}`, 20000);
-    console.log("Shell opened a terminal tab running docker exec in the container and its output shows");
+    console.log("Shell opened a panel terminal running docker exec in the container and its output shows");
 
-    await page.tab(`docker: ${name}`).first().locator(".close").click();
-    await page.tab(`docker: ${name}`).first().waitFor({ state: "detached", timeout: 10000 });
-    console.log("closing the tab ended the shell");
+    await win.locator("[data-terminal-action=kill]").first().click();
+    await win.locator("[data-terminal-panel] .terminal-tab", { hasText: `docker: ${name}` }).first().waitFor({ state: "detached", timeout: 10000 });
+    console.log("killing the terminal ended the shell");
     console.log(`plugin docker-wsl test done in ${Math.round((Date.now() - started) / 1000)}s`);
   } finally {
     // Only the container this run created, by its unique name. (sandbox.run exits the process afterwards.)

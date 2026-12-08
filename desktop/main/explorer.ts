@@ -64,6 +64,16 @@ export function gitIgnored(dir: string, items: ReadonlyArray<{ name: string; dir
   });
 }
 
+function sameFile(a: string, b: string): boolean {
+  try {
+    const left = fs.statSync(a);
+    const right = fs.statSync(b);
+    return left.ino !== 0 && left.ino === right.ino && left.dev === right.dev;
+  } catch {
+    return false;
+  }
+}
+
 export interface ListOptions {
   // The folder the listing is under (excludes are relative to it).
   root: string;
@@ -101,13 +111,21 @@ export interface ExplorerHost {
   reveal(file: string): void;
   copy(text: string): void;
   openFile(file: string): void;
+  // A file or folder was renamed: its open editors move with it.
+  renamed(from: string, to: string): void;
   openTerminal(dir: string): void;
 }
 
 const WATCH_DELAY_MS = 150;
+// Windows and macOS can watch a whole tree with one handle. A watcher on each open folder would hold every folder
+// open on Windows, and nothing (git, a shell, an agent) could then rename or move a parent of them.
+const RECURSIVE_WATCH = process.platform === "win32" || process.platform === "darwin";
 
 export class ExplorerService {
   private readonly watchers = new Map<string, fs.FSWatcher>();
+  // Recursive mode: one watcher per workspace folder, and the directories the page has open (as written by the page).
+  private readonly rootWatchers = new Map<string, fs.FSWatcher>();
+  private wanted = new Map<string, string>();
   private readonly timers = new Map<string, NodeJS.Timeout>();
   private readonly host: ExplorerHost;
 
@@ -135,6 +153,10 @@ export class ExplorerService {
   // The page says which directories it has open: watch those and nothing else.
   watch(dirs: readonly string[]): void {
     const wanted = new Set(dirs.filter((dir) => this.rootFor(dir)));
+    if (RECURSIVE_WATCH) {
+      this.watchRoots(wanted);
+      return;
+    }
     for (const [dir, watcher] of this.watchers) {
       if (!wanted.has(dir)) {
         watcher.close();
@@ -154,6 +176,43 @@ export class ExplorerService {
         this.watchers.set(dir, watcher);
       } catch {
         // A directory that is gone or can't be watched is just not live.
+      }
+    }
+  }
+
+  private watchRoots(wanted: ReadonlySet<string>): void {
+    const key = (value: string) => path.resolve(value).toLowerCase();
+    this.wanted = new Map([...wanted].map((dir) => [key(dir), dir]));
+    const roots = new Set(this.host.folders().filter((root) => [...wanted].some((dir) => isInside(dir, [root]))));
+    for (const [root, watcher] of this.rootWatchers) {
+      if (!roots.has(root)) {
+        watcher.close();
+        this.rootWatchers.delete(root);
+      }
+    }
+    for (const root of roots) {
+      if (this.rootWatchers.has(root)) {
+        continue;
+      }
+      try {
+        const watcher = fs.watch(root, { persistent: false, recursive: true }, (_event, name) => {
+          // The directory whose listing changed: the parent of what the event names (or every open one under the root).
+          if (!name) {
+            this.wanted.forEach((dir) => isInside(dir, [root]) && this.changed(dir));
+            return;
+          }
+          const dir = this.wanted.get(key(path.dirname(path.join(root, name.toString()))));
+          if (dir) {
+            this.changed(dir);
+          }
+        });
+        watcher.on("error", () => {
+          watcher.close();
+          this.rootWatchers.delete(root);
+        });
+        this.rootWatchers.set(root, watcher);
+      } catch {
+        // A folder that is gone or can't be watched is just not live.
       }
     }
   }
@@ -209,8 +268,9 @@ export class ExplorerService {
     if (target === file) {
       return;
     }
-    // Only a change of case may "exist" already (the same file on a case-insensitive disk).
-    if (fs.existsSync(target) && target.toLowerCase() !== file.toLowerCase()) {
+    // Only the same file under another case may "exist" already (a case-insensitive disk). On a case-sensitive one a
+    // file that differs only in case is another file, and renaming over it would destroy it.
+    if (fs.existsSync(target) && !(target.toLowerCase() === file.toLowerCase() && sameFile(target, file))) {
       this.fail(`A file or folder named "${name}" already exists here.`);
       return;
     }
@@ -220,6 +280,7 @@ export class ExplorerService {
       this.fail(`Could not rename: ${error instanceof Error ? error.message : String(error)}`);
       return;
     }
+    this.host.renamed(file, target);
     this.host.send("explorer.changed", { dir: path.dirname(file) });
   }
 
@@ -269,6 +330,10 @@ export class ExplorerService {
       watcher.close();
     }
     this.watchers.clear();
+    for (const watcher of this.rootWatchers.values()) {
+      watcher.close();
+    }
+    this.rootWatchers.clear();
     for (const timer of this.timers.values()) {
       clearTimeout(timer);
     }

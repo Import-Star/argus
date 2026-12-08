@@ -66,6 +66,14 @@ describe("ranking files", () => {
     const files = Array.from({ length: 50 }, (_, i) => `f${i}.ts`);
     assert.equal(rankFiles("f", files.map((file) => entry(file)), { limit: 5 }).length, 5);
   });
+  it("a longer query ranks the same from the files the shorter one matched", () => {
+    const all = ["src/service.ts", "src/store.ts", "lib/other.ts", "README.md", "src/shell/main.tsx"].map((file) => entry(file));
+    let matched: FileEntry[] = [];
+    rankFiles("s", all, { limit: 20, matched: (found) => (matched = found) });
+    assert.ok(matched.length < all.length && matched.length > 0);
+    const direct = rankFiles("ser", all, { limit: 20 }).map((hit) => hit.entry.path);
+    assert.deepEqual(rankFiles("ser", matched, { limit: 20 }).map((hit) => hit.entry.path), direct);
+  });
   it("splits a path", () => {
     assert.equal(baseOf("a/b/c.ts"), "c.ts");
     assert.equal(dirOf("a/b/c.ts"), "a/b");

@@ -731,6 +731,37 @@ export function createEditors(runtime: Runtime, tabs: Tabs, deps: EditorsDeps) {
       onDidChangeTextEditorVisibleRanges: visibleRangesEmitter.event
     },
     restoreTab,
+    // A file or folder was renamed on disk: the tabs for it (or for files under it) are closed and opened again at the
+    // new path (the active one stays in front), so a later save does not recreate the old file. A tab with unsaved
+    // changes is left as it is; its names are returned.
+    async renamed(from: string, to: string): Promise<string[]> {
+      const kept: string[] = [];
+      const old = path.resolve(from);
+      for (const record of [...records.values()]) {
+        if (record.uri.scheme !== "file") {
+          continue;
+        }
+        const file = path.resolve(record.uri.fsPath);
+        const same = keyOf(record.uri) === keyOf(Uri.file(old));
+        if (!same && !isUnder(keyOf(record.uri), keyOf(Uri.file(old)))) {
+          continue;
+        }
+        if (record.doc?.isDirty) {
+          kept.push(record.tab.label);
+          continue;
+        }
+        const wasActive = record.tab.isActive;
+        const target = same ? path.resolve(to) : path.join(path.resolve(to), path.relative(old, file));
+        if (await closeRecord(record, { force: true })) {
+          try {
+            await showTextDocument(Uri.file(target), { preserveFocus: !wasActive });
+          } catch (error) {
+            runtime.log(`not reopening the renamed file ${target}: ${(error as Error).message}`);
+          }
+        }
+      }
+      return kept;
+    },
     // Names of the documents in tabs that have unsaved changes (asked before the window closes or the app quits).
     dirtyNames: () => [...records.values()].filter((record) => record.doc?.isDirty).map((record) => record.tab.label),
     // Saves them all; false when one was not saved (a cancelled dialog or a failed write).

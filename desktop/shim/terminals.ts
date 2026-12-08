@@ -4,8 +4,7 @@
 // exit. From the page: viewState, closeRequest. Output and keystrokes go between main and the page directly.
 import type { TerminalSpec } from "../shared/terminal.ts";
 import type { Runtime } from "./runtime.ts";
-import type { Tabs } from "./tabs.ts";
-import { EventEmitter, TabInputTerminal } from "./types.ts";
+import { EventEmitter } from "./types.ts";
 
 // vscode.TerminalExitReason
 const REASON_PROCESS = 2;
@@ -26,7 +25,7 @@ interface TerminalOptionsInput {
 interface TerminalRecord {
   id: string;
   terminal: any;
-  tab: any;
+  title: string;
   spec: TerminalSpec;
   // The tab exists in the page (hideFromUser ones only once they are shown).
   opened: boolean;
@@ -46,7 +45,9 @@ export function specOf(options: TerminalOptionsInput): TerminalSpec {
   };
 }
 
-export function createTerminals(runtime: Runtime, tabs: Tabs, deps: { showError(message: string): void }) {
+// The terminals live in the window's terminal panel, not in an editor group: like VS Code they are not in
+// tabGroups, and showing one does not change the active text editor.
+export function createTerminals(runtime: Runtime, deps: { showError(message: string): void }) {
   const records = new Map<string, TerminalRecord>();
   const openEmitter = new EventEmitter<any>();
   const closeEmitter = new EventEmitter<any>();
@@ -66,19 +67,18 @@ export function createTerminals(runtime: Runtime, tabs: Tabs, deps: { showError(
 
   function sendOpen(record: TerminalRecord, extra: Record<string, unknown> = {}): void {
     record.opened = true;
-    runtime.notify("terminal.open", { id: record.id, title: record.tab.label, active: record.tab.isActive, ...extra }, { ui: true });
+    runtime.notify("terminal.open", { id: record.id, title: record.title, active: active === record.terminal, ...extra }, { ui: true });
   }
 
-  // The tab goes into the strip and tabGroups.
+  // The terminal goes into the panel.
   function reveal(record: TerminalRecord, focus: boolean): void {
+    if (focus) {
+      setActive(record.terminal);
+    }
     if (!record.opened) {
-      tabs.track(record.tab, { saved: () => undefined, replay: () => sendOpen(record, { replay: true }) }, { activate: focus });
       sendOpen(record);
     }
     if (focus) {
-      if (tabs.group.activeTab !== record.tab) {
-        tabs.activate(record.tab);
-      }
       runtime.notify("terminal.focus", { id: record.id }, { ui: true });
     }
   }
@@ -90,9 +90,6 @@ export function createTerminals(runtime: Runtime, tabs: Tabs, deps: { showError(
     record.gone = true;
     record.terminal.exitStatus = Object.freeze(exitStatus);
     records.delete(record.id);
-    if (record.opened) {
-      tabs.untrack(record.tab);
-    }
     if (active === record.terminal) {
       const remaining = [...records.values()].filter((other) => other.opened).pop();
       setActive(remaining?.terminal);
@@ -135,8 +132,7 @@ export function createTerminals(runtime: Runtime, tabs: Tabs, deps: { showError(
         }
       }
     };
-    const tab = { label: name, input: new TabInputTerminal(), group: tabs.group, isActive: false, isDirty: false, isPinned: false, isPreview: false };
-    const record: TerminalRecord = { id, terminal, tab, spec, opened: false, gone: false };
+    const record: TerminalRecord = { id, terminal, title: name, spec, opened: false, gone: false };
     records.set(id, record);
     if (!options.hideFromUser) {
       reveal(record, false);
@@ -173,8 +169,8 @@ export function createTerminals(runtime: Runtime, tabs: Tabs, deps: { showError(
     }),
     runtime.on("terminal.viewState", (params: { id: string; active: boolean }) => {
       const record = records.get(params.id);
-      if (record && params.active && tabs.group.activeTab !== record.tab) {
-        tabs.activate(record.tab);
+      if (record && params.active) {
+        setActive(record.terminal);
       }
     }),
     runtime.on("terminal.closeRequest", (params: { id: string }) => {
@@ -186,14 +182,6 @@ export function createTerminals(runtime: Runtime, tabs: Tabs, deps: { showError(
       }
     })
   ];
-  // A terminal's tab coming to the front makes it the active terminal; other tabs leave it as it was (VS Code's
-  // terminal panel keeps its own active terminal while an editor has the focus).
-  const activeSubscription = tabs.activeChanged.event((tab) => {
-    const record = tab ? [...records.values()].find((candidate) => candidate.tab === tab) : undefined;
-    if (record) {
-      setActive(record.terminal);
-    }
-  });
 
   return {
     window: {
@@ -212,8 +200,15 @@ export function createTerminals(runtime: Runtime, tabs: Tabs, deps: { showError(
     // Not part of the vscode API: tests.
     count: () => records.size,
     recordOf,
+    // The window page was (re)loaded: tell it about every terminal that is shown.
+    replay(): void {
+      for (const record of records.values()) {
+        if (record.opened) {
+          sendOpen(record, { replay: true });
+        }
+      }
+    },
     dispose(): void {
-      activeSubscription.dispose();
       for (const subscription of subscriptions) {
         subscription.dispose();
       }

@@ -177,8 +177,10 @@ export class ExplorerModel {
   async toggle(dir: string, open?: boolean): Promise<void> {
     const want = open ?? !this.expanded.has(dir);
     if (want) {
+      // A folder that was collapsed is not watched, so what it lists may be stale: list it again (the old rows stay until then).
+      const stale = !this.expanded.has(dir) && this.children.has(dir);
       this.expanded.add(dir);
-      await this.load(dir);
+      await this.load(dir, stale);
     } else {
       this.expanded.delete(dir);
     }

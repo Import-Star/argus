@@ -148,9 +148,12 @@ describe("ExplorerModel", () => {
     assert.deepEqual(names(model), ["Docs/", "src/", "  inner/", "  a.ts", "  b.ts", "z.md"]);
     await model.toggle("/p/src", false);
     assert.deepEqual(names(model), ["Docs/", "src/", "z.md"]);
-    // Opening it again does not list it again.
+    // A collapsed folder is not watched, so opening it again lists it again (what it had stays on screen meanwhile).
     await model.toggle("/p/src", true);
-    assert.deepEqual(calls, ["/p", "/p/src"]);
+    assert.deepEqual(calls, ["/p", "/p/src", "/p/src"]);
+    // Opening one that is already open does not.
+    await model.toggle("/p/src", true);
+    assert.deepEqual(calls, ["/p", "/p/src", "/p/src"]);
   });
 
   it("gives each folder of a workspace a root row", async () => {
@@ -226,6 +229,7 @@ describe("ExplorerService", () => {
     const trashed: string[] = [];
     const opened: string[] = [];
     const copied: string[] = [];
+    const renamedTo: string[][] = [];
     const service = new ExplorerService({
       folders: () => [root],
       exclude: () => DEFAULT_EXPLORER_EXCLUDE,
@@ -238,9 +242,10 @@ describe("ExplorerService", () => {
       reveal: () => {},
       copy: (text) => copied.push(text),
       openFile: (file) => opened.push(file),
+      renamed: (from, to) => renamedTo.push([from, to]),
       openTerminal: () => {}
     });
-    return { service, sent, trashed, opened, copied };
+    return { service, sent, trashed, opened, copied, renamedTo };
   };
   const errors = (sent: Array<{ name: string; params: any }>) => sent.filter((message) => message.name === "explorer.error").map((message) => message.params.message as string);
 
@@ -261,7 +266,7 @@ describe("ExplorerService", () => {
   it("creates, renames and trashes, refusing bad names and paths outside the folder", async () => {
     const root = temp();
     try {
-      const { service, sent, trashed, opened, copied } = setup(root);
+      const { service, sent, trashed, opened, copied, renamedTo } = setup(root);
       await service.create(root, "new.ts", "file");
       assert.ok(fs.existsSync(path.join(root, "new.ts")));
       assert.deepEqual(opened, [path.join(root, "new.ts")]);
@@ -273,6 +278,7 @@ describe("ExplorerService", () => {
       assert.equal(errors(sent).length, 3, errors(sent).join("|"));
       assert.ok(!fs.existsSync(path.join(os.tmpdir(), "escape.txt")));
       await service.rename(path.join(root, "new.ts"), "renamed.ts");
+      assert.deepEqual(renamedTo, [[path.join(root, "new.ts"), path.join(root, "renamed.ts")]], "open editors are told");
       assert.ok(fs.existsSync(path.join(root, "renamed.ts")) && !fs.existsSync(path.join(root, "new.ts")));
       await service.rename(path.join(root, "renamed.ts"), "dir");
       assert.equal(errors(sent).length, 4);
@@ -285,6 +291,41 @@ describe("ExplorerService", () => {
       service.copyPath(path.join(root, "dir"), true);
       service.copyPath(path.join(root, "dir"), false);
       assert.deepEqual(copied, ["dir", path.join(root, "dir")]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("does not rename over another file that differs only in case (case-sensitive disks)", async () => {
+    const root = temp();
+    try {
+      touch(root, "README");
+      const insensitive = fs.existsSync(path.join(root, "readme"));
+      if (!insensitive) {
+        fs.writeFileSync(path.join(root, "readme"), "lower-case file");
+      }
+      const { service, sent } = setup(root);
+      await service.rename(path.join(root, "readme"), "README");
+      if (insensitive) {
+        assert.equal(errors(sent).length, 0, "the same file under another case is a plain rename");
+      } else {
+        assert.equal(errors(sent).length, 1, "another file may not be replaced");
+        assert.equal(fs.readFileSync(path.join(root, "readme"), "utf8"), "lower-case file");
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("does not stop a parent of watched folders from being renamed from outside", async () => {
+    const root = temp();
+    try {
+      fs.mkdirSync(path.join(root, "src", "lib"), { recursive: true });
+      const { service } = setup(root);
+      service.watch([root, path.join(root, "src"), path.join(root, "src", "lib")]);
+      fs.renameSync(path.join(root, "src"), path.join(root, "source"));
+      assert.ok(fs.existsSync(path.join(root, "source", "lib")));
+      service.dispose();
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

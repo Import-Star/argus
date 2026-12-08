@@ -142,8 +142,12 @@ which folders are open are kept per folder or workspace and come back after a re
 - **Hidden and dimmed.** What `argus.desktop.explorer.exclude` lists is hidden: `.git`, `.hg`, `.svn`, `.DS_Store`,
   `Thumbs.db` and `node_modules` by default (globs on the path under the folder, e.g. `**/dist`; an empty list hides nothing). Files
   that `.gitignore` ignores are **shown dimmed**, not hidden, in a git repository (the tooltip says so).
-- **Live.** The folders you have open are watched (`fs.watch`, not recursive, so a big repository costs nothing until you open a
-  folder); files created, deleted or renamed in them, by the app or any other program, appear after a moment.
+- **Live.** The folders you have open are watched, and files created, deleted or renamed in them, by the app or any other program,
+  appear after a moment. On Windows and macOS one recursive watcher per workspace folder serves all open folders (a watcher on each
+  open folder would stop git, a shell or an agent from renaming a parent of them on Windows); on Linux each open folder has its own.
+  A folder you collapse is not watched, so it is listed again when you open it. Folding the Explorer section keeps it folded; a click
+  on a file opens it but leaves the keyboard in the tree (F2, Delete), Enter moves into the editor. Renaming a file or folder moves
+  the editor tabs that have it open to the new path (a tab with unsaved changes stays, with a warning).
 - **Menu (right-click).** New File..., New Folder..., Reveal in File Explorer (Finder; Open Containing Folder on Linux), Open in
   Terminal, Copy Path, Copy Relative Path, Rename... and Delete. New and Rename type the name in the tree; an invalid name
   (empty, a `/`, reserved characters, a name that exists) keeps the box open or is refused with a message. A new file opens in the
