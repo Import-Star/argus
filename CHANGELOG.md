@@ -2,6 +2,17 @@
 
 First public release.
 
+## 0.26.0
+
+### Highlights
+
+- **Ask Claude for more widgets.** Turn on `argus.chat.preferWidgets` and Claude shows a widget for comparisons,
+  timelines, status and step-by-step flows, not only for things you interact with.
+
+### Changes
+
+- Add `argus.chat.preferWidgets`: when on, Claude shows a widget whenever a visual explains something better than text, not only for things you interact with.
+
 ## 0.25.0
 
 ### Highlights
