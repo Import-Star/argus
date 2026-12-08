@@ -111,6 +111,14 @@ describe(".code-workspace writing", () => {
     assert.deepEqual(json.extensions, { recommendations: ["a.b"] });
     assert.deepEqual(json.settings, { x: 1 });
   });
+  it("keeps folders outside the file's folder relative when the old path was relative or the workspace was untitled", () => {
+    const copy = path.resolve("/projects/team/sub/copy.code-workspace");
+    const kept = [{ path: path.resolve("/projects/work"), raw: "../work", relative: true }, { path: path.resolve("/projects/abs") }];
+    const folders = JSON.parse(formatWorkspaceFile(copy, kept)).folders;
+    assert.deepEqual(folders.map((folder: { path: string }) => folder.path), ["../../work", path.resolve("/projects/abs").split(path.sep).join("/")]);
+    const same = JSON.parse(formatWorkspaceFile(path.resolve("/projects/team/x.code-workspace"), [{ path: path.resolve("/projects/work"), raw: "../work", relative: true }])).folders;
+    assert.equal(same[0].path, "../work");
+  });
   it("sets and removes one key of settings, creating the object when needed", () => {
     const withKey = editWorkspaceSetting(`{\n  // c\n  "folders": []\n}\n`, "argus.sessions.scope", "all");
     assert.ok(withKey.includes("// c"));

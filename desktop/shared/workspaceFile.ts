@@ -89,13 +89,22 @@ export function pathForFile(file: string, folder: string): string {
   return folder.split(path.sep).join("/");
 }
 
-const toJson = (file: string, folder: { path: string; name?: string; raw?: string }) => {
-  const written = folder.raw && path.resolve(path.dirname(file), folder.raw) === path.resolve(folder.path) ? folder.raw : pathForFile(file, folder.path);
+// With `relative` set (a saved workspace whose path was relative, or an untitled one) a folder outside the file's folder
+// is still written relative ("../x") when it is on the same drive, as VS Code does when it saves a workspace elsewhere.
+type FolderOut = { path: string; name?: string; raw?: string; relative?: boolean };
+const toJson = (file: string, folder: FolderOut) => {
+  let written: string;
+  if (folder.raw && path.resolve(path.dirname(file), folder.raw) === path.resolve(folder.path)) {
+    written = folder.raw;
+  } else {
+    const up = folder.relative ? path.relative(path.dirname(file), folder.path) : "";
+    written = up && !path.isAbsolute(up) ? up.split(path.sep).join("/") : pathForFile(file, folder.path);
+  }
   return folder.name ? { path: written, name: folder.name } : { path: written };
 };
 
 // A new workspace file's text.
-export function formatWorkspaceFile(file: string, folders: ReadonlyArray<{ path: string; name?: string; raw?: string }>, settings: Record<string, unknown> = {}): string {
+export function formatWorkspaceFile(file: string, folders: ReadonlyArray<FolderOut>, settings: Record<string, unknown> = {}): string {
   return `${JSON.stringify({ folders: folders.map((folder) => toJson(file, folder)), settings }, null, 2)}\n`;
 }
 
@@ -123,7 +132,7 @@ function opaqueFolderItems(source: string): Array<{ index: number; item: unknown
 
 // The text with its "folders" list replaced; everything else, comments included, stays as it was. Folders of another
 // kind (remote ones) stay where they were in the list.
-export function editWorkspaceFolders(text: string, file: string, folders: ReadonlyArray<{ path: string; name?: string; raw?: string }>): string {
+export function editWorkspaceFolders(text: string, file: string, folders: ReadonlyArray<FolderOut>): string {
   const source = text.trim() === "" ? "{}" : text;
   const next: unknown[] = folders.map((folder) => toJson(file, folder));
   for (const { index, item } of opaqueFolderItems(source)) {
