@@ -97,6 +97,20 @@ describe(".code-workspace writing", () => {
     assert.equal(folders[0].uri, "vscode-remote://wsl+Ubuntu/home/u/api");
     assert.deepEqual(folders.slice(1).map((folder: { path: string }) => folder.path), ["a", "b"]);
   });
+  it("copies a workspace to a new place keeping other keys, remote folders and comments, with paths made relative to it", () => {
+    const text = `// team
+{ "folders": [ { "path": "work" }, { "uri": "vscode-remote://wsl+Ubuntu/home/u/api", "name": "api (WSL)" } ], "settings": { "x": 1 }, "launch": { "version": "0.2.0" }, "extensions": { "recommendations": ["a.b"] } }`;
+    const copy = path.resolve("/projects/copies/copy.code-workspace");
+    const next = editWorkspaceFolders(text, copy, [{ path: path.resolve("/projects/team/work") }]);
+    assert.ok(next.startsWith("// team"));
+    const json = JSON.parse(next.slice(next.indexOf("{")));
+    assert.equal(json.folders.length, 2);
+    assert.ok(json.folders.some((folder: { uri?: string }) => folder.uri === "vscode-remote://wsl+Ubuntu/home/u/api"));
+    assert.equal(json.folders.find((folder: { path?: string }) => folder.path)?.path, "../team/work");
+    assert.deepEqual(json.launch, { version: "0.2.0" });
+    assert.deepEqual(json.extensions, { recommendations: ["a.b"] });
+    assert.deepEqual(json.settings, { x: 1 });
+  });
   it("sets and removes one key of settings, creating the object when needed", () => {
     const withKey = editWorkspaceSetting(`{\n  // c\n  "folders": []\n}\n`, "argus.sessions.scope", "all");
     assert.ok(withKey.includes("// c"));

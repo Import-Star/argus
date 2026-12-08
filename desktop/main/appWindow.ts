@@ -967,16 +967,19 @@ export class AppWindow {
       this.shellEvent("shell.notice", { severity: "error", message: `${file} is open in another window, so this workspace was not saved there.` });
       return false;
     }
-    let settings: Record<string, unknown> = {};
+    // A copy of a saved workspace keeps everything in it (comments, remote folders, launch, extensions, settings): only the
+    // folder list is rewritten, with paths made relative to the new place. Without an old file it is written fresh.
+    let oldText: string | undefined;
     if (this.codeWorkspace) {
       try {
-        settings = parseWorkspaceFile(fs.readFileSync(this.codeWorkspace, "utf8"), this.codeWorkspace)?.settings ?? {};
+        const read = fs.readFileSync(this.codeWorkspace, "utf8");
+        oldText = read.trim() !== "" && parseWorkspaceFile(read, this.codeWorkspace) ? read : undefined;
       } catch {
-        // the old file is gone: no settings to carry
+        // the old file is gone: nothing to copy
       }
     }
-    // Folders keep their names; their paths are written the way the new file's place suggests.
-    const text = formatWorkspaceFile(file, this.entries.map((entry) => ({ path: entry.path, name: entry.name })), settings);
+    const kept = this.entries.map((entry) => ({ path: entry.path, name: entry.name }));
+    const text = oldText !== undefined ? editWorkspaceFolders(oldText, file, kept) : formatWorkspaceFile(file, kept);
     try {
       writeFileAtomic(file, text);
     } catch (error) {
