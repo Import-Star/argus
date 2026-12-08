@@ -100,6 +100,13 @@ export class ChatPanel implements vscode.Disposable {
     return this.ready ? this.sendAll(added) : this.whenReady;
   }
 
+  public postOverview(sessionId: string): void {
+    const overview = this.manager.overview(sessionId);
+    if (overview) {
+      this.post({ type: "overview", sessionId, overview });
+    }
+  }
+
   public post(message: HostMessage): void {
     if (this.ready) {
       void this.panel.webview.postMessage(message);
@@ -183,6 +190,7 @@ export class ChatPanel implements vscode.Disposable {
       if (card) {
         this.post({ type: "card", card });
       }
+      this.postOverview(id);
       this.post({ type: "history", sessionId: id, messages: await session.history() });
       for (const request of session.pendingRequests()) {
         this.post({ type: "permission", sessionId: id, request });
@@ -238,6 +246,14 @@ export class ChatPanel implements vscode.Disposable {
     }
     if (message.type === "openSession") {
       await this.manager.open(message.sessionId);
+      return;
+    }
+    if (message.type === "threadArchived") {
+      await this.manager.setThreadArchived(message.threadId, message.archived);
+      return;
+    }
+    if (message.type === "openProjectSettings") {
+      await this.manager.openProjectSettings(message.projectId);
       return;
     }
     if (message.type === "grid") {
@@ -377,7 +393,7 @@ export class ChatPanel implements vscode.Disposable {
   private aside(session: ChatSession): SideQuestion {
     let aside = this.asides.get(session.sessionId);
     if (!aside) {
-      aside = new SideQuestion({ sessionId: session.sessionId, cwd: session.meta.cwd, ...this.manager.sideQuestionDefaults(session.meta.cwd), emit: (message) => this.post(message) });
+      aside = new SideQuestion({ sessionId: session.sessionId, cwd: session.meta.cwd, ...this.manager.sideQuestionDefaults(session.meta.cwd), additionalDirectories: session.additionalDirectories, emit: (message) => this.post(message) });
       this.asides.set(session.sessionId, aside);
     }
     return aside;

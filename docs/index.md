@@ -20,6 +20,7 @@ glance, know which ones are waiting on you, and work with them in Argus's own ch
 - **[Diff review](features/review.md)**: review a worktree's or PR's changes, comment on lines, and send the
   comments to the session.
 - **[Agents](features/agents.md)**: several agents on one task, side by side.
+- **[Projects](features/projects.md)**: start chats that share a goal, instructions, notes and folders, and see them grouped by state.
 - **[Notifications](features/sessions-board.md#notifications)**: when a session needs permission, asks a question
   or finishes, with a button straight to it.
 - **PRs and worktrees**: each card shows the PRs and git worktrees the session made, including PRs its sub-agents

@@ -2,7 +2,7 @@
   "name": "argus-control-center",
   "displayName": "Argus Control Center",
   "description": "Mission control for Claude Code: a live board of your sessions, notifications when one needs you, PR and worktree tracking, diff review, Claude plan usage in the status bar, and plugins.",
-  "version": "0.24.0",
+  "version": "0.26.0",
   "publisher": "importstar",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -167,6 +167,22 @@
         "title": "Argus: New Chat"
       },
       {
+        "command": "argus.projects.new",
+        "title": "Argus: New Project"
+      },
+      {
+        "command": "argus.projects.newChat",
+        "title": "Argus: New Chat in Project"
+      },
+      {
+        "command": "argus.projects.openConversation",
+        "title": "Argus: Open Project Conversation"
+      },
+      {
+        "command": "argus.projects.editInstructions",
+        "title": "Argus: Edit Project Instructions"
+      },
+      {
         "command": "argus.chat.signIn",
         "title": "Argus: Sign In to Claude"
       },
@@ -195,6 +211,11 @@
           "default": 1,
           "minimum": 1,
           "description": "How often PR states refresh in the background, for session cards. Merged PRs and PRs in archived sessions are skipped."
+        },
+        "argus.projects.enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Alpha, still being tested and likely to change: turns on Projects. A project gives its chats a shared goal, instructions, notes and folders, and has a project conversation that starts chats (threads) for the tasks you hand it and gets their reports back. Shows the Projects tab, the Argus: ...Project commands, project labels on session cards and the Overview pane beside a project conversation. Turning it off hides these; chats already in a project keep their project setup."
         },
         "argus.sessions.retentionDays": {
           "type": "number",
@@ -340,6 +361,11 @@
           "default": [],
           "markdownDescription": "Models to leave out of the chat's model picker, by name as shown (e.g. `Haiku 4.5`) or id (e.g. `claude-opus-4-6`, `haiku`). A chat's current model always stays listed. Applies to chats opened after the change."
         },
+        "argus.chat.preferWidgets": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Tell Claude to show a widget whenever a visual would explain something better than text (comparisons, timelines, status, step-by-step flows), not only for things you interact with. Applies to new chats: an existing chat keeps the instructions it started with."
+        },
         "argus.chat.backgroundIdleMinutes": {
           "type": "number",
           "default": 60,
@@ -375,6 +401,22 @@
         {
           "command": "argus.chat.copyLinkText",
           "when": "false"
+        },
+        {
+          "command": "argus.projects.new",
+          "when": "config.argus.projects.enabled"
+        },
+        {
+          "command": "argus.projects.newChat",
+          "when": "config.argus.projects.enabled"
+        },
+        {
+          "command": "argus.projects.openConversation",
+          "when": "config.argus.projects.enabled"
+        },
+        {
+          "command": "argus.projects.editInstructions",
+          "when": "config.argus.projects.enabled"
         }
       ],
       "webview/context": [
@@ -471,14 +513,14 @@
     "@types/vscode": "~1.90.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
-    "playwright": "1.65.1",
+    "playwright": "1.65.2",
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.3.332",
+    "@anthropic-ai/claude-agent-sdk": "0.3.335",
     "highlight.js": "^11.12.0",
-    "marked": "^18.3.0",
-    "mermaid": "12.3.0",
+    "marked": "^18.4.0",
+    "mermaid": "12.4.1",
     "preact": "^11.2.0",
     "zod": "^4.6.7"
   }

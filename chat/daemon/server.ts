@@ -7,7 +7,9 @@ import { daemonPaths } from "../../src/chat/daemonPaths";
 import { DAEMON_PROTOCOL, QUERY_UNSUPPORTED, SESSION_METHODS, encodeFrame, frameReader, type ClientFrame, type DaemonFrame, type HelloResult, type OpenOptions } from "../../src/chat/daemonProtocol";
 import { killProcessTree } from "../../src/chat/processTree";
 import { hasTranscript } from "../host/restore";
+import { projectOfSession, readThread } from "../../src/services/argusProjects";
 import { AgentSession } from "./AgentSession";
+import { projectThreads, reportBody, reportMessage, sessionOptions, shouldReport } from "./projects";
 
 const EXIT_GRACE_MS = 10_000;
 const MAX_LOG_BYTES = 5 * 1024 * 1024;
@@ -20,15 +22,20 @@ interface Client {
 
 interface Entry {
   session: AgentSession;
+  options: OpenOptions;
   idleMinutes: number;
   subscribers: Set<Client>;
   lastState: string;
   idleTimer?: NodeJS.Timeout;
+  // Started by a project tool and never opened by a window.
+  detached?: boolean;
 }
 
 const paths = daemonPaths();
 const clients = new Set<Client>();
 const entries = new Map<string, Entry>();
+// What a closed session was last opened with, so a background reopen keeps the user's permission mode, effort and folders.
+const closedOptions = new Map<string, OpenOptions>();
 const token = randomBytes(32).toString("hex");
 const build = createHash("sha1").update(fs.readFileSync(__filename)).digest("hex");
 const builtAt = fs.statSync(__filename).mtimeMs;
@@ -108,7 +115,10 @@ function checkExit(): void {
 }
 
 function checkRestart(): void {
-  if (nextScript && [...entries.values()].every((entry) => entry.session.stoppable)) {
+  // A thread no window ever opened, waiting on a prompt nobody sees, can't hold the restart unless it has a queued message or a background task to lose.
+  const restartable = (entry: Entry) =>
+    entry.session.stoppable || (entry.detached && entry.subscribers.size === 0 && entry.session.meta.status === "needs-you" && entry.session.queued().length === 0 && entry.session.runningBackgroundTasks === 0);
+  if (nextScript && [...entries.values()].every(restartable)) {
     log("restarting: every session is idle");
     shutdown(0);
   }
@@ -120,9 +130,14 @@ function forEach(entry: Entry, frame: DaemonFrame): void {
   }
 }
 
-function closeSession(entry: Entry): void {
+function closeSession(entry: Entry, failed = false): void {
   const { sessionId } = entry.session;
   clearTimeout(entry.idleTimer);
+  const { meta } = entry.session;
+  reportBack(entry, true);
+  if (!failed) {
+    closedOptions.set(sessionId, { ...entry.options, model: meta.model, effort: meta.effort, permissionMode: meta.permissionMode, additionalDirectories: entry.session.additionalDirectories, resume: true });
+  }
   entry.session.dispose();
   entries.delete(sessionId);
   for (const client of entry.subscribers) {
@@ -164,7 +179,8 @@ function createEntry(options: OpenOptions): Entry {
         send(client, { event: "newAgent", sessionId, request });
       }
       return Boolean(client);
-    } }),
+    }, threads: projectThreads(options, { live: (id) => entries.get(id)?.session, open: openDetached }, () => projectOfSession(sessionId)?.project) }),
+    options,
     idleMinutes: options.idleMinutes,
     subscribers: new Set(),
     lastState: ""
@@ -175,13 +191,72 @@ function createEntry(options: OpenOptions): Entry {
     forEach(entry, { event: "message", sessionId, message, state: json === entry.lastState ? undefined : state });
     entry.lastState = json;
     if (message.type === "meta") {
+      reportBack(entry);
       checkIdle(entry);
       checkRestart();
+    } else if (message.type === "sdk" && message.message.type === "result") {
+      reportBack(entry);
     }
   });
   entries.set(sessionId, entry);
   log(`open ${sessionId} cwd=${options.cwd}`);
   return entry;
+}
+
+// Runs here because every window with the chat open sees its turns end, so a window would report once each, or never with none.
+function reportBack(entry: Entry, stopped = false): void {
+  const { session } = entry;
+  const status = stopped ? "ended" : session.meta.status;
+  const membership = projectOfSession(session.sessionId);
+  const thread = membership?.role === "thread" ? readThread(membership.project.id, session.sessionId) : undefined;
+  if (!membership || !thread || !shouldReport({ reportTurn: session.reportTurn, status, backgroundTasks: session.runningBackgroundTasks, turnsOpen: session.openTurns })) {
+    return;
+  }
+  const { project } = membership;
+  // The report stays owed (reportTurn is kept) and goes out when this thread's next turn ends after a resume.
+  if (project.paused) {
+    return;
+  }
+  const target = project.conversationSessionId;
+  const cwd = project.conversationCwd ?? project.folders[0];
+  if (!target || !cwd) {
+    return;
+  }
+  try {
+    const conversation = entries.get(target)?.session ?? openDetached(closedOptions.get(target) ?? sessionOptions(entry.options, target, cwd, true, { title: `${project.name} conversation`, model: project.conversationModel }));
+    const body = reportBody({ status, text: session.turnReply, error: session.meta.error });
+    const report = reportMessage(session.sessionId, session.meta.title ?? thread.title ?? "Untitled", body, session.meta.permissionMode, conversation.meta.permissionMode);
+    conversation.send(report.text, [], report.origin);
+    session.reportTurn = false;
+    log(`report ${session.sessionId} to ${target}`);
+  } catch (error) {
+    log(`report ${session.sessionId} failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+function startEntry(options: OpenOptions): Entry {
+  const existing = entries.get(options.sessionId);
+  const entry = existing ?? createEntry({ ...options, resume: options.resume && hasTranscript(options.sessionId) });
+  try {
+    entry.session.start();
+  } catch (error) {
+    // Kept, it would answer every later open with this open's options (e.g. a claude path that wasn't found) and
+    // its first history load, so the chat could never start or show turns written since.
+    if (!existing) {
+      closeSession(entry, true);
+    }
+    throw error;
+  }
+  clearTimeout(exitTimer);
+  return entry;
+}
+
+// Starts a session for a project thread with no window attached; the idle rule stops it once it's done.
+function openDetached(options: OpenOptions): AgentSession {
+  const fresh = !entries.has(options.sessionId);
+  const entry = startEntry(options);
+  entry.detached ||= fresh;
+  return entry.session;
 }
 
 function sessionOf(sessionId: string): AgentSession {
@@ -213,23 +288,12 @@ async function handle(client: Client, frame: ClientFrame): Promise<unknown> {
     }
     case "open": {
       // A window reopening after a restart can't tell whether the chat ever sent a message.
-      const existing = entries.get(frame.options.sessionId);
-      const entry = existing ?? createEntry({ ...frame.options, resume: frame.options.resume && hasTranscript(frame.options.sessionId) });
+      const entry = startEntry(frame.options);
       entry.idleMinutes = frame.options.idleMinutes;
-      try {
-        entry.session.start();
-      } catch (error) {
-        // Kept, it would answer every later open with this open's options (e.g. a claude path that wasn't found) and
-        // its first history load, so the chat could never start or show turns written since.
-        if (!existing) {
-          closeSession(entry);
-        }
-        throw error;
-      }
+      entry.detached = false;
       entry.subscribers.add(client);
       client.sessions.add(frame.options.sessionId);
       clearTimeout(entry.idleTimer);
-      clearTimeout(exitTimer);
       const state = entry.session.state();
       entry.lastState = JSON.stringify(state);
       return state;

@@ -4,10 +4,26 @@ import type { SearchResult } from "../services/search";
 
 export type { EffortLevel, PermissionMode, SDKMessage };
 
+export const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const satisfies readonly EffortLevel[];
+
+// The modes the chat's permission picker offers.
+export const PERMISSION_MODE_CHOICES: { value: PermissionMode; label: string }[] = [
+  { value: "default", label: "Ask before edits" },
+  { value: "acceptEdits", label: "Accept edits" },
+  { value: "plan", label: "Plan" },
+  { value: "auto", label: "Auto" }
+];
+
 // Starts every review-comments prompt, so the transcript can show it as one short line.
 export const REVIEW_PROMPT_START = "Review comments on your changes.";
 
+// Starts every thread report the project conversation receives, so the transcript can show it as one short line.
+export const THREAD_REPORT_START = "Report from thread";
+
+export const threadReportText = (title: string, body: string) => `${THREAD_REPORT_START} "${title}":\n\n${body}`;
+
 export const SHOW_HTML_TOOL = "mcp__argus__show_html";
+export const UPDATE_HTML_TOOL = "mcp__argus__update_html";
 export const WIDGET_SCRIPT_HOSTS = ["https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net", "https://unpkg.com", "https://cdn.tailwindcss.com"];
 export const MAX_WIDGET_HEIGHT = 600;
 
@@ -85,6 +101,28 @@ export interface PlanUsageWindow {
 
 export interface PlanUsage {
   windows: PlanUsageWindow[];
+}
+
+// A project thread as the Projects tab and the conversation's Overview draw it.
+export interface ProjectThreadRow {
+  sessionId: string;
+  title: string;
+  column: string;
+  reason?: "interrupted" | "permission" | "question" | "finished";
+  since: number;
+  where: string;
+  lastMessage?: string;
+  prs: { key: string; url: string; state: string; isDraft: boolean }[];
+}
+
+export interface ProjectOverview {
+  projectId: string;
+  name: string;
+  goal: string;
+  folders: string[];
+  groups: { id: string; label: string; threads: ProjectThreadRow[] }[];
+  instructions: { path: string; chars: number; max: number };
+  notes: { name: string; path: string }[];
 }
 
 export interface RailSession {
@@ -183,6 +221,8 @@ export type HostMessage =
   | { type: "meta"; meta: ChatMeta }
   | { type: "card"; card: CardInfo }
   | { type: "rail"; sessions: RailSession[] }
+  // Sent only to a project conversation.
+  | { type: "overview"; sessionId: string; overview: ProjectOverview }
   | { type: "history"; sessionId: string; messages: SDKMessage[] }
   | { type: "sdk"; sessionId: string; message: SDKMessage }
   | { type: "permission"; sessionId: string; request: PermissionRequest }
@@ -229,6 +269,8 @@ export type WebviewMessage =
   | { type: "openUrl"; url: string }
   | { type: "copy"; text: string }
   | { type: "openSession"; sessionId: string }
+  | { type: "threadArchived"; threadId: string; archived: boolean }
+  | { type: "openProjectSettings"; projectId: string }
   | { type: "newChat" }
   | { type: "addAgent"; sessionId: string }
   | { type: "openGroup"; sessionId: string }

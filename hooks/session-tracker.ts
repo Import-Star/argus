@@ -28,6 +28,8 @@ interface SessionRecord {
   composeStacks?: ComposeStack[];
   links?: Record<string, string>;
   lastTool?: string;
+  // When the main agent last wrote or edited a file, or opened a PR.
+  producedAt?: number;
   endReason?: string;
   subagents?: Record<string, string>;
 }
@@ -69,6 +71,9 @@ const PENDING_WORKTREE_MS = 10 * 60_000;
 // `docker compose` flags before the subcommand that take a value; every other flag stands alone
 const COMPOSE_VALUE_FLAGS = new Set(["-f", "--file", "-p", "--project-name", "--project-directory", "--env-file", "--profile", "--ansi", "--progress", "--parallel"]);
 const COMPOSE_CREATES = new Set(["up", "run", "create"]);
+
+// Tools that leave something to look at afterwards, not only text in the chat.
+const PRODUCING_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 
 const PR_URL = /https?:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/\d+/g;
 
@@ -344,14 +349,24 @@ function apply(record: SessionRecord, input: HookInput, now: number): void {
       }
       record.pending = undefined;
       record.lastTool = toolCall(input.tool_name ?? "tool", input.tool_input, input.cwd ?? record.cwd);
+      // Noted here and not on PostToolUse, which Argus only hooks for Bash.
+      if (PRODUCING_TOOLS.has(input.tool_name ?? "")) {
+        record.producedAt = now;
+      }
       setState(record, "working", now);
       return;
     case "PermissionRequest":
+      // An Argus chat asks permission for the question tool too: that is still a question, not an approval.
+      if (input.tool_name === "AskUserQuestion") {
+        record.pending = questionSummary(input.tool_input);
+        setState(record, "question", now);
+        return;
+      }
       record.pending = toolSummary(input.tool_name ?? "tool", input.tool_input);
       setState(record, "permission", now);
       return;
     case "Notification":
-      if (input.notification_type === "permission_prompt" && record.state !== "permission") {
+      if (input.notification_type === "permission_prompt" && record.state !== "permission" && record.state !== "question") {
         setState(record, "permission", now);
       }
       return;
@@ -360,6 +375,9 @@ function apply(record: SessionRecord, input: HookInput, now: number): void {
       setState(record, "working", now);
       const command = String(input.tool_input?.command ?? "");
       collectPrs(record, createdPrs(input));
+      if (createdPrs(input).match(PR_URL)) {
+        record.producedAt = now;
+      }
       linkWorktree(record, input.cwd);
       linkPendingWorktrees(record, now);
       const added = worktreeAddPath(command, input.cwd ?? record.cwd);
