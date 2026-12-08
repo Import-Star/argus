@@ -14,7 +14,7 @@ import { dismiss as dismissQuick, handleQuickEvent, QuickInput, runKeybindingCom
 import { StatusBar } from "./statusbar.tsx";
 import { handleTreeEvent, setSidebarVisible, Sidebar } from "./views.tsx";
 import type { ThemeKind } from "../shared/theme.ts";
-import { handleTerminalEvent, requestTerminalClose, TerminalPane, terminalHasFocus } from "./terminal.tsx";
+import { handleTerminalEvent, initTerminalPanel, requestTerminalClose, TerminalPanel, terminalHasFocus } from "./terminal.tsx";
 import { handleExplorerEvent, initExplorer } from "./explorer.tsx";
 import { handleQuickOpenEvent } from "./quickopen.tsx";
 import { EditorPane, handleEditorEvent, requestClose, requestSave } from "./editor.tsx";
@@ -127,7 +127,7 @@ function patchPanel(id: string, patch: Partial<PanelState>): void {
 
 function reportViewStates(): void {
   for (const panel of state.panels) {
-    const visible = state.active === panel.id;
+    const visible = panel.kind === "terminal" ? state.terminalOpen && state.terminalActive === panel.id : state.active === panel.id;
     const key = `${visible}`;
     if (lastViewState.get(panel.id) !== key) {
       lastViewState.set(panel.id, key);
@@ -155,6 +155,7 @@ function onHostEvent(name: string, params: any): void {
       state.commands = params.commands ?? [];
       initFolders(params);
       initExplorer(params.explorer);
+      initTerminalPanel(params.terminalPanel);
       if (params.host?.kind === "failed") {
         addToast({ severity: "error", message: "Argus could not start.", detail: params.host.error, items: [] });
       }
@@ -213,7 +214,7 @@ function onHostEvent(name: string, params: any): void {
       runKeybindingCommand(params.action);
       break;
     case "tab.focusIndex": {
-      const target = state.panels[params.index];
+      const target = state.panels.filter((panel) => panel.kind !== "terminal")[params.index];
       if (target) {
         activate(target.id);
       }
@@ -445,7 +446,7 @@ function App() {
     <div class="app">
       <div class="main">
       <Sidebar />
-      <div class="workspace">
+      <div class={`workspace${state.terminalOpen && state.terminalMaximized ? " terminal-maximized" : ""}`}>
       <div class="tabs" role="tablist">
         {state.welcomeOpen ? (
           <div class={`tab${welcomeActive ? " active" : ""}`} role="tab" data-panel-tab="welcome" onClick={() => { state.welcomePinned = false; activate(WELCOME_TAB); }}>
@@ -454,7 +455,7 @@ function App() {
             <button class="close" title="Close" onClick={(event) => { event.stopPropagation(); closeWelcome(); }}>x</button>
           </div>
         ) : null}
-        {state.panels.map((panel) => (
+        {state.panels.filter((panel) => panel.kind !== "terminal").map((panel) => (
           <div
             class={`tab${state.active === panel.id ? " active" : ""}`}
             role="tab"
@@ -477,22 +478,21 @@ function App() {
         </div>
       </div>
       <div class="content">
-        {state.panels.length === 0 ? <div class="empty">Opening Argus...</div> : null}
+        {state.panels.every((panel) => panel.kind === "terminal") ? <div class="empty">Opening Argus...</div> : null}
         {state.panels.filter((panel) => panel.placeholder && panel.kind !== "editor" && panel.kind !== "terminal" && state.active === panel.id).map((panel) => (
           <div class="empty" key={`restoring-${panel.id}`}>Opening {panel.title}...</div>
         ))}
         {state.panels.map((panel) =>
           panel.kind === "editor" ? (
             <EditorPane key={panel.id} panel={panel} visible={state.active === panel.id} />
-          ) : panel.kind === "terminal" ? (
-            <TerminalPane key={panel.id} panel={panel} visible={state.active === panel.id} />
-          ) : (
+          ) : panel.kind === "terminal" ? null : (
             <Frame key={panel.id} panel={panel} visible={state.active === panel.id} />
           )
         )}
         <Logs visible={logsActive} />
         {state.welcomeOpen ? <StartScreen visible={welcomeActive} /> : null}
       </div>
+      <TerminalPanel />
       </div>
       </div>
       <StatusBar />

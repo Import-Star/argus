@@ -368,7 +368,19 @@ It is released with the extension (same version and tag); see "Packaging Argus D
   - **Keys.** While a terminal has the focus the shell gets the keys: Ctrl+W, Ctrl+S, Ctrl+O and the like are not app shortcuts
     there (`terminalKeepsKey`: the app keeps shifted chords, F-keys and, on macOS, Cmd chords). Ctrl+Shift+C/V (Cmd+C/V on
     macOS; Ctrl+C with a selection on Windows) copy and paste. Links open with `shell.openExternal` (http, https, mailto only).
-    New Terminal: palette `Argus Desktop: New Terminal`, Ctrl+Shift+`.
+    New Terminal: palette `Argus Desktop: New Terminal`, Ctrl+Shift+`. `terminalKeepsKey` also gives Ctrl+` and Ctrl+P to the
+    app (VS Code's commandsToSkipShell).
+  - **The panel (PR7).** Terminals are still `PanelState` entries with `kind: "terminal"` in `state.panels` (so the host wire,
+    `tabGroups` and `viewState` are unchanged) but `main.tsx` leaves them out of the tab strip and `TerminalPanel`
+    (`shell/terminal.tsx`) draws them under `.content`: list, + / clear / kill / maximise / close buttons, a drag handle (window
+    `mousemove`, keyboard Up/Down) and the xterm panes. Page state: `terminalOpen`, `terminalHeight`, `terminalMaximized`,
+    `terminalActive` in `store.ts`. A terminal's `viewState.active` means "panel open and this one selected", so the extension's
+    `activeTerminal` follows the panel; `terminal.open` with `active` (a `show()`) and `terminal.focus` open the panel.
+    `removePanel` picks the next terminal and closes the panel when the last one goes. Open state and height go to main as
+    `terminalPanel.state` and are kept in workspace state (`argus.desktop.terminalPanel`, sent back in `shell.init`); the shells
+    are not restored. Actions `argus.desktop.toggleTerminal`, `killTerminal`, `clearTerminal` and `maximizeTerminal` are
+    `shellActions` (keybinding, View and Terminal menus in `main/index.ts`, palette entries in `package.desktop.json` that the host
+    forwards). Decision: the editor-tab terminal is removed (no "Move Terminal into Editor Area"), the panel is the only place.
   - **node-pty.** `@lydell/node-pty` (MIT), a fork of microsoft/node-pty that ships prebuilt N-API binaries for win32, darwin and
     linux (x64 and arm64) as per-platform optional packages, so a fresh `npm ci` needs no Visual Studio Build Tools, Python or
     `electron-rebuild` and the binary loads in any Electron. It is an `external` of the main bundle (`scripts/build-desktop.mjs`)
@@ -431,8 +443,10 @@ VS Code's settings file under the temp APPDATA) and `test/desktop/editor.mjs` (`
 with the native dialogs replaced in main, typing, Ctrl+S, the dirty-close prompt (Cancel / Don't Save / Save), reopening focusing
 the tab, a change on disk reloading a clean tab, `openSettingsJson` in the editor, and the tabs after a restart; it reads the
 events an extension is told from the `ARGUS_DESKTOP_EVENT_PROBE` log lines) and `test/desktop/terminal.mjs` (`test:desktop:terminal`:
-New Terminal from the palette, `echo` output read from the page, the events an extension is told, closing the tab and quitting
-kill the shell and a `node` under it, a failed exit keeps its tab, Ctrl+W stays with the shell). The six scripts take about 100 s together (the three plugin scripts add about 30 s). The harness gives tests a second
+Ctrl+` opens the panel with a shell, `echo` output read from the page, the events an extension is told, hide and show with Ctrl+`
+and the status bar button, Ctrl+P inside a terminal, the + button and the list, dragging the height, maximise, New Terminal from
+the palette (a terminal the extension creates) showing in the panel, kill and quitting end the shell and a `node` under it, a failed
+exit keeps its entry, Ctrl+W stays with the shell, the panel's open state and height after a restart). The six scripts take about 100 s together (the three plugin scripts add about 30 s). The harness gives tests a second
 folder (`work2`); Playwright's `launch` cannot start a second app process on the same user data folder (the lock), so the
 second launch is spawned directly. Unit tests: `test/desktopWindows.test.ts` (URI rewrite and routing, PATH parser, fan-out,
 recent folders and bounds, settings import, log cap, command line); `test/desktopEditor.test.ts` (TextDocument positions, offsets,

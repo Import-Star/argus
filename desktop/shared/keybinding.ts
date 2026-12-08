@@ -90,7 +90,8 @@ export const BUILTIN_KEYBINDINGS: ReadonlyArray<{ command: string; key: string }
   { command: "argus.shell.save", key: "ctrlcmd+s" },
   { command: "argus.desktop.openFile", key: "ctrlcmd+o" },
   { command: "argus.desktop.quickOpen", key: "ctrlcmd+p" },
-  { command: "argus.desktop.newTerminal", key: "ctrl+shift+`" }
+  { command: "argus.desktop.newTerminal", key: "ctrl+shift+`" },
+  { command: "argus.desktop.toggleTerminal", key: "ctrl+`" }
 ];
 
 export function resolveKeybindings(contributions: readonly KeybindingContribution[] | undefined, platform: NodeJS.Platform | string): Keybinding[] {
@@ -116,6 +117,11 @@ export function resolveKeybindings(contributions: readonly KeybindingContributio
 // macOS, and the function keys.
 export function terminalKeepsKey(chord: Chord, platform: NodeJS.Platform | string): boolean {
   if (chord.shift || /^f\d+$/.test(chord.key)) {
+    return false;
+  }
+  // Ctrl+` hides the terminal panel and Ctrl+P is Go to File, from inside a terminal too (VS Code skips the shell for
+  // both; readline reaches its previous command with the up arrow as well). Ctrl+Shift+` is the Shift rule above.
+  if (!chord.meta && chord.ctrl && (chord.key === "`" || chord.key === "p")) {
     return false;
   }
   return !(platform === "darwin" && chord.meta);

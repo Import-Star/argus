@@ -3,6 +3,7 @@ import { orderStatusItems } from "../shared/statusBarOrder.ts";
 import { sendEvent } from "./bridge.ts";
 import { themeColorCss } from "./colors.ts";
 import { Codicon, Label } from "./icons.tsx";
+import { toggleTerminalPanel } from "./terminal.tsx";
 import { setSidebarVisible } from "./views.tsx";
 import { state } from "./store.ts";
 import type { StatusItem, WireColor } from "./store.ts";
@@ -30,6 +31,9 @@ export function StatusBar() {
     <div class="statusbar" role="status">
       <button class="status-item clickable" title="Toggle Sidebar (Ctrl+B)" onClick={() => setSidebarVisible(!state.sidebarVisible)}>
         <Codicon id={state.sidebarVisible ? "layout-sidebar-left" : "layout-sidebar-left-off"} />
+      </button>
+      <button class={`status-item clickable${state.terminalOpen ? " active" : ""}`} title="Toggle Terminal (Ctrl+`)" aria-label="Toggle Terminal" aria-pressed={state.terminalOpen} data-status="terminal" onClick={toggleTerminalPanel}>
+        <Codicon id="terminal" />
       </button>
       {busy.map((entry) => (
         <span class="status-item" key={entry.id} title={entry.title}>

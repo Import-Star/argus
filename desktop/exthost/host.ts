@@ -165,6 +165,10 @@ function registerDesktopCommands(shim: Shim, bridge: Bridge): void {
     }
     await vscode.window.showTextDocument(vscode.Uri.file(String(file)));
   });
+  // The terminal panel belongs to the window page: these only forward (the palette and menus reach them by name).
+  for (const name of ["toggleTerminal", "killTerminal", "clearTerminal", "maximizeTerminal"]) {
+    shim.commands.registerCommand(`argus.desktop.${name}`, () => bridge.notify("shell.action", { action: `argus.desktop.${name}` }));
+  }
   shim.commands.registerCommand("argus.desktop.newTerminal", (cwd?: unknown) => {
     // A folder (the Explorer's Open in Terminal) starts the shell there.
     vscode.window.createTerminal(typeof cwd === "string" && cwd ? { cwd } : undefined).show();

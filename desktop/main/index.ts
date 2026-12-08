@@ -552,6 +552,26 @@ async function start(): Promise<void> {
         ...(process.platform === "darwin" ? [] : [{ role: "quit" } as Electron.MenuItemConstructorOptions])
       ]
     };
+    // The page owns these shortcuts (they are in the keybindings), so the menu entries only show them.
+    const action = (name: string) => () => focusedAppWindow()?.shellEvent("shell.action", { action: name });
+    const view: Electron.MenuItemConstructorOptions = {
+      label: "View",
+      submenu: [
+        { label: "Command Palette...", accelerator: "CmdOrCtrl+Shift+P", registerAccelerator: false, enabled: Boolean(focusedWindow), click: action("argus.shell.commandPalette") },
+        { type: "separator" },
+        { label: "Toggle Sidebar", accelerator: "CmdOrCtrl+B", registerAccelerator: false, enabled: Boolean(focusedWindow), click: action("argus.shell.toggleSidebar") },
+        { label: "Terminal", accelerator: "Ctrl+`", registerAccelerator: false, enabled: Boolean(focusedWindow), click: action("argus.desktop.toggleTerminal") },
+        { label: "Maximize Terminal Panel", enabled: Boolean(focusedWindow), click: action("argus.desktop.maximizeTerminal") }
+      ]
+    };
+    const terminal: Electron.MenuItemConstructorOptions = {
+      label: "Terminal",
+      submenu: [
+        { label: "New Terminal", accelerator: "Ctrl+Shift+`", registerAccelerator: false, enabled: Boolean(focusedWindow), click: action("argus.desktop.newTerminal") },
+        { label: "Clear Terminal", enabled: Boolean(focusedWindow), click: action("argus.desktop.clearTerminal") },
+        { label: "Kill Terminal", enabled: Boolean(focusedWindow), click: action("argus.desktop.killTerminal") }
+      ]
+    };
     const showAbout = () => {
       const fields = readPackageFields();
       const { message, detail } = aboutText({ productName: PRODUCT, version: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node, homepage: fields.homepage, issues: fields.issues });
@@ -598,6 +618,8 @@ async function start(): Promise<void> {
       ...(process.platform === "darwin" ? [appMenu] : []),
       file,
       editMenu,
+      view,
+      terminal,
       ...(app.isPackaged ? [] : [{ label: "Developer", submenu: [{ role: "toggleDevTools" }] } as Electron.MenuItemConstructorOptions]),
       help
     ]));

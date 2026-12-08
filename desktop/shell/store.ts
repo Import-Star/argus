@@ -164,7 +164,15 @@ export interface ShellState {
   // later ones (a command, a board click) come to the front.
   welcomePinnedAt: number;
   initialised: boolean;
+  // The terminal panel under the editor area: shown or not, its height in px, maximised (it fills the editor's space)
+  // and which terminal it shows. Terminals are PanelState entries (kind "terminal") that are not editor tabs.
+  terminalOpen: boolean;
+  terminalHeight: number;
+  terminalMaximized: boolean;
+  terminalActive: string;
 }
+
+export const DEFAULT_TERMINAL_HEIGHT = 260;
 
 export const state: ShellState = {
   panels: [],
@@ -194,7 +202,11 @@ export const state: ShellState = {
   welcomeOpen: false,
   welcomePinned: false,
   welcomePinnedAt: 0,
-  initialised: false
+  initialised: false,
+  terminalOpen: false,
+  terminalHeight: DEFAULT_TERMINAL_HEIGHT,
+  terminalMaximized: false,
+  terminalActive: ""
 };
 
 // Context keys for `when` clauses: what the extension set, the settings, and what the page itself knows.
@@ -258,8 +270,17 @@ export function removePanel(id: string): boolean {
     return false;
   }
   state.panels = state.panels.filter((panel) => panel.id !== id);
+  if (state.terminalActive === id) {
+    // The next terminal of the panel shows; the last one closing closes the panel (as in VS Code).
+    state.terminalActive = [...state.panels].reverse().find((panel) => panel.kind === "terminal")?.id ?? "";
+    if (!state.terminalActive) {
+      state.terminalOpen = false;
+      state.terminalMaximized = false;
+    }
+  }
   if (state.active === id) {
-    state.active = state.panels[Math.min(index, state.panels.length - 1)]?.id ?? LOGS_TAB;
+    const tabs = state.panels.filter((panel) => panel.kind !== "terminal");
+    state.active = tabs[Math.min(index, tabs.length - 1)]?.id ?? LOGS_TAB;
   }
   changed();
   return true;

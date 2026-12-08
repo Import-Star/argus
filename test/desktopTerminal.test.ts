@@ -107,6 +107,16 @@ describe("scrollback and key handling", () => {
     assert.equal(terminalKeepsKey(chord("f1"), "linux"), false);
     assert.equal(terminalKeepsKey(chord("ctrlcmd+w", "darwin"), "darwin"), false);
   });
+
+  it("gives Ctrl+` (hide the panel) and Ctrl+P (Go to File) to the app even inside a terminal", () => {
+    const chord = (text: string, platform = "linux") => parseChord(text, platform)!;
+    assert.equal(terminalKeepsKey(chord("ctrl+`"), "linux"), false);
+    assert.equal(terminalKeepsKey(chord("ctrl+`", "win32"), "win32"), false);
+    assert.equal(terminalKeepsKey(chord("ctrl+p"), "win32"), false);
+    assert.equal(terminalKeepsKey(chord("ctrl+shift+`"), "linux"), false);
+    // Other Ctrl keys still go to the shell.
+    assert.equal(terminalKeepsKey(chord("ctrl+n"), "linux"), true);
+  });
 });
 
 class FakePty implements Pty {

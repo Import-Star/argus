@@ -238,14 +238,15 @@ await sandbox.run(async ({ work, work2 }) => {
   await wait("clipboard path", async () => (await sandbox.app.evaluate(({ clipboard }) => clipboard.readText())) === path.join(work, "notes", "todo.md"));
   console.log("Copy Path and Copy Relative Path fill the clipboard");
 
-  // 8h2. Open in Terminal opens a terminal tab (its shell starts in the folder; the tab is closed again).
+  // 8h2. Open in Terminal opens the terminal panel with a shell (the terminal is killed again; the panel closes with it).
   const before = (await tabs(first)).length;
   await row(first, "notes").click({ button: "right" });
   await menuItem(first, "Open in Terminal").click();
-  await wait("a terminal tab", async () => (await tabs(first)).length === before + 1 && (await first.locator(".terminal-pane:not(.hidden)").count()) === 1);
-  await first.locator(".tabs .tab.active .close").click();
-  await wait("the terminal tab closed", async () => (await tabs(first)).length === before);
-  console.log("Open in Terminal opens a terminal");
+  await wait("a terminal in the panel", async () => (await first.locator("[data-terminal-panel] .terminal-tab").count()) === 1 && (await first.locator(".terminal-pane:not(.hidden)").count()) === 1);
+  assert.equal((await tabs(first)).length, before, "a terminal is not an editor tab");
+  await first.locator("[data-terminal-action=kill]").click();
+  await wait("the terminal panel closed", async () => (await first.locator("[data-terminal-panel]").isVisible()) === false);
+  console.log("Open in Terminal opens a terminal in the panel");
 
   // 8i. The section's open state and the open folders are kept: close the section, restart, come back as left.
   await first.locator("[data-explorer-header]").click();

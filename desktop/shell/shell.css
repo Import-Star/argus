@@ -124,7 +124,27 @@ body {
 .editor-pane .cm-editor { height: 100%; }
 .tab .close.dirty { font-size: 10px; }
 
-/* Terminal tabs (xterm.js) */
+/* Terminal panel (xterm.js) under the editor area */
+.terminal-panel { position: relative; flex: none; display: flex; flex-direction: column; min-height: 80px; max-height: calc(100% - 120px); background: var(--vscode-panel-background, var(--vscode-editor-background)); border-top: 1px solid var(--vscode-panel-border); }
+.terminal-panel.hidden { display: none; }
+.terminal-panel.maximized { flex: 1; max-height: none; height: auto; }
+.workspace.terminal-maximized > .tabs, .workspace.terminal-maximized > .content { display: none; }
+.terminal-sash { position: absolute; top: -3px; left: 0; right: 0; height: 6px; cursor: ns-resize; z-index: 2; }
+.terminal-sash:hover, .terminal-sash:focus-visible { background: var(--vscode-sash-hoverBorder, var(--vscode-focusBorder)); outline: none; }
+body.sash-dragging { cursor: ns-resize; user-select: none; }
+body.sash-dragging iframe { pointer-events: none; }
+.terminal-header { display: flex; align-items: center; flex: none; height: 35px; padding: 0 6px 0 4px; }
+.terminal-list { display: flex; flex: 1; min-width: 0; overflow-x: auto; }
+.terminal-tab { display: flex; align-items: center; gap: 6px; max-width: 200px; height: 35px; padding: 0 10px; color: var(--vscode-descriptionForeground); cursor: pointer; white-space: nowrap; border-bottom: 1px solid transparent; font-size: 12px; }
+.terminal-tab .label { overflow: hidden; text-overflow: ellipsis; }
+.terminal-tab:hover { color: var(--vscode-foreground); }
+.terminal-tab.active { color: var(--vscode-foreground); border-bottom-color: var(--vscode-focusBorder); }
+.terminal-tab.exited .label { text-decoration: line-through; }
+.terminal-tab:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.terminal-actions { display: flex; flex: none; gap: 2px; }
+.terminal-body { position: relative; flex: 1; min-height: 0; }
+.terminal-empty { display: flex; align-items: center; gap: 12px; padding: 16px; color: var(--vscode-descriptionForeground); }
+.terminal-empty button { font: inherit; cursor: pointer; border: 1px solid var(--vscode-input-border); background: var(--vscode-input-background); color: var(--vscode-input-foreground); padding: 3px 10px; }
 .terminal-pane { position: absolute; inset: 0; padding: 4px 0 0 8px; background: var(--vscode-editor-background); box-sizing: border-box; }
 .terminal-pane.hidden { visibility: hidden; pointer-events: none; }
 

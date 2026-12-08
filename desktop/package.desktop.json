@@ -84,6 +84,26 @@
         "category": "Argus Desktop"
       },
       {
+        "command": "argus.desktop.toggleTerminal",
+        "title": "Toggle Terminal",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.killTerminal",
+        "title": "Kill the Active Terminal",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.clearTerminal",
+        "title": "Clear the Active Terminal",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.maximizeTerminal",
+        "title": "Toggle Maximized Terminal Panel",
+        "category": "Argus Desktop"
+      },
+      {
         "command": "argus.desktop.openRecent",
         "title": "Open Recent...",
         "category": "Argus Desktop"

@@ -323,6 +323,8 @@ new one). The board shows the sessions of every folder in the window. **Ctrl/Cmd
 the folders by name or path, with fuzzy matching, recent files first and `name.ts:42` to jump to a line. The **Explorer**
 section of the sidebar shows the folders as a tree (lazy, live, with New File, Rename, Delete to the trash, Copy Path and
 Open in Terminal in its right-click menu; `argus.desktop.explorer.exclude` hides `node_modules` and `.git` by default).
+**Ctrl+`** (View > Terminal, or the status bar button) shows a terminal panel under the editor, with a list of terminals, new,
+clear, kill and maximise buttons and a draggable height; Terminal > New Terminal is Ctrl+Shift+`.
 
 Install, update flow, data folders, settings import and troubleshooting are on the
 [Argus Desktop page](https://import-star.github.io/argus/desktop).

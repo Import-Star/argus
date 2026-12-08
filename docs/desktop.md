@@ -126,7 +126,7 @@ every folder of the window.
   open (a bar shows while it runs) and replaces the old one when ready, so a file you just made shows up without reopening.
 - **No folder open.** The box shows a hint to open one (and the recently opened files).
 
-In a terminal, Ctrl+P goes to the shell (it is "previous command" there); click outside it first.
+Ctrl+P works inside a terminal too (the app keeps it, as VS Code does; the up arrow is "previous command" there).
 
 ## Explorer (the file tree in the sidebar)
 
@@ -151,6 +151,26 @@ which folders are open are kept per folder or workspace and come back after a re
 - **Keys.** Arrows move (Right opens a folder or steps into it, Left closes it or steps to its parent), Home and End, Enter
   opens a file or toggles a folder, **F2** renames, **Delete** deletes. The section's buttons: New File, New Folder, Refresh, Collapse All.
 - **Limit.** Renaming or deleting a file that is open in an editor tab does not rename or close that tab.
+
+## Terminal panel
+
+Terminals live in a panel under the editor area, like VS Code, not in the tab strip.
+
+- **Show and hide.** **Ctrl+`** (also on macOS: the Control key, not Cmd) toggles the panel; with no terminal yet it starts one.
+  **View > Terminal** and the terminal button at the left of the status bar do the same. **Ctrl+Shift+`** or **Terminal > New
+  Terminal** starts another terminal; **Terminal > Kill Terminal** and **Clear Terminal** act on the active one.
+- **The panel.** A list of the terminals at the top (click to switch; middle-click kills), then buttons: **+** (new), clear, the
+  bin (kill), maximise (the panel takes the whole editor space; click again to restore) and close (hides the panel; the shells
+  keep running). Drag the line above the panel, or focus it and press Up and Down, to change its height. Killing the last terminal
+  closes the panel. A shell that ends with an error code keeps its entry (struck through) so you can read the output.
+- **Where a terminal starts.** In the first folder of the window, or the folder you chose: Explorer > **Open in Terminal**.
+  Terminals an extension or plugin creates (`createTerminal`, for example the Docker tab's Shell) show in the panel, and
+  `terminal.show()` opens the panel.
+- **Remembered.** Whether the panel is open and its height are kept per folder or workspace. The shells are not restored
+  after a restart (as in VS Code), so a panel that was open comes back empty with a **New Terminal** button.
+- **Not here.** Moving a terminal into the editor area and split terminals. Terminals are not editor tabs.
+- **Keys.** While a terminal has the focus the shell gets the keys (Ctrl+W deletes a word), except Ctrl+`, Ctrl+P and the
+  shortcuts with Shift.
 
 ## Where things are
 
