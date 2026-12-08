@@ -69,7 +69,7 @@ It is a local copy of Claude Code's cloud Projects, so a chat on this machine ca
 
 ## Projects tab
 
-The **Projects** tab in the Control Center lists your projects as pills; pick one to see its chats grouped by state:
+The **Projects** tab in the Control Center lists your projects as pills; pick one to open its project conversation and see its chats grouped by state:
 
 - **Ready for review**: an open PR is linked and nothing else needs you.
 - **Waiting on you**: a permission, a question, an unread finished reply or an interrupted chat. The row says which.
@@ -78,7 +78,7 @@ The **Projects** tab in the Control Center lists your projects as pills; pick on
 The tab shows a project's chats from every VS Code window, not only the folders of this one. A chat that has no
 session record yet isn't listed. A project's buttons start a chat, edit its instructions, open its notes folder,
 pause, archive and delete it. **Settings** edits the name, goal, models, effort, permission mode and folders. Each project chat's card on the Sessions board
-carries a label with the project's name; click it to open this tab. On the Sessions board, **by project** (`p`) splits
+carries a label with the project's name; click it to open the project conversation. On the Sessions board, **by project** (`p`) splits
 the columns into one row per project, with chats outside a project under "No project". The project conversation's
 Details pane has a **Threads** section: its threads by state, each a button that opens the thread. It shows up to 30, cutting Resolved first, and points to the Projects tab for the rest.
 

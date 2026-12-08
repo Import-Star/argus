@@ -75,13 +75,13 @@
           <h2>${esc(group.label)} <span class="muted">${group.threads.length}</span></h2>
           <div class="pj-rows">${group.threads.map((thread) => this.thread(thread)).join("")}</div>
         </section>`).join("");
-      const conversation = project.conversationSessionId ? `<button data-open="${esc(project.conversationSessionId)}">Open project conversation</button>` : "";
+      const conversation = `<button class="primary" id="pj-conversation">Open project conversation</button>`;
       return `
         <div class="pj-head">
           <span class="pj-name">${esc(project.name)}</span>${project.paused ? `<span class="muted"> · Paused</span>` : ""}${project.archived ? `<span class="muted"> · archived</span>` : ""}
           <span class="pj-actions">
             ${conversation}
-            <button class="primary" id="pj-chat">New chat</button>
+            <button id="pj-chat">New chat</button>
             <button id="pj-instructions">Edit instructions</button>
             <button id="pj-notes">Open notes</button>
             <button id="pj-pause">${project.paused ? "Resume" : "Pause"}</button>
@@ -137,10 +137,12 @@
           this.draft = {};
           this.save();
           this.render();
+          post({ type: "openConversation", id: this.view.selected });
         });
       }
       if (!project) return;
       const id = project.id;
+      on("#pj-conversation", () => post({ type: "openConversation", id }));
       on("#pj-chat", () => post({ type: "newChat", id }));
       on("#pj-instructions", () => post({ type: "editInstructions", id }));
       on("#pj-notes", () => post({ type: "openNotes", id }));

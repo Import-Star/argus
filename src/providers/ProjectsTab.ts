@@ -14,6 +14,7 @@ import { SessionStore } from "../services/SessionStore";
 type FromWebview =
   | { type: "ready" }
   | { type: "newProject" }
+  | { type: "openConversation"; id: string }
   | { type: "newChat"; id: string }
   | { type: "editInstructions"; id: string }
   | { type: "openNotes"; id: string }
@@ -87,7 +88,7 @@ export function createProjectsTab(
 
   const chipHandle = chips.register((card): SessionChip[] | undefined => {
     const member = index.membership.get(card.record.sessionId);
-    return member && [{ text: member.project.name, tooltip: `Project: ${member.project.name}`, command: { command: "argus.openControlCenter", arguments: ["projects"] } }];
+    return member && [{ text: member.project.name, tooltip: `Project: ${member.project.name}`, command: { command: "argus.projects.openConversation", arguments: [member.project.id] } }];
   });
 
   const detailsHandle = chatDetails.register({
@@ -182,6 +183,9 @@ export function createProjectsTab(
         return;
       }
       switch (msg.type) {
+        case "openConversation":
+          await vscode.commands.executeCommand("argus.projects.openConversation", project.id);
+          return;
         case "newChat":
           await vscode.commands.executeCommand("argus.projects.newChat", project.id);
           return;
