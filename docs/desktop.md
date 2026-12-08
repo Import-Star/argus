@@ -87,7 +87,7 @@ A workspace is a window on several folders. The file format is VS Code's `.code-
 `{ "folders": [{ "path": "app", "name": "App" }, ...], "settings": { ... } }`, where a relative path is relative to the
 folder the file is in. Files made by VS Code open here and the reverse. Remote folders (`vscode-remote://`: WSL, SSH, containers) are not opened by Argus Desktop but stay in the file, so sharing it with VS Code loses nothing. Add and Remove Folder leave a file that cannot be read or parsed untouched and show a notice.
 
-- **Add Folder to Workspace...** (File menu, folder menu, palette) adds a folder. In a window with one folder (or none) it
+- **Add Folder to Workspace...** (File menu, folder menu, palette) adds a folder (to a saved workspace file it is written relative to the file, such as `../web`, when on the same drive, as VS Code does). In a window with one folder (or none) it
   turns the window into an **Untitled (Workspace)** kept in the app data folder (`Workspaces/`): the window, its open tabs, its
   layout and its workspace state stay as they are. Closing an unsaved workspace asks whether to save it; without saving, the
   list of folders is forgotten (the folders themselves are never touched).

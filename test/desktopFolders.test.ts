@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { baseName, decideOpen, folderLabel, openSetting, recentName, revealLabel, windowTitle } from "../desktop/shared/folders.ts";
+import { baseName, decideOpen, folderLabel, openSetting, recentName, revealLabel, windowTitleFor } from "../desktop/shared/folders.ts";
 import { addRecent, parseRecent, removeRecent } from "../desktop/shared/recentList.ts";
 import { RecentFolders } from "../desktop/main/recentFolders.ts";
 
@@ -59,8 +59,8 @@ describe("names and titles", () => {
     assert.equal(folderLabel("/home/me/app"), "app");
   });
   it("titles a window like VS Code", () => {
-    assert.equal(windowTitle("Argus Desktop", "/home/me/app"), "app - Argus Desktop");
-    assert.equal(windowTitle("Argus Desktop", undefined), "Argus Desktop");
+    assert.equal(windowTitleFor("Argus Desktop", "app"), "app - Argus Desktop");
+    assert.equal(windowTitleFor("Argus Desktop", undefined), "Argus Desktop");
   });
   it("names a workspace file without its extension", () => {
     assert.equal(recentName({ kind: "workspace", path: "/p/team.code-workspace" }), "team");

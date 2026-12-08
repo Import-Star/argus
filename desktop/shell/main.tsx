@@ -195,7 +195,7 @@ function onHostEvent(name: string, params: any): void {
       patchPanel(params.id, { title: params.title });
       break;
     case "webview.reveal":
-      // The start screen of an empty window stays in front until the user picks a tab.
+      // The start screen of an empty window stays in front for a moment after start-up (startPinned()) or until the user picks a tab.
       if (!startPinned()) {
         activate(params.id);
       }

@@ -235,14 +235,14 @@ It is released with the extension (same version and tag); see "Packaging Argus D
     File > Open Folder... / Open Recent, the palette commands in `desktop/package.desktop.json`) goes through
     `openFolderFrom()`: `decideOpen()` in `shared/folders.ts` chooses focus-existing / reuse / new / ask (the native "This
     Window / New Window / Cancel" box, or `argus.desktop.openFolderIn`). Reusing a window means a new `AppWindow` with
-    `replaces` (same bounds), then `closeReplaced()` on the old one (it asks about unsaved tabs, never hides to the tray);
+    `replaces` (same bounds), then `closeReplaced(true)` on the old one (`openFolderFrom`/`closeFolderOf` call `confirmUnsaved()` first, so it does not ask again; it never hides to the tray);
     Close Folder is the same with no folder. The window page has no request channel to main: it sends events
     (`folders.open`, `folders.pick`, `folders.close`, `folders.reveal`, `folders.removeRecent`, `folders.clearRecent`) and main
     pushes `recent.changed` (and `recent`, `folderLabel` in `shell.init`) to every window. The start screen / header /
-    folder menu are `shell/folders.tsx`; an empty window opens with the Welcome tab "pinned" in front (`welcomePinned`)
+    folder menu are `shell/folders.tsx`; an empty window opens with the Welcome tab "pinned" in front (`welcomePinned`; the pin lapses 2.5s after start-up, `startPinned()`, and editor, terminal and log opens release it at once)
     so the board's own reveal and restored tabs do not cover it. The folder menu is a shell-owned quick pick
     (`openShellPick`, `ShellPick`) with no extension host round trip. Window titles come from `AppWindow.title()`
-    (`windowTitle()`; the page's own `<title>` is ignored). The recent file holds `{kind: "folder"|"workspace", path}`
+    (`windowTitleFor()` with `label()`; the page's own `<title>` is ignored). The recent file holds `{kind: "folder"|"workspace", path}`
     entries (`shared/recentList.ts`; the older plain-string form still loads; `recent.list()` returns folders only).
     **Workspaces.** An `AppWindow` holds `entries` (the folders as the `.code-workspace` lists them, `shared/workspaceFile.ts`: JSONC
     parse, relative paths, single-key edits), `folders` (the ones that exist; `folder` is the first), `codeWorkspace` and `untitled`.

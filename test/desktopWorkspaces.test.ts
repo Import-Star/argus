@@ -90,6 +90,13 @@ describe(".code-workspace writing", () => {
     assert.ok(next.includes("// settings below") && next.includes('"x": 1'));
     assert.deepEqual(parseWorkspaceFile(next, file)?.folders.map((folder) => path.basename(folder.path)), ["a", "b"]);
   });
+  it("writes a sibling folder added to a saved file relative ('../web'), and not for an untitled flag-less entry", () => {
+    const saved = path.resolve("/src/api/team.code-workspace");
+    const next = editWorkspaceFolders(`{ "folders": [ { "path": "." } ] }`, saved, [{ path: path.resolve("/src/api"), raw: "." }, { path: path.resolve("/src/web"), raw: "", relative: true }]);
+    assert.deepEqual(JSON.parse(next).folders.map((folder: { path: string }) => folder.path), [".", "../web"]);
+    const absolute = editWorkspaceFolders("{}", saved, [{ path: path.resolve("/src/web"), raw: "" }]);
+    assert.ok(!JSON.parse(absolute).folders[0].path.startsWith(".."));
+  });
   it("keeps remote folders it cannot open when the folders list is rewritten", () => {
     const text = `{ "folders": [ { "uri": "vscode-remote://wsl+Ubuntu/home/u/api", "name": "api" }, { "path": "a" } ] }`;
     const next = editWorkspaceFolders(text, file, [{ path: path.resolve("/projects/team/a"), raw: "a" }, { path: path.resolve("/projects/team/b") }]);

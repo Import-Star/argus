@@ -855,7 +855,7 @@ export class AppWindow {
       this.shellEvent("shell.notice", { severity: "error", message: `${file} could not be read, so Argus did not change its folders` });
       return false;
     }
-    const next = text.trim() === "" ? formatWorkspaceFile(file, this.entries) : editWorkspaceFolders(text, file, this.entries);
+    const next = text.trim() === "" ? formatWorkspaceFile(file, this.entries) : editWorkspaceFolders(text, file, this.entries.map((entry) => ({ ...entry, relative: entry.raw === "" && !this.untitled })));
     writeFileAtomic(file, next);
     this.entries = parseWorkspaceFile(next, file)?.folders ?? this.entries;
     return true;

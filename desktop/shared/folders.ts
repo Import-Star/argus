@@ -25,11 +25,6 @@ export function folderLabel(folder: string | undefined): string {
   return folder ? baseName(folder) : "No folder";
 }
 
-// "<folder> - Argus Desktop" (as VS Code titles its windows); the product name alone with no folder.
-export function windowTitle(productName: string, folder: string | undefined): string {
-  return folder ? `${folderLabel(folder)} - ${productName}` : productName;
-}
-
 // The same for a label already worked out ("my (Workspace)"): "<label> - Argus Desktop", or the product name alone.
 export function windowTitleFor(productName: string, label: string | undefined): string {
   return label ? `${label} - ${productName}` : productName;
