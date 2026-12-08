@@ -1,4 +1,4 @@
-import { createSdkMcpServer, getSessionMessages, query, tool, type PermissionResult, type PermissionUpdate, type Query, type RewindFilesResult, type SDKMessage, type SDKUserMessage, type SessionCronSummary, type SlashCommand, type StopHookInput } from "@anthropic-ai/claude-agent-sdk";
+import { createSdkMcpServer, getSessionMessages, query, tool, type PermissionResult, type PermissionUpdate, type Query, type RewindFilesResult, type SDKMessage, type SDKMessageOrigin, type SDKUserMessage, type SessionCronSummary, type SlashCommand, type StopHookInput } from "@anthropic-ai/claude-agent-sdk";
 import { randomUUID } from "crypto";
 import * as fs from "fs";
 import * as os from "os";
@@ -14,7 +14,12 @@ import type { PanelKind } from "../../src/chat/panels";
 import type { NewAgentRequest, SessionState } from "../../src/chat/daemonProtocol";
 import { countMcpIssues, toMcpServers, type McpStatus } from "../../src/chat/panels/mcp";
 import { isSignInError, signedOut } from "../../src/chat/claudeLogin";
-import { MAX_WIDGET_HEIGHT, SHOW_HTML_TOOL, UPDATE_HTML_TOOL, WIDGET_SCRIPT_HOSTS, type ChatMeta, type ChatStatus, type EffortLevel, type HostMessage, type PermissionDecision, type PermissionMode, type PermissionRequest, type QueuedMessage } from "../../src/chat/protocol";
+import { textOf } from "../../src/chat/conversationText";
+import { PROJECT_TOOLS, type projectThreads } from "./projects";
+import { projectPrompt } from "../../src/chat/projectPrompt";
+import { addThread, isProjectNote, notesDir, projectOfSession, readInstructions, readMemoryIndex, readThread } from "../../src/services/argusProjects";
+import { uniquePaths } from "../../src/services/paths";
+import { EFFORT_LEVELS, MAX_WIDGET_HEIGHT, SHOW_HTML_TOOL, UPDATE_HTML_TOOL, WIDGET_SCRIPT_HOSTS, type ChatMeta, type ChatStatus, type EffortLevel, type HostMessage, type PermissionDecision, type PermissionMode, type PermissionRequest, type QueuedMessage } from "../../src/chat/protocol";
 
 export interface AgentSessionOptions {
   sessionId?: string;
@@ -39,6 +44,7 @@ export interface AgentSessionOptions {
   refreshPanel(kind: PanelKind): void;
   // Returns false when no window has this chat open to start the agent.
   newAgent(request: NewAgentRequest): boolean;
+  threads?: ReturnType<typeof projectThreads>;
 }
 
 const PREFER_WIDGETS_PROMPT = "When a reply explains a flow, sequence, structure, timeline, status or how numbers relate, show it with the mcp__argus__show_html tool as well as, or instead of, text. Keep short or plain answers as text.";
@@ -152,16 +158,25 @@ export class AgentSession {
   private pendingName?: string;
   private sentName?: string;
   private backgroundTasks = 0;
+  public lastMessage?: string;
+  // Whether the turn now running was started by the project conversation, and the last top-level text it wrote.
+  public reportTurn = false;
+  public turnReply?: string;
+  // Turns the CLI has announced as started and not yet finished; above 0 at a result, an earlier turn's result is arriving.
+  public openTurns = 0;
   // When the current Claude process started; until one starts, when the chat was created.
   public processStartedAt = Date.now();
   private historyLoaded?: Promise<SDKMessage[]>;
   private aliases = new Map<string, string>();
   private turnFiles = new Set<string>();
   private readonly queue = new MessageQueue({
-    submit: (entry) => this.input.push(this.userMessage(entry.uuid, entry.text, entry.images)),
+    submit: (entry) => this.input.push(this.userMessage(entry.uuid, entry.text, entry.images, entry.origin)),
     cancel: (uuid) => this.cancelQueued(uuid),
     interrupt: () => this.interrupt().catch((error) => this.options.log(`interrupt ${this.sessionId}: ${error instanceof Error ? error.message : String(error)}`)),
-    started: (entry) => this.emit({ type: "sdk", sessionId: this.sessionId, message: this.userMessage(entry.uuid, entry.text, entry.images) }),
+    started: (entry) => {
+      this.beginTurn(entry.report);
+      this.emit({ type: "sdk", sessionId: this.sessionId, message: this.userMessage(entry.uuid, entry.text, entry.images, entry.origin) });
+    },
     changed: (items) => this.emit({ type: "queue", sessionId: this.sessionId, items })
   });
   public readonly shell: ShellRunner;
@@ -221,10 +236,20 @@ export class AgentSession {
       return;
     }
     this.backgroundTasks = 0;
+    this.openTurns = 0;
     this.processStartedAt = Date.now();
     // A chat killed during its first turn has a transcript but no result yet; starting it as new fails "already in use".
     this.options.resume ||= hasTranscript(this.sessionId);
-    const { cwd, resume, claudePath, additionalDirectories, model, effort, permissionMode, log } = this.options;
+    const { cwd, resume, claudePath, model, effort, permissionMode, log } = this.options;
+    const membership = projectOfSession(this.sessionId);
+    if (membership) {
+      this.options.additionalDirectories = uniquePaths([...this.options.additionalDirectories, ...membership.project.folders, notesDir(membership.project.id)]);
+    }
+    const { additionalDirectories } = this.options;
+    const append = [
+      membership && projectPrompt(membership.project, membership.role, readInstructions(membership.project.id), readMemoryIndex(membership.project.id), notesDir(membership.project.id)),
+      this.options.preferWidgets && PREFER_WIDGETS_PROMPT
+    ].filter(Boolean).join("\n\n");
     this.q = query({
       prompt: this.input,
       options: {
@@ -232,6 +257,8 @@ export class AgentSession {
         additionalDirectories,
         resume: resume ? this.sessionId : undefined,
         resumeSessionAt: resumeAt,
+        // The project conversation passes snapshot: false so edits to its instructions reach it on resume.
+        systemPrompt: append ? { type: "preset", preset: "claude_code", append, snapshot: membership?.role === "conversation" ? false : undefined } : undefined,
         enableFileCheckpointing: true,
         sessionId: resume ? undefined : this.sessionId,
         model,
@@ -242,8 +269,7 @@ export class AgentSession {
         // SDK sessions leave the to-do tools off; the transcript's to-do card needs them.
         // Under the SDK's default "sdk-ts" entrypoint the CLI turns the Artifact tools off; the to-do tools are off by default too.
         env: { ...this.options.env, CLAUDE_CODE_ENTRYPOINT: "claude-vscode", CLAUDE_CODE_ENABLE_TODO_TOOLS: "1", CLAUDE_CODE_ENABLE_TASKS: "1", CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: "1" },
-        mcpServers: { argus: this.argusTools() },
-        systemPrompt: this.options.preferWidgets ? { type: "preset", preset: "claude_code", append: PREFER_WIDGETS_PROMPT } : undefined,
+        mcpServers: { argus: this.argusTools(membership?.role === "conversation") },
         includePartialMessages: true,
         hooks: { Stop: [{ hooks: [async (input) => {
           this.sessionCrons = (input as StopHookInput).session_crons ?? this.sessionCrons;
@@ -251,8 +277,9 @@ export class AgentSession {
           return {};
         }] }] },
         // The widget is sandboxed away from the chat, files and network, so there's nothing to approve.
+        // Notes are the project's shared memory, so writing one in default mode doesn't ask either.
         canUseTool: (toolName, input, { signal, suggestions, decisionReason, blockedPath, toolUseID }) =>
-          toolName === SHOW_HTML_TOOL || toolName === UPDATE_HTML_TOOL ? Promise.resolve({ behavior: "allow", updatedInput: input }) : this.ask({ toolName, input, suggestions, decisionReason, blockedPath, toolUseId: toolUseID, signal }),
+          toolName === SHOW_HTML_TOOL || toolName === UPDATE_HTML_TOOL || PROJECT_TOOLS.has(toolName) || (membership && EDIT_TOOLS.has(toolName) && typeof input.file_path === "string" && isProjectNote(membership.project.id, input.file_path)) ? Promise.resolve({ behavior: "allow", updatedInput: input }) : this.ask({ toolName, input, suggestions, decisionReason, blockedPath, toolUseId: toolUseID, signal }),
         stderr: (data) => log(`[${this.sessionId}] ${data.trimEnd()}`)
       }
     });
@@ -266,7 +293,7 @@ export class AgentSession {
     }
   }
 
-  private argusTools() {
+  private argusTools(projectConversation: boolean) {
     const newAgent = tool(
       "new_agent",
       "Start another Argus chat agent with a first message. Use only when the user asks for another Argus agent. inThisChat true (they say \"in this chat\") adds it to this chat's side-by-side grid; false opens it in its own tab. Pass cwd only to start it somewhere else, e.g. a git worktree you created for it when the user wants it isolated. Pass model or effort only when the user asks for them; otherwise the new agent uses the user's defaults.",
@@ -275,7 +302,7 @@ export class AgentSession {
         inThisChat: z.boolean(),
         cwd: z.string().optional().describe("Folder to start in; defaults to this chat's folder."),
         model: z.string().min(1).optional().describe("Model alias or ID, e.g. opus, sonnet or haiku, or a full model ID."),
-        effort: z.enum(["low", "medium", "high", "xhigh", "max"]).optional()
+        effort: z.enum(EFFORT_LEVELS).optional()
       },
       async ({ prompt, inThisChat, cwd, model, effort }) => {
         const folder = path.resolve(this.options.cwd, cwd ?? ".");
@@ -299,6 +326,28 @@ export class AgentSession {
       async () => ({ content: [{ type: "text", text: "Shown in the chat." }] }),
       { alwaysLoad: this.options.preferWidgets }
     );
+    const { threads } = this.options;
+    const projectTools = projectConversation && threads ? [
+      tool(
+        "start_thread",
+        "Start a thread: a separate Argus chat that works on one new task for this project; use one thread per unrelated task, and message_thread for a follow-up to a task a thread already has. A thread can't see this conversation, so the prompt must hold the whole task. It already has the project's instructions and notes. Pass folder only to run it in one of the project's folders other than the first; pass model or effort only when the user asks for them.",
+        {
+          title: z.string().min(1).describe("Short name for the thread."),
+          prompt: z.string().min(1).describe("The thread's first message: the whole task."),
+          folder: z.string().optional().describe("One of the project's folders; defaults to the first."),
+          model: z.string().min(1).optional().describe("Model alias or ID, e.g. opus, sonnet or haiku, or a full model ID."),
+          effort: z.enum(EFFORT_LEVELS).optional()
+        },
+        async (request) => ({ content: [{ type: "text", text: await threads.start(request) }] })
+      ),
+      tool("list_threads", "List this project's threads with their id, title, state and last message. Use it to find the thread that owns a task before messaging it, or to read a thread's state.", {}, async () => ({ content: [{ type: "text", text: await threads.list() }] })),
+      tool(
+        "message_thread",
+        "Send a follow-up to a thread that already owns the work, rather than starting a new thread for it. A thread reports its last message back to you when a turn you started ends. A thread waiting on an approval can only be unblocked by the user inside that thread. Use the id from list_threads or start_thread.",
+        { threadId: z.string().min(1), text: z.string().min(1) },
+        async ({ threadId, text }) => ({ content: [{ type: "text", text: await threads.message(threadId, text) }] })
+      )
+    ] : [];
     const updateHtml = tool(
       "update_html",
       "Send data to a widget shown earlier with show_html and an id, e.g. to move a status card on as work goes. The widget gets it with argus.onUpdate(fn); on a chat reload every earlier update is passed to fn again in order, so draw from the data rather than adding to the page. show_html with the same id clears the updates.",
@@ -309,7 +358,7 @@ export class AgentSession {
       async () => ({ content: [{ type: "text", text: "Sent to the widget." }] }),
       { alwaysLoad: this.options.preferWidgets }
     );
-    return createSdkMcpServer({ name: "argus", tools: [newAgent, showHtml, updateHtml] });
+    return createSdkMcpServer({ name: "argus", tools: [newAgent, showHtml, updateHtml, ...projectTools] });
   }
 
   // Session-only loops as of the last finished turn; undefined until the first one ends.
@@ -399,19 +448,26 @@ export class AgentSession {
     return [...this.pending.values()].map((entry) => entry.request);
   }
 
-  public send(prompt: string, images: { mediaType: string; data: string }[] = []): void {
-    const text = [this.shell.takeHeld(), prompt].filter(Boolean).join("\n\n");
+  public send(prompt: string, images: { mediaType: string; data: string }[] = [], origin?: SDKMessageOrigin, report = false): void {
+    const held = origin && origin.kind !== "human" ? undefined : this.shell.takeHeld();
+    const text = [held, prompt].filter(Boolean).join("\n\n");
     this.start();
     if (this.meta.status === "working" || this.meta.status === "needs-you") {
-      this.queue.add(text, images);
+      this.queue.add(text, images, origin, report);
       return;
     }
+    this.beginTurn(report);
     this.turnFiles = new Set();
-    const message = this.userMessage(randomUUID(), text, images);
+    const message = this.userMessage(randomUUID(), text, images, origin);
     this.input.push(message);
     // The SDK doesn't echo prompts back, so the transcript gets them from here.
     this.emit({ type: "sdk", sessionId: this.sessionId, message });
     this.setStatus("working");
+  }
+
+  private beginTurn(report = false): void {
+    this.reportTurn ||= report;
+    this.turnReply = undefined;
   }
 
   public queued(): QueuedMessage[] {
@@ -422,7 +478,7 @@ export class AgentSession {
     this.queue.act(id, action, text);
   }
 
-  private userMessage(uuid: string, text: string, images: { mediaType: string; data: string }[]): SDKUserMessage {
+  private userMessage(uuid: string, text: string, images: { mediaType: string; data: string }[], origin: SDKMessageOrigin = { kind: "human" }): SDKUserMessage {
     const content = [
       ...images.map((image) => ({ type: "image" as const, source: { type: "base64" as const, media_type: image.mediaType, data: image.data } })),
       { type: "text" as const, text }
@@ -433,7 +489,7 @@ export class AgentSession {
       session_id: this.sessionId,
       message: { role: "user", content: images.length > 0 ? content : text },
       parent_tool_use_id: null,
-      origin: { kind: "human" }
+      origin
     } as SDKUserMessage;
   }
 
@@ -457,6 +513,7 @@ export class AgentSession {
     }
     // After an interrupt the CLI sends "running" before the stopped turn's result, so a queued message starts unannounced.
     if (event.state === "started") {
+      this.openTurns++;
       this.setStatus(this.pending.size > 0 ? "needs-you" : "working");
     }
     return true;
@@ -470,12 +527,14 @@ export class AgentSession {
     this.start();
     await this.q?.setModel(model);
     this.update({ model });
+    this.saveThread({ model });
   }
 
   public async setEffort(effort: EffortLevel): Promise<void> {
     this.start();
     await this.q?.applyFlagSettings({ effortLevel: effort });
     this.update({ effort });
+    this.saveThread({ effort });
   }
 
   // Saved through the CLI's own settings writer, the same way /effort does. Settings files have no "max" level.
@@ -492,6 +551,7 @@ export class AgentSession {
   // `/effort auto` is text the SDK has no setter for, so the shown level is cleared rather than left stale.
   public clearEffort(): void {
     this.update({ effort: undefined });
+    this.saveThread({ effort: undefined });
   }
 
   public async initInfo(): Promise<{ outputStyle: string; outputStyles: string[] }> {
@@ -527,7 +587,7 @@ export class AgentSession {
       this.options.claudePath = claudePath;
     }
     const remote = Boolean(this.meta.remoteControlUrl);
-    this.stopProcess();
+    this.stopProcess(true);
     this.historyLoaded = undefined;
     this.start();
     this.restoreRemoteControl(remote);
@@ -540,13 +600,15 @@ export class AgentSession {
     }
   }
 
-  private stopProcess(): void {
+  private stopProcess(keepOwed = false): void {
     const old = this.q;
     this.q = undefined;
     this.input.close();
     this.input = new InputQueue();
     old?.close();
-    this.queue.clear();
+    const owed = this.queue.clear();
+    this.reportTurn ||= keepOwed && owed;
+    this.lastMessage = undefined;
     this.update({ remoteControlUrl: undefined });
   }
 
@@ -585,6 +647,15 @@ export class AgentSession {
 
   public rename(title: string): void {
     this.update({ title });
+    this.saveThread({ title });
+  }
+
+  // A project thread's file keeps what a resume needs after the daemon closes the session.
+  private saveThread(fields: { title?: string; model?: string; effort?: string }): void {
+    const membership = projectOfSession(this.sessionId);
+    if (membership?.role === "thread") {
+      addThread(membership.project.id, this.sessionId, { ...readThread(membership.project.id, this.sessionId), ...fields });
+    }
   }
 
   // Other agents address a session by its Claude Code name, so keep it equal to the Argus title.
@@ -675,7 +746,9 @@ export class AgentSession {
     this.q = undefined;
     this.input.close();
     this.input = new InputQueue();
-    this.queue.clear();
+    this.reportTurn ||= this.queue.clear();
+    this.openTurns = 0;
+    this.backgroundTasks = 0;
     this.update({ remoteControlUrl: undefined });
   }
 
@@ -684,6 +757,9 @@ export class AgentSession {
       this.trackSignIn(message.error, message.message.model);
       this.trackEdits(message.message.content);
       this.markResponse(message.parent_tool_use_id);
+      const text = message.parent_tool_use_id ? "" : textOf(message.message.content);
+      this.lastMessage = text || this.lastMessage;
+      this.turnReply = text || this.turnReply;
     } else if (message.type === "system" && message.subtype === "init") {
       this.update({ model: this.modelValue(message.model), permissionMode: message.permissionMode });
     } else if (message.type === "system" && message.subtype === "commands_changed") {
@@ -693,11 +769,17 @@ export class AgentSession {
     } else if (message.type === "system" && message.subtype === "session_state_changed") {
       const status: ChatStatus = message.state === "running" ? "working" : message.state === "requires_action" ? "needs-you" : "idle";
       this.setStatus(this.pending.size > 0 ? "needs-you" : status);
+      // A queued message folded into a running turn starts twice but ends in one result.
+      if (message.state === "idle" && this.openTurns > 0) {
+        this.openTurns = 0;
+        this.update({});
+      }
     } else if (message.type === "result") {
       // The cached transcript stops at first load; a tab opened later must read the turns since.
       this.historyLoaded = undefined;
       this.options.resume = true;
       this.markResponse(null);
+      this.openTurns = Math.max(0, this.openTurns - 1);
       this.queue.turnEnded();
       this.setStatus(this.pending.size > 0 ? "needs-you" : "idle");
       void this.loadContext();

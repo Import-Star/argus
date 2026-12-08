@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
-import type { EffortLevel, PermissionMode } from "../../../src/chat/protocol";
+import { EFFORT_LEVELS, PERMISSION_MODE_CHOICES as MODES, type EffortLevel, type PermissionMode } from "../../../src/chat/protocol";
 import { post, useSession, useStore, type State } from "../store";
 import { fenceFile, fileUris, filterByName, isTextLike, MAX_TEXT_BYTES } from "./composerLogic";
 import { uriToPath } from "../sessionFiles";
@@ -8,14 +8,7 @@ import { Queue } from "./Queue";
 import "./composer.css";
 
 const EFFORT_LABELS: Record<EffortLevel, string> = { low: "Low", medium: "Med", high: "High", xhigh: "XHigh", max: "Max" };
-const ALL_EFFORTS = Object.keys(EFFORT_LABELS) as EffortLevel[];
-
-const MODES: { value: PermissionMode; label: string }[] = [
-  { value: "default", label: "Ask before edits" },
-  { value: "acceptEdits", label: "Accept edits" },
-  { value: "plan", label: "Plan" },
-  { value: "auto", label: "Auto" }
-];
+const ALL_EFFORTS: EffortLevel[] = [...EFFORT_LEVELS];
 
 const SLASH = /^\/(\S*)$/;
 const MENTION = /(^|\s)([@#])([^\s@#]*)$/;

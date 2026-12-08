@@ -1,4 +1,5 @@
 import { execFileSync } from "child_process";
+import { randomUUID } from "crypto";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
@@ -8,9 +9,11 @@ import type { NewChatOptions } from "../../src/types";
 import type { LiveChat } from "../../src/services/sessionColumn";
 import { membersOf } from "../../src/services/sessionGroups";
 import type { NewAgentRequest } from "../../src/chat/daemonProtocol";
-import type { CardInfo, ChatGroup, ChatStatus, EffortLevel, PermissionDecision, PermissionMode, PermissionRequest, PlanUsage, RailSession } from "../../src/chat/protocol";
+import type { CardInfo, ChatGroup, ChatStatus, EffortLevel, PermissionDecision, PermissionMode, PermissionRequest, PlanUsage, ProjectOverview, RailSession } from "../../src/chat/protocol";
 import { findClaude } from "../../src/services/claudeCli";
 import { configuredClaude, promptMissingClaude } from "../../src/services/claudeSetup";
+import { readClaudeSettings } from "../../src/services/claudeSettings";
+import { addThread, projectOfSession, readProject, readThread, threadSetup, writeProject } from "../../src/services/argusProjects";
 import { pathKey, uniquePaths } from "../../src/services/paths";
 import { BranchCache } from "./branchCache";
 import { ChatPanel } from "./ChatPanel";
@@ -45,6 +48,9 @@ function gitBranch(folder: string): string | undefined {
   }
 }
 
+// Put in the project conversation's composer the first time it is created, not sent.
+const FIRST_TURN_DRAFT = "Look over this project's folders and goal, then propose the first threads and anything the project instructions should say. Don't start any thread until I say go.";
+
 export class ChatManager implements vscode.Disposable {
   private readonly branches = new BranchCache(gitBranch);
   private readonly sessions = new Map<string, ChatSession>();
@@ -73,6 +79,7 @@ export class ChatManager implements vscode.Disposable {
       this.log,
       deps.onDidChangeCards(() => this.broadcastCards()),
       deps.onDidChangePluginSections(() => this.broadcastCards()),
+      deps.onDidChangeProjectOverview(() => this.broadcastOverview()),
       deps.onDidChangeCompose(() => this.broadcastCards()),
       deps.onDidChangePlanUsage(() => this.broadcastPlanUsage()),
       deps.chatExtensions.onDidChange(() => this.reloadPanels()),
@@ -336,7 +343,60 @@ export class ChatManager implements vscode.Disposable {
 
   // Opens a session in its own tab: an existing chat, a board session resumed here, or a new chat when no id is given.
   public async open(sessionId?: string, prompt?: string, column?: vscode.ViewColumn, options?: NewChatOptions, draft?: string): Promise<void> {
-    const session = sessionId ? await this.resume(sessionId) : await this.create(options);
+    await this.show(sessionId ? await this.resume(sessionId) : await this.create(options), prompt, column, draft);
+  }
+
+  public async interruptSession(sessionId: string): Promise<void> {
+    await this.client.request({ op: "call", sessionId, method: "interrupt", args: [] }).catch((error) => this.log.appendLine(`interrupt ${sessionId}: ${error}`));
+  }
+
+  public async openInProject(projectId: string): Promise<void> {
+    const project = readProject(projectId);
+    if (!project || !this.claudeReady()) {
+      return;
+    }
+    if (project.paused) {
+      void vscode.window.showWarningMessage(`Argus: project ${project.name} is paused. Resume it in the Projects tab to start a chat.`);
+      return;
+    }
+    const cwd = project.folders[0] ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? os.homedir();
+    if (!fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) {
+      void vscode.window.showWarningMessage(`Argus: ${cwd} is not a folder, so a chat can't start in project ${project.name}.`);
+      return;
+    }
+    const sessionId = randomUUID();
+    const defaults = this.defaults(cwd);
+    const { model, effort, permissionMode } = threadSetup(project, undefined, defaults);
+    addThread(projectId, sessionId, { cwd, model, effort });
+    await this.show(this.add(new ChatSession(this.client, { sessionId, cwd, resume: false, ...defaults, model, effort, permissionMode })));
+  }
+
+  // The project's one conversation: created on first use, then reopened from its stored session id.
+  public async openConversation(projectId: string): Promise<void> {
+    const project = readProject(projectId);
+    if (!project || !this.claudeReady()) {
+      return;
+    }
+    const existing = project.conversationSessionId && (this.sessions.get(project.conversationSessionId) ?? this.revive(project.conversationSessionId));
+    if (existing) {
+      await this.show(existing);
+      return;
+    }
+    const cwd = project.conversationCwd ?? project.folders[0] ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? os.homedir();
+    if (!fs.existsSync(cwd) || !fs.statSync(cwd).isDirectory()) {
+      void vscode.window.showWarningMessage(`Argus: ${cwd} is not a folder, so the conversation can't start in project ${project.name}.`);
+      return;
+    }
+    const sessionId = project.conversationSessionId ?? randomUUID();
+    if (!project.conversationSessionId) {
+      writeProject({ ...project, conversationSessionId: sessionId, conversationCwd: cwd });
+    }
+    const defaults = this.defaults(cwd, sessionId);
+    const first = !project.conversationSessionId;
+    await this.show(this.add(new ChatSession(this.client, { sessionId, cwd, resume: hasTranscript(sessionId), ...defaults, model: project.conversationModel ?? defaults.model, title: `${project.name} conversation` })), undefined, undefined, first ? FIRST_TURN_DRAFT : undefined);
+  }
+
+  private async show(session: ChatSession | undefined, prompt?: string, column?: vscode.ViewColumn, draft?: string): Promise<void> {
     if (!session) {
       return;
     }
@@ -424,7 +484,12 @@ export class ChatManager implements vscode.Disposable {
       return;
     }
     const sessionId = await forkTranscript(from, messageId, before);
-    const session = this.add(new ChatSession(this.client, { sessionId, cwd: from.meta.cwd, resume: true, ...this.defaults(from.meta.cwd, fromSessionId), title: from.meta.title && `${from.meta.title} (fork)` }));
+    const membership = projectOfSession(fromSessionId);
+    const defaults = this.defaults(from.meta.cwd, fromSessionId);
+    if (membership?.role === "thread") {
+      addThread(membership.project.id, sessionId, { cwd: from.meta.cwd, model: defaults.model, effort: defaults.effort });
+    }
+    const session = this.add(new ChatSession(this.client, { sessionId, cwd: from.meta.cwd, resume: true, ...defaults, title: from.meta.title && `${from.meta.title} (fork)` }));
     this.deps.addToGroup(session.sessionId, fromSessionId);
     await this.showGroupFrom(fromSessionId);
     if (draft) {
@@ -589,6 +654,18 @@ export class ChatManager implements vscode.Disposable {
       compactions: card.usage?.compactions,
       plugins: this.deps.pluginSections(card)
     };
+  }
+
+  public overview(sessionId: string): ProjectOverview | undefined {
+    return this.deps.projectOverview(sessionId);
+  }
+
+  public setThreadArchived(threadId: string, archived: boolean): Promise<void> {
+    return this.deps.setThreadArchived(threadId, archived);
+  }
+
+  public openProjectSettings(projectId: string): Promise<void> {
+    return this.deps.openProjectSettings(projectId);
   }
 
   public async findFiles(cwd: string, query: string): Promise<string[]> {
@@ -760,12 +837,14 @@ export class ChatManager implements vscode.Disposable {
     const config = vscode.workspace.getConfiguration("argus.chat");
     const claude = readClaudeSettings(cwd);
     const remembered = (resumeId && this.context.globalState.get<Record<string, Remembered>>(SESSION_CHOICES_KEY)?.[resumeId]) || {};
+    const membership = resumeId ? projectOfSession(resumeId) : undefined;
+    const setup = membership?.role === "thread" ? threadSetup(membership.project, readThread(membership.project.id, resumeId as string), claude) : claude;
     return {
       claudePath: findClaude(config.get<string>("claudePath", "")),
       additionalDirectories: (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath),
-      model: remembered.model ?? claude.model,
-      effort: remembered.effort ?? claude.effort,
-      permissionMode: remembered.permissionMode ?? claude.permissionMode ?? "default",
+      model: remembered.model ?? setup.model,
+      effort: remembered.effort ?? setup.effort,
+      permissionMode: remembered.permissionMode ?? setup.permissionMode ?? "default",
       textOnly: remembered.textOnly ?? config.get<boolean>("textOnlyDefault", false),
       // SDK sessions ignore Claude Code's own "/chrome → Enabled by default", so Argus applies it.
       chrome: remembered.chrome ?? (chromeDefaultEnabled() || undefined),
@@ -789,6 +868,12 @@ export class ChatManager implements vscode.Disposable {
     const usage = this.deps.planUsage();
     if (usage !== undefined) {
       this.panels.forEach((panel) => panel.sessionIds.forEach((sessionId) => panel.post({ type: "usage", sessionId, usage })));
+    }
+  }
+
+  private broadcastOverview(): void {
+    for (const panel of this.panels) {
+      panel.sessionIds.forEach((sessionId) => panel.postOverview(sessionId));
     }
   }
 
@@ -820,24 +905,6 @@ export class ChatManager implements vscode.Disposable {
 
 function statusOf(column: string): ChatStatus {
   return column === "needs-you" ? "needs-you" : column === "working" ? "working" : column === "archived" ? "ended" : "idle";
-}
-
-// Same precedence as Claude Code: user, then project, then local project settings.
-function readClaudeSettings(cwd: string): { model?: string; effort?: EffortLevel; permissionMode?: PermissionMode; remoteControlAtStartup?: boolean } {
-  const files = [path.join(os.homedir(), ".claude", "settings.json"), path.join(cwd, ".claude", "settings.json"), path.join(cwd, ".claude", "settings.local.json")];
-  const merged: { model?: string; effort?: EffortLevel; permissionMode?: PermissionMode; remoteControlAtStartup?: boolean } = {};
-  for (const file of files) {
-    try {
-      const settings = JSON.parse(fs.readFileSync(file, "utf8")) as { model?: string; effortLevel?: EffortLevel; permissions?: { defaultMode?: PermissionMode }; remoteControlAtStartup?: boolean };
-      merged.remoteControlAtStartup = typeof settings.remoteControlAtStartup === "boolean" ? settings.remoteControlAtStartup : merged.remoteControlAtStartup;
-      merged.model = settings.model ?? merged.model;
-      merged.effort = settings.effortLevel ?? merged.effort;
-      merged.permissionMode = settings.permissions?.defaultMode ?? merged.permissionMode;
-    } catch {
-      // Missing or unreadable settings file: Claude Code skips it too.
-    }
-  }
-  return merged;
 }
 
 // Claude Code keeps "/chrome → Enabled by default" in its global config, ~/.claude.json. Only that one key is read.

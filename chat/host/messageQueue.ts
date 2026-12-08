@@ -1,4 +1,5 @@
 import { randomUUID } from "crypto";
+import type { SDKMessageOrigin } from "@anthropic-ai/claude-agent-sdk";
 import type { QueuedMessage, WebviewMessage } from "../../src/chat/protocol";
 
 export interface QueuedImage {
@@ -12,6 +13,8 @@ export interface QueueEntry {
   text: string;
   images: QueuedImage[];
   sent: boolean;
+  origin?: SDKMessageOrigin;
+  report?: boolean;
 }
 
 export interface QueueBackend {
@@ -38,9 +41,9 @@ export class MessageQueue {
     return this.entries.map(({ id, text, images, sent }) => ({ id, text, images: images.length, sent }));
   }
 
-  public add(text: string, images: QueuedImage[]): void {
+  public add(text: string, images: QueuedImage[], origin?: SDKMessageOrigin, report?: boolean): void {
     this.run(async () => {
-      const entry = { id: randomUUID(), uuid: randomUUID(), text, images, sent: false };
+      const entry = { id: randomUUID(), uuid: randomUUID(), text, images, sent: false, origin, report };
       this.entries.push(entry);
       this.backend.submit(entry);
     });
@@ -69,9 +72,12 @@ export class MessageQueue {
     }
   }
 
-  public clear(): void {
+  // Returns whether a dropped message was owed a report.
+  public clear(): boolean {
+    const owed = this.entries.some((entry) => entry.report);
     this.entries = [];
     this.emit();
+    return owed;
   }
 
   private run(step: () => Promise<void>): void {
@@ -90,7 +96,7 @@ export class MessageQueue {
     }
     const order = [...this.entries];
     if (action === "edit") {
-      order[index] = { ...entry, text: text ?? entry.text };
+      order[index] = { ...entry, text: text ?? entry.text, origin: undefined, report: false };
     } else if (action === "remove") {
       order.splice(index, 1);
     } else if (action === "sendNow") {

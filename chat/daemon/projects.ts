@@ -1,0 +1,204 @@
+import { randomUUID } from "crypto";
+import * as fs from "fs";
+import * as path from "path";
+import { getSessionInfo, getSessionMessages, type SDKMessageOrigin } from "@anthropic-ai/claude-agent-sdk";
+import type { OpenOptions } from "../../src/chat/daemonProtocol.ts";
+import { threadReportText, type ChatMeta, type EffortLevel, type PermissionMode } from "../../src/chat/protocol.ts";
+import { addThread, listThreads, readThread, removeThread, threadSetup, type ArgusProject } from "../../src/services/argusProjects.ts";
+import { textOf } from "../../src/chat/conversationText.ts";
+import { readClaudeSettings } from "../../src/services/claudeSettings.ts";
+import { pathKey } from "../../src/services/paths.ts";
+import { createThreadWorktree, removeThreadWorktree } from "../../src/services/threadWorktree.ts";
+
+export interface StartThreadRequest {
+  title: string;
+  prompt: string;
+  folder?: string;
+  model?: string;
+  effort?: EffortLevel;
+}
+
+// The part of AgentSession the tools use, so they can run against a stand-in.
+export interface ThreadSession {
+  meta: Pick<ChatMeta, "status" | "title">;
+  lastMessage?: string;
+  send(prompt: string, images?: { mediaType: string; data: string }[], origin?: SDKMessageOrigin, report?: boolean): void;
+  syncName(name: string): void;
+}
+
+export interface ThreadHost {
+  live(sessionId: string): ThreadSession | undefined;
+  // Opens the session in the daemon with no window attached, or returns the one already open.
+  open(options: OpenOptions): ThreadSession;
+}
+
+// The tools only exist in the project conversation, so they run without asking.
+export const PROJECT_TOOLS = new Set(["start_thread", "list_threads", "message_thread"].map((name) => `mcp__argus__${name}`));
+
+const STATES: Record<string, string> = { working: "working", "needs-you": "waiting on you", idle: "idle", starting: "working", ended: "stopped", error: "stopped" };
+
+function lastReply(messages: unknown[]): string | undefined {
+  for (const message of [...messages].reverse()) {
+    const { type, message: body } = message as { type?: string; message?: { content?: unknown } };
+    const text = type === "assistant" ? textOf(body?.content) : "";
+    if (text) {
+      return text;
+    }
+  }
+  return undefined;
+}
+
+// A session the daemon opens itself takes the opener's claude path, env and idle time and Claude Code's settings for its folder.
+export function sessionOptions(base: OpenOptions, sessionId: string, cwd: string, resume: boolean, fields: Pick<OpenOptions, "title" | "model" | "effort"> & { permissionMode?: PermissionMode }): OpenOptions {
+  const claude = readClaudeSettings(cwd);
+  return {
+    claudePath: base.claudePath,
+    env: base.env,
+    idleMinutes: base.idleMinutes,
+    hiddenModels: base.hiddenModels,
+    textOnly: base.textOnly,
+    chrome: base.chrome,
+    ...fields,
+    sessionId,
+    cwd,
+    resume,
+    additionalDirectories: [],
+    permissionMode: fields.permissionMode ?? claude.permissionMode ?? "default",
+    remoteControlAtStartup: claude.remoteControlAtStartup,
+    color: undefined
+  };
+}
+
+// A thread reports when it ends or fails a turn the project conversation started, with nothing left running; a stopped one reports at once.
+export function shouldReport(state: { reportTurn: boolean; status: string; backgroundTasks: number; turnsOpen?: number }): boolean {
+  return state.reportTurn && (state.status === "ended" || ((state.status === "idle" || state.status === "error") && state.backgroundTasks === 0 && !state.turnsOpen));
+}
+
+// What the report says: the thread's last message, or why it has none.
+export function reportBody(state: { status: string; text?: string; error?: string }): string {
+  if (state.status === "ended") {
+    return `The thread was stopped before its turn ended.${state.text?.trim() ? ` Its last message: ${state.text.trim()}` : ""}`;
+  }
+  if (state.status === "error") {
+    return `The thread stopped with an error: ${state.error ?? "unknown"}.${state.text?.trim() ? ` Its last message: ${state.text.trim()}` : ""}`;
+  }
+  return state.text?.trim() || "The thread's turn ended without a message.";
+}
+
+// The SDK holds a peer message from a prompting sender at a bypass recipient, so a thread's text is never sent there: the conversation gets a fixed note and reads the thread with list_threads.
+export function reportMessage(threadId: string, title: string, body: string, threadMode: string, recipientMode: string): { text: string; origin?: SDKMessageOrigin } {
+  const bypass = threadMode === "bypassPermissions";
+  if (recipientMode === "bypassPermissions" && !bypass) {
+    return { text: `Thread ${threadId} "${title}" has a report for you, but it runs with permission prompts and you don't, so Argus did not send it. Use list_threads to read its last message.`, origin: { kind: "task-notification" } };
+  }
+  return { text: threadReportText(title, body.trim()), origin: { kind: "peer", from: threadId, name: title, fromMode: bypass ? "bypass" : "prompting" } };
+}
+
+// A thread's worktree sits under one of the project's folders, so it stays resumable after the daemon closes it.
+const inWorktree = (folders: string[], cwd: string): boolean => folders.some((folder) => pathKey(path.dirname(cwd)) === pathKey(path.join(folder, ".claude", "worktrees")));
+
+// What the project conversation's tools do. Threads get the conversation's own claude path, env and idle time.
+export function projectThreads(base: OpenOptions, host: ThreadHost, project: () => ArgusProject | undefined, root?: string) {
+  const current = (): ArgusProject => {
+    const found = project();
+    if (!found) {
+      throw new Error("This project no longer exists.");
+    }
+    return found;
+  };
+  const PAUSED = "This project is paused, so no thread can be started or messaged. Tell the user; they resume it in the Projects tab.";
+
+  const open = (sessionId: string, cwd: string, resume: boolean, fields: Pick<OpenOptions, "title" | "model" | "effort" | "permissionMode">): ThreadSession => host.open(sessionOptions(base, sessionId, cwd, resume, fields));
+
+  const projectFolder = (folders: string[], requested: string | undefined): { folder: string } | { error: string } => {
+    const folder = requested ? folders.find((allowed) => pathKey(allowed) === pathKey(requested)) : undefined;
+    if (!folder) {
+      return { error: folders.length > 0 ? `${requested ?? "No folder"} is not one of the project's folders: ${folders.join(", ")}.` : "The project has no folders, so a thread has nowhere to run. Ask the user to add one." };
+    }
+    return fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory() ? { folder } : { error: `No folder at ${folder}.` };
+  };
+
+  return {
+    async start(request: StartThreadRequest): Promise<string> {
+      const project = current();
+      if (project.paused) {
+        return PAUSED;
+      }
+      const { folders, id } = project;
+      const found = projectFolder(folders, request.folder ?? folders[0]);
+      if ("error" in found) {
+        return found.error;
+      }
+      let { folder } = found;
+      let worktree = "";
+      let created: Awaited<ReturnType<typeof createThreadWorktree>> | undefined;
+      if (project.worktrees) {
+        created = await createThreadWorktree(folder, request.title);
+        if ("error" in created) {
+          return created.error;
+        }
+        folder = created.path;
+        worktree = ` on branch ${created.branch}`;
+      }
+      const claude = readClaudeSettings(folder);
+      const sessionId = randomUUID();
+      const { model, effort, permissionMode } = threadSetup(project, { model: request.model, effort: request.effort }, claude);
+      addThread(id, sessionId, { title: request.title, cwd: folder, model, effort }, root);
+      let session: ThreadSession;
+      try {
+        session = open(sessionId, folder, false, { title: request.title, model, effort, permissionMode });
+      } catch (error) {
+        removeThread(id, sessionId, root);
+        if (created && "path" in created) {
+          await removeThreadWorktree(found.folder, created);
+        }
+        throw error;
+      }
+      session.syncName(request.title);
+      session.send(request.prompt, [], undefined, true);
+      return `Started thread ${sessionId} "${request.title}" in ${folder}${worktree}. It reports its last message back to you when its turn ends.`;
+    },
+
+    async list(): Promise<string> {
+      const { id, folders } = current();
+      const rows = await Promise.all(
+        listThreads(id, root).map(async (sessionId) => {
+          const thread = readThread(id, sessionId, root);
+          const session = host.live(sessionId);
+          const cwd = thread?.cwd ?? folders[0];
+          const last = session?.lastMessage ?? (cwd ? lastReply(await getSessionMessages(sessionId, { dir: cwd }).catch(() => [])) : undefined);
+          const title = session?.meta.title ?? thread?.title ?? (cwd ? (await getSessionInfo(sessionId, { dir: cwd }).catch(() => undefined))?.summary : undefined);
+          return `- ${sessionId} "${title ?? "Untitled"}" (${session ? (STATES[session.meta.status] ?? session.meta.status) : "not running"}): ${last?.trim().slice(0, 500) ?? "no message yet"}`;
+        })
+      );
+      return rows.length > 0 ? rows.join("\n") : "No threads yet.";
+    },
+
+    async message(threadId: string, text: string): Promise<string> {
+      const project = current();
+      if (project.paused) {
+        return PAUSED;
+      }
+      const { id, folders } = project;
+      const thread = listThreads(id, root).includes(threadId) ? readThread(id, threadId, root) : undefined;
+      if (!thread) {
+        return `${threadId} is not a thread of this project. Use list_threads for the ids.`;
+      }
+      const live = host.live(threadId);
+      const found = live ? undefined : projectFolder([...folders, ...(thread.cwd && inWorktree(folders, thread.cwd) ? [thread.cwd] : [])], thread.cwd ?? folders[0]);
+      if (found && "error" in found) {
+        return found.error;
+      }
+      const cwd = found?.folder;
+      const claude = cwd ? readClaudeSettings(cwd) : undefined;
+      const { model, effort, permissionMode } = threadSetup(project, thread, claude ?? {});
+      const session = live ?? open(threadId, cwd as string, true, { title: thread.title, model, effort, permissionMode });
+      const { status } = session.meta;
+      session.send(text, [], undefined, true);
+      if (status === "needs-you") {
+        return `Queued for thread ${threadId}: it is waiting on an approval, so the message is delivered once the user answers it in the Projects tab.`;
+      }
+      return status === "working" ? `Queued for thread ${threadId}: it is working, so the message is delivered when its turn ends.` : `Sent to thread ${threadId}.`;
+    }
+  };
+}

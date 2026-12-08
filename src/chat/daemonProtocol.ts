@@ -4,7 +4,7 @@ import type { PanelKind } from "./panels";
 import type { ChatMeta, EffortLevel, HostMessage, PermissionMode, PermissionRequest, QueuedMessage, ShellRun } from "./protocol";
 
 // Bump when a frame's shape changes; a client and daemon with different numbers can't talk.
-export const DAEMON_PROTOCOL = 2;
+export const DAEMON_PROTOCOL = 3;
 
 export interface OpenOptions {
   sessionId: string;

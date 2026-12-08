@@ -1,0 +1,1 @@
+- Add a Projects tab to the Control Center: pick a project to see its chats grouped as Ready for review, Waiting on you, Working, Idle and Resolved, start a chat, edit its instructions, open its notes and change its name, goal, folders and models. Chats in a project now show a project label on their Sessions board card.

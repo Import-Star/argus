@@ -1,0 +1,56 @@
+{
+  "projects": {
+    "type": "projects",
+    "efforts": ["low", "medium", "high", "xhigh", "max"],
+    "modes": [{ "value": "default", "label": "Ask before edits" }, { "value": "acceptEdits", "label": "Accept edits" }, { "value": "plan", "label": "Plan" }, { "value": "auto", "label": "Auto" }],
+    "projects": [
+      {
+        "id": "acme-web",
+        "name": "Acme Web",
+        "goal": "Ship the new checkout flow",
+        "folders": ["/work/acme-web", "/work/acme-api"],
+        "threadModel": "sonnet",
+        "threadEffort": "high",
+        "threadPermissionMode": "acceptEdits",
+        "paused": true,
+        "conversationSessionId": "c1",
+        "archived": false,
+        "notes": "/Users/jane/.claude/argus/projects/acme-web/memory",
+        "groups": [
+          {
+            "id": "review", "label": "Ready for review",
+            "threads": [
+              { "sessionId": "t1", "title": "Add coupon field to checkout", "column": "pr-open", "since": "@now-5400000", "where": "acme-web", "lastMessage": "Opened a PR with the coupon field and tests.", "prs": [{ "key": "acme/web#412", "url": "https://github.com/acme/web/pull/412", "state": "OPEN", "isDraft": false }] }
+            ]
+          },
+          {
+            "id": "waiting", "label": "Waiting on you",
+            "threads": [
+              { "sessionId": "t2", "title": "Migrate payment client to v3", "column": "needs-you", "reason": "permission", "since": "@now-600000", "where": "acme-api", "prs": [] },
+              { "sessionId": "t3", "title": "Fix rounding in order totals", "column": "needs-you", "reason": "finished", "since": "@now-1800000", "where": "acme-web / fix-rounding", "lastMessage": "Totals now round half up; two tests updated.", "prs": [] }
+            ]
+          },
+          {
+            "id": "working", "label": "Working",
+            "threads": [
+              { "sessionId": "t4", "title": "Audit unused feature flags", "column": "working", "since": "@now-240000", "where": "acme-web", "prs": [] }
+            ]
+          },
+          {
+            "id": "idle", "label": "Idle",
+            "threads": [
+              { "sessionId": "t5", "title": "Draft release notes", "column": "idle", "since": "@now-86400000", "where": "acme-web", "lastMessage": "Release notes are in docs/releases.md.", "prs": [] }
+            ]
+          },
+          {
+            "id": "resolved", "label": "Resolved",
+            "threads": [
+              { "sessionId": "t6", "title": "Upgrade the test runner", "column": "archived", "since": "@now-259200000", "where": "acme-web", "prs": [{ "key": "acme/web#398", "url": "https://github.com/acme/web/pull/398", "state": "MERGED", "isDraft": false }] }
+            ]
+          }
+        ]
+      },
+      { "id": "acme-docs", "name": "Acme Docs", "goal": "", "folders": [], "archived": false, "notes": "/Users/jane/.claude/argus/projects/acme-docs/memory", "groups": [] }
+    ]
+  }
+}
