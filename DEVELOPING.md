@@ -244,6 +244,20 @@ It is released with the extension (same version and tag); see "Packaging Argus D
     (`openShellPick`, `ShellPick`) with no extension host round trip. Window titles come from `AppWindow.title()`
     (`windowTitle()`; the page's own `<title>` is ignored). The recent file holds `{kind: "folder"|"workspace", path}`
     entries (`shared/recentList.ts`; the older plain-string form still loads; `recent.list()` returns folders only).
+    **Workspaces.** An `AppWindow` holds `entries` (the folders as the `.code-workspace` lists them, `shared/workspaceFile.ts`: JSONC
+    parse, relative paths, single-key edits), `folders` (the ones that exist; `folder` is the first), `codeWorkspace` and `untitled`.
+    Its `slot` (workspace file, else folder, else `blank:n`) is what `openFolder()` looks a window up by, so the `windows` map is by
+    window id. The key of the saved layout, `workspaceState`, bounds and slot is `workspaceKey(file)` (the file's path, case-folded
+    like a folder's). Add Folder in a one-folder window writes an untitled workspace under `<userData>/Workspaces/<id>/` and
+    `moveTo()` carries the window over WITHOUT restarting the host: it copies `layouts/<old>.json` and the workspace state
+    to the new key, swaps `layoutStore`/`workspaceState` (late debounced saves land in the new ones), then `foldersChanged()`
+    sends `folders.changed` to the host (the shim's `applyFolders` fires `onDidChangeWorkspaceFolders`; the core's
+    `SessionStore` refreshes on it, and `windowFilter()` already matches a session inside ANY folder), `workspace.changed` to the
+    page, sets the title and restarts the settings watchers. `SettingsStore` reads the workspace scope from the file's
+    `settings` key and keeps each folder's `.vscode/settings.json` separately (`folders` in the snapshot, `update("folder", ...)`),
+    which the shim's `getConfiguration(section, scope)` layers on top for a resource inside that folder. The file is watched like the
+    settings files (`syncWorkspaceFile()`). Save Workspace As / unsaved-workspace prompt: `saveWorkspaceAs()`, `confirmUntitled()`
+    (part of `confirmUnsaved()`). Events from the page: `folders.pickWorkspace`, `folders.add`, `folders.remove`, `folders.saveAs`.
     Recent folders are `recentFolders.json` (10, newest first); window bounds are saved per folder in `windowBounds.json` (a position no
     screen shows any more is dropped). A new window with no saved bounds is offset from the focused one.
   - Closing: with close to tray on, only the last visible window hides; closing one of several really closes it, and its host
@@ -380,6 +394,13 @@ clipboard put back afterwards), close to tray, and recovery from `forcefullyCras
 recent list, a plain click reuses it and Ctrl/Cmd-click opens a new window, the sidebar header and folder menu, the same folder
 focuses its window, the This Window / New Window question and `argus.desktop.openFolderIn`, Close Folder, Welcome from the palette,
 Help and File menu items, removing and clearing recent entries; native dialogs are stubbed). Unit tests: `test/desktopFolders.test.ts`.
+
+`npm run test:desktop` also runs `test/desktop/workspaces.mjs` (`test:desktop:workspaces`: Add Folder turns a one-folder window with a
+file tab into an untitled workspace in the same window with the tab kept, the layout and state carried to the workspace key
+and the board showing both folders' sessions; closing an unsaved workspace asks; Save Workspace As writes the file with
+relative paths; edits to the file from outside, Remove Folder, Close Workspace, reopening from the recent list with its tabs,
+Open Workspace from File, and the same file never opening in two windows; dialogs are stubbed). Unit tests:
+`test/desktopWorkspaces.test.ts` (parsing, key, settings scopes, shim folders, board scope).
 
 `npm run test:desktop` also runs `test/desktop/windows.mjs` (`test:desktop:windows`: a second window opened from the palette's
 Open Recent shows only its folder's sessions, the same folder focuses its window, a settings toggle in one window shows in the

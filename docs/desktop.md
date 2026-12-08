@@ -60,29 +60,58 @@ AppImage replaces itself; a `.deb` asks for administrator rights.
 
 ## Folders
 
-Each window works on one folder, like a VS Code window. The window title is `<folder> - Argus Desktop`, and the top of
-the sidebar shows the folder's name (**No folder** when there is none). The board in a window shows the sessions of its
-folder; a window with no folder shows every session.
+Each window works on one folder or on a **workspace** of several folders, like a VS Code window. The window title is
+`<folder> - Argus Desktop` (`<name> (Workspace) - Argus Desktop` for a workspace), and the top of the sidebar shows the
+folder's or workspace's name (**No folder** when there is none). The board in a window shows the sessions of its folders
+(every folder of a workspace); a window with no folder shows every session.
 
-- **Start screen.** A window with no folder opens on a **Welcome** tab: **Open Folder...** and a list of recent folders,
-  newest first. Click one to open it, use the buttons on its row to open it in a new window or take it off the list, and
+- **Start screen.** A window with no folder opens on a **Welcome** tab: **Open Folder...**, **Open Workspace from File...**
+  and a list of recent folders and workspace files, newest first. Click one to open it, use the buttons on its row to open it in a new window or take it off the list, and
   **Clear recent** empties the list. It is also reachable at any time from **Help > Welcome** or the palette command
   **Argus Desktop: Welcome**, and it works with the keyboard (Tab, Enter).
 - **Folder menu.** Click the folder name at the top of the sidebar (or run **Argus Desktop: Switch Folder...**) for a menu:
-  **Open Folder...**, **Reveal in File Explorer** (Finder, File Manager) and **Close Folder** for the open folder, then the
-  recent folders. **File > Open Folder...** (Ctrl/Cmd+Shift+O), **File > Open Recent** and **File > Close Folder** do the
-  same from the menu bar.
+  **Open Folder...**, **Open Workspace from File...**, **Add Folder to Workspace...**, **Save Workspace As...**,
+  **Reveal in File Explorer** (Finder, File Manager) and **Close Folder** (**Close Workspace**) for what is open, the
+  folders of a workspace (each with a button to remove it), then the recent folders and workspaces. **File > Open Folder...**
+  (Ctrl/Cmd+Shift+O), **Open Workspace from File...**, **Open Recent**, **Add Folder to Workspace...**, **Save Workspace As...**
+  and **Close Folder** do the same from the menu bar.
 - **Which window opens it.** A window with no folder is reused. A folder that another window already has just brings that
   window forward. Otherwise Argus asks whether to use **This Window** or open a **New Window**; set
   `argus.desktop.openFolderIn` to `currentWindow` or `newWindow` to stop being asked. Ctrl/Cmd-click a recent folder (or use
   the new-window button on its row, or Ctrl/Cmd+Enter in the menu) to always get a new window.
 - **Close Folder** turns the window into one with no folder (unsaved editor tabs are asked about first).
 
+### Workspaces
+
+A workspace is a window on several folders. The file format is VS Code's `.code-workspace`: JSON with comments allowed,
+`{ "folders": [{ "path": "app", "name": "App" }, ...], "settings": { ... } }`, where a relative path is relative to the
+folder the file is in. Files made by VS Code open here and the reverse.
+
+- **Add Folder to Workspace...** (File menu, folder menu, palette) adds a folder. In a window with one folder (or none) it
+  turns the window into an **Untitled (Workspace)** kept in the app data folder (`Workspaces/`): the window, its open tabs, its
+  layout and its workspace state stay as they are. Closing an unsaved workspace asks whether to save it; without saving, the
+  list of folders is forgotten (the folders themselves are never touched).
+- **Save Workspace As...** writes a `.code-workspace` file (folders inside the file's folder as relative paths) and moves the
+  window to it. It also works on a window with one folder. The file is the window's identity from then on: the saved layout,
+  workspace state and window position are filed under its path (case-folded on Windows and macOS), and a workspace file is
+  never open in two windows (opening it again brings that window forward).
+- **Open Workspace from File...** and the recent list open a workspace file, in this window or a new one, by the same rules
+  as a folder. A folder in the file that no longer exists is left out and noted in the log; the file is not rewritten
+  until you add or remove a folder.
+- **Remove Folder from Workspace...** (palette, or the button next to a folder in the folder menu) takes a folder out of the
+  file. Removing the last one closes the workspace.
+- **Settings.** In a workspace the **workspace** scope is the file's `settings` key (edited key by key, so comments stay).
+  A folder's own `.vscode/settings.json` is used for settings read for a file or folder in it (as in VS Code), and for a
+  setting written to the *workspace folder* target. A window with one folder works exactly as before (`.vscode/settings.json`
+  is the workspace scope). Edits to the workspace file or those settings files outside the app (folders added, renamed or
+  removed, settings changed) are picked up while the window is open.
+- Terminals and **Open File...** start in the first folder; **find files** (used by plugins) searches every folder.
+
 ## Where things are
 
 - **App data** (windows, layout, settings, logs, plugin state): `%APPDATA%\Argus Desktop` on Windows,
   `~/Library/Application Support/Argus Desktop` on macOS, `~/.config/Argus Desktop` on Linux. Settings are in
-  `settings.json` there; logs are in `logs/`; the recent folders are `recentFolders.json`.
+  `settings.json` there; logs are in `logs/`; the recent folders and workspace files are `recentFolders.json`, untitled workspaces are in `Workspaces/`.
 - **Shared with VS Code**: `~/.claude/argus` (sessions, the Claude Code hook, the chat background process) and
   `~/.claude/settings.json` (the hook entries). Sessions started anywhere show on every Argus board. If VS Code's Argus already runs the background process, the app uses it; the
   newest build of Argus wins, as between VS Code windows. Each app records itself in `~/.claude/argus/hosts`, and the
