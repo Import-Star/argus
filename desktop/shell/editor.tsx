@@ -244,6 +244,7 @@ function openPanel(params: any): void {
     }
   } else if (!params.preserveFocus || !state.panels.some((panel) => panel.id === state.active)) {
     state.active = params.id;
+    state.welcomePinned = false;
     ed.wantFocus = true;
   }
   changed();

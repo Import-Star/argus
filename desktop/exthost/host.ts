@@ -145,7 +145,10 @@ function registerDesktopCommands(shim: Shim, bridge: Bridge): void {
   shim.commands.registerCommand("argus.desktop.folderMenu", () => bridge.notify("shell.action", { action: "argus.shell.folderMenu" }));
   shim.commands.registerCommand("argus.desktop.openRecent", () => bridge.notify("shell.action", { action: "argus.shell.openRecent" }));
   shim.commands.registerCommand("argus.desktop.openFile", async () => {
-    const picked = await vscode.window.showOpenDialog({ canSelectFiles: true, canSelectFolders: false, canSelectMany: true, title: "Open File", openLabel: "Open" });
+    // Starts in the folder of the file being edited, else in the first folder of the window.
+    const active = vscode.window.activeTextEditor?.document.uri;
+    const defaultUri = active?.scheme === "file" ? vscode.Uri.file(path.dirname(active.fsPath)) : vscode.workspace.workspaceFolders?.[0]?.uri;
+    const picked = await vscode.window.showOpenDialog({ defaultUri, canSelectFiles: true, canSelectFolders: false, canSelectMany: true, title: "Open File", openLabel: "Open" });
     for (const uri of picked ?? []) {
       await vscode.window.showTextDocument(uri);
     }

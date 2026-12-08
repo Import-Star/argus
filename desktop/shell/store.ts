@@ -151,6 +151,9 @@ export interface ShellState {
   // The Welcome tab (the start screen) is open; pinned: it stays in front until the user picks another tab.
   welcomeOpen: boolean;
   welcomePinned: boolean;
+  // When the start screen was pinned: panels opened in the first moments (the board, restored tabs) stay behind it, but
+  // later ones (a command, a board click) come to the front.
+  welcomePinnedAt: number;
   initialised: boolean;
 }
 
@@ -181,6 +184,7 @@ export const state: ShellState = {
   recent: [],
   welcomeOpen: false,
   welcomePinned: false,
+  welcomePinnedAt: 0,
   initialised: false
 };
 
@@ -250,4 +254,13 @@ export function removePanel(id: string): boolean {
   }
   changed();
   return true;
+}
+
+// True while the start screen of an empty window is still holding the front during start-up; a panel opened after
+// that moment releases the pin and takes the front like any other.
+export function startPinned(): boolean {
+  if (state.welcomePinned && Date.now() - state.welcomePinnedAt > 2500) {
+    state.welcomePinned = false;
+  }
+  return state.welcomePinned;
 }

@@ -67,6 +67,7 @@ export function initFolders(params: { folder?: string; folders?: string[]; folde
     if (!state.folder && !state.workspaceFile) {
       state.welcomeOpen = true;
       state.welcomePinned = true;
+      state.welcomePinnedAt = Date.now();
       state.active = WELCOME_TAB;
     }
   }

@@ -101,10 +101,35 @@ export function formatWorkspaceFile(file: string, folders: ReadonlyArray<{ path:
 
 const finish = (text: string) => (text.endsWith("\n") ? text : `${text}\n`);
 
-// The text with its "folders" list replaced; everything else, comments included, stays as it was.
+// Folder items Argus cannot open (a vscode-remote:// folder for WSL, SSH or a container, an item with no usable path),
+// with their place in the list. They are kept when the list is saved, so a file shared with VS Code loses nothing.
+function opaqueFolderItems(source: string): Array<{ index: number; item: unknown }> {
+  const value = parse(source, [], { allowTrailingComma: true }) as { folders?: unknown } | undefined;
+  const list = value && typeof value === "object" && Array.isArray(value.folders) ? value.folders : [];
+  const found: Array<{ index: number; item: unknown }> = [];
+  list.forEach((item, index) => {
+    const entry = typeof item === "string" ? { path: item } : (item as { path?: unknown; uri?: unknown } | null);
+    if (!entry || typeof entry !== "object") {
+      return;
+    }
+    const hasPath = typeof entry.path === "string" && entry.path.trim() !== "";
+    const fileUri = typeof entry.uri === "string" && URI.parse(entry.uri).scheme === "file";
+    if (!hasPath && !fileUri && typeof entry.uri === "string") {
+      found.push({ index, item });
+    }
+  });
+  return found;
+}
+
+// The text with its "folders" list replaced; everything else, comments included, stays as it was. Folders of another
+// kind (remote ones) stay where they were in the list.
 export function editWorkspaceFolders(text: string, file: string, folders: ReadonlyArray<{ path: string; name?: string; raw?: string }>): string {
   const source = text.trim() === "" ? "{}" : text;
-  return finish(applyEdits(source, modify(source, ["folders"], folders.map((folder) => toJson(file, folder)), { formattingOptions: FORMAT })));
+  const next: unknown[] = folders.map((folder) => toJson(file, folder));
+  for (const { index, item } of opaqueFolderItems(source)) {
+    next.splice(Math.min(index, next.length), 0, item);
+  }
+  return finish(applyEdits(source, modify(source, ["folders"], next, { formattingOptions: FORMAT })));
 }
 
 // The text with one key of "settings" set (or, with undefined, removed).

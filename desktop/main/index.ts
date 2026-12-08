@@ -337,7 +337,7 @@ async function openFolderFrom(from: AppWindow, folder: string, options: { newWin
     }
     const created = openFolder(resolved, { cascade: false, replaces: from.window });
     if (created) {
-      await from.closeReplaced();
+      await from.closeReplaced(true);
     }
   }
 }
@@ -354,7 +354,7 @@ async function closeFolderOf(from: AppWindow): Promise<void> {
   const emptyTaken = [...windows.values()].some((window) => window !== from && window.isAlive() && !window.hasFolders);
   const created = openFolder(undefined, { cascade: false, replaces: from.window, blank: emptyTaken });
   if (created) {
-    await from.closeReplaced();
+    await from.closeReplaced(true);
   }
 }
 

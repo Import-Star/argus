@@ -231,8 +231,8 @@ export class AppWindow {
 
   // Closes this window for good (it is being replaced), after offering to save its unsaved editor tabs. False: the
   // user cancelled and the window stays.
-  async closeReplaced(): Promise<boolean> {
-    if (!(await this.confirmUnsaved())) {
+  async closeReplaced(alreadyConfirmed = false): Promise<boolean> {
+    if (!alreadyConfirmed && !(await this.confirmUnsaved())) {
       return false;
     }
     this.replaced = true;
@@ -836,20 +836,25 @@ export class AppWindow {
   }
 
   // Writes the window's folders into its .code-workspace file (the rest of the file stays as it is).
-  private writeWorkspaceFolders(): void {
+  // False: the file could not be read (only a missing file counts as new), so it was left as it was.
+  private writeWorkspaceFolders(): boolean {
     const file = this.codeWorkspace;
     if (!file) {
-      return;
+      return true;
     }
     let text = "";
     try {
       text = fs.readFileSync(file, "utf8");
-    } catch {
-      // a new file
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        this.shellEvent("shell.notice", { severity: "error", message: `${file} could not be read, so Argus did not change its folders: ${(error as Error).message}` });
+        return false;
+      }
     }
     const next = text.trim() === "" ? formatWorkspaceFile(file, this.entries) : editWorkspaceFolders(text, file, this.entries);
     writeFileAtomic(file, next);
     this.entries = parseWorkspaceFile(next, file)?.folders ?? this.entries;
+    return true;
   }
 
   // The window is on `file` from now on: its saved layout, workspace state and bounds are filed under the file's key, so
@@ -869,6 +874,7 @@ export class AppWindow {
       writeJsonAtomic(stateFile, this.workspaceState.all());
       this.workspaceState = new StateFile(stateFile);
     }
+    this.logs.moveTo(path.join(userData, "logs", nextKey));
     this._key = nextKey;
     this.blank = undefined;
     this.codeWorkspace = file;
@@ -893,8 +899,12 @@ export class AppWindow {
     }
     const added = fresh.map((folder) => ({ path: folder, raw: "" }));
     if (this.codeWorkspace) {
+      const before = this.entries;
       this.entries = [...this.entries, ...added];
-      this.writeWorkspaceFolders();
+      if (!this.writeWorkspaceFolders()) {
+        this.entries = before;
+        return;
+      }
     } else {
       const dir = path.join(untitledWorkspaceDir(this.services.userData), randomUUID().slice(0, 8));
       const file = path.join(dir, `workspace${WORKSPACE_EXTENSION}`);
@@ -917,8 +927,12 @@ export class AppWindow {
       await this.services.closeFolder(this);
       return;
     }
+    const before = this.entries;
     this.entries = next;
-    this.writeWorkspaceFolders();
+    if (!this.writeWorkspaceFolders()) {
+      this.entries = before;
+      return;
+    }
     this.foldersChanged();
   }
 

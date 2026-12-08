@@ -17,7 +17,7 @@ import type { ThemeKind } from "../shared/theme.ts";
 import { handleTerminalEvent, requestTerminalClose, TerminalPane, terminalHasFocus } from "./terminal.tsx";
 import { EditorPane, handleEditorEvent, requestClose, requestSave } from "./editor.tsx";
 import { closeWelcome, handleFolderEvent, initFolders, StartScreen } from "./folders.tsx";
-import { activatePanel, applyTheme, changed, contextLookup, getVersion, LOGS_TAB, removePanel, state, subscribe, WELCOME_TAB } from "./store.ts";
+import { activatePanel, applyTheme, changed, contextLookup, getVersion, LOGS_TAB, removePanel, startPinned, state, subscribe, WELCOME_TAB } from "./store.ts";
 import type { PanelState, Toast } from "./store.ts";
 
 
@@ -166,7 +166,7 @@ function onHostEvent(name: string, params: any): void {
       const existing = state.panels.find((panel) => panel.id === params.id);
       const entry: PanelState = { id: params.id, viewType: params.viewType, title: params.title, retain: Boolean(params.options?.retainContextWhenHidden), src: existing?.src, placeholder: Boolean(params.placeholder) };
       state.panels = existing ? state.panels.map((panel) => (panel.id === params.id ? entry : panel)) : [...state.panels, entry];
-      if (state.welcomePinned) {
+      if (startPinned()) {
         // An empty window opens on the start screen; the board and any restored tabs open behind it.
       } else if (params.replay) {
         if (params.active) {
@@ -192,7 +192,7 @@ function onHostEvent(name: string, params: any): void {
       break;
     case "webview.reveal":
       // The start screen of an empty window stays in front until the user picks a tab.
-      if (!state.welcomePinned) {
+      if (!startPinned()) {
         activate(params.id);
       }
       break;
@@ -267,6 +267,7 @@ function onHostEvent(name: string, params: any): void {
     case "log.show":
       state.logChannel = params.channel;
       state.active = LOGS_TAB;
+      state.welcomePinned = false;
       changed();
       break;
     default:

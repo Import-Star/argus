@@ -90,6 +90,13 @@ describe(".code-workspace writing", () => {
     assert.ok(next.includes("// settings below") && next.includes('"x": 1'));
     assert.deepEqual(parseWorkspaceFile(next, file)?.folders.map((folder) => path.basename(folder.path)), ["a", "b"]);
   });
+  it("keeps remote folders it cannot open when the folders list is rewritten", () => {
+    const text = `{ "folders": [ { "uri": "vscode-remote://wsl+Ubuntu/home/u/api", "name": "api" }, { "path": "a" } ] }`;
+    const next = editWorkspaceFolders(text, file, [{ path: path.resolve("/projects/team/a"), raw: "a" }, { path: path.resolve("/projects/team/b") }]);
+    const folders = JSON.parse(next).folders;
+    assert.equal(folders[0].uri, "vscode-remote://wsl+Ubuntu/home/u/api");
+    assert.deepEqual(folders.slice(1).map((folder: { path: string }) => folder.path), ["a", "b"]);
+  });
   it("sets and removes one key of settings, creating the object when needed", () => {
     const withKey = editWorkspaceSetting(`{\n  // c\n  "folders": []\n}\n`, "argus.sessions.scope", "all");
     assert.ok(withKey.includes("// c"));

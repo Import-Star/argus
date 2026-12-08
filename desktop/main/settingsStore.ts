@@ -81,8 +81,9 @@ export class SettingsStore {
     let text = "";
     try {
       text = file ? fs.readFileSync(file, "utf8") : "";
-    } catch {
-      return { settings: {}, text: "" };
+    } catch (error) {
+      // Only a missing file is empty; one that cannot be read (locked, no permission) must not be overwritten.
+      return (error as NodeJS.ErrnoException).code === "ENOENT" ? { settings: {}, text: "" } : undefined;
     }
     if (text.trim() === "") {
       return { settings: {}, text };
@@ -124,8 +125,8 @@ export class SettingsStore {
     let text = "";
     try {
       text = fs.readFileSync(this.codeWorkspace, "utf8");
-    } catch {
-      return { settings: {}, text: "" };
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === "ENOENT" ? { settings: {}, text: "" } : undefined;
     }
     if (text.trim() === "") {
       return { settings: {}, text };
