@@ -44,7 +44,8 @@ export function createSessionsTab(
   archiveCleanup: ArchiveCleanupRegistry,
   chat: ChatLoader,
   tracking: TrackingMonitor,
-  projectOf: (sessionId: string) => string | undefined
+  projectOf: (sessionId: string) => string | undefined,
+  boardCards: (cards: readonly SessionCard[]) => SessionCard[]
 ): { tab: ArgusTab; attach(handle: TabHandle): void; disposables: vscode.Disposable[] } {
   let handle: TabHandle | undefined;
 
@@ -52,7 +53,7 @@ export function createSessionsTab(
     if (!handle) {
       return;
     }
-    const cards = sessions.getCards();
+    const cards = boardCards(sessions.getCards());
     const host = chat.host;
     const wire: WireSessionCard[] = cards.map((card) => {
       const pending = host?.isChatSession(card.record.sessionId) ? host.pendingFor(card.record.sessionId).map(toWirePending) : [];

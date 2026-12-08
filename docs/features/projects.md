@@ -80,7 +80,7 @@ The **Projects** tab in the Control Center lists your projects as pills; pick on
 The tab shows a project's chats from every VS Code window, not only the folders of this one. A chat that has no
 session record yet isn't listed. A project's buttons start a chat, edit its instructions, open its notes folder,
 pause, archive and delete it. **Settings** edits the name, goal, models, effort, permission mode and folders. Each project chat's card on the Sessions board
-carries a label with the project's name; click it to open the project conversation. On the Sessions board, **by project** (`p`) splits
+carries a label with the project's name; click it to open the project conversation. The Sessions board shows a project as its conversation only: the project's threads are left off the board while the conversation's card is on it, and that card sits under Needs you when any thread needs you, or Working when any thread is working. The threads are in the Overview pane and the Projects tab. On the Sessions board, **by project** (`p`) splits
 the columns into one row per project, with chats outside a project under "No project". 
 
 Projects live in `~/.claude/argus/projects/<id>/`: `project.json`, `instructions.md`, `memory/` and one file per

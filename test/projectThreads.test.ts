@@ -5,7 +5,7 @@ import * as path from "node:path";
 import { describe, it } from "node:test";
 import type { PrSummary, SessionColumn } from "../src/types.ts";
 import { addThread, createProject, writeProject } from "../src/services/argusProjects.ts";
-import { groupThreads, indexProjects, threadGroup } from "../src/services/projectThreads.ts";
+import { boardCards, groupThreads, indexProjects, threadGroup } from "../src/services/projectThreads.ts";
 
 const NOW = Date.UTC(2026, 0, 20);
 const DAY = 24 * 60 * 60 * 1000;
@@ -47,5 +47,16 @@ describe("indexProjects", () => {
     assert.equal(membership.get("t1")?.role, "thread");
     assert.equal(membership.get("c1")?.role, "conversation");
     assert.equal(membership.get("other"), undefined);
+  });
+
+  it("shows a project on the board as its conversation, in its threads busiest column", () => {
+    const card = (sessionId: string, column: string) => ({ record: { sessionId }, column }) as never;
+    const index = { projects: [{ project: { conversationSessionId: "c1" }, threadIds: ["t1", "t2"] }, { project: {}, threadIds: ["t3"] }], membership: new Map() } as never;
+    const threads = (columns: string[]) => () => columns.map((column) => ({ column })) as never;
+    const board = (cards: never[], columns: string[]) => boardCards(cards, index, threads(columns)).map((entry: { record: { sessionId: string }; column: string }) => [entry.record.sessionId, entry.column]);
+    assert.deepEqual(board([card("c1", "idle"), card("t1", "working"), card("t3", "idle"), card("x", "idle")], ["working", "idle"]), [["c1", "working"], ["t3", "idle"], ["x", "idle"]]);
+    assert.deepEqual(board([card("c1", "working")], ["needs-you", "working"]), [["c1", "needs-you"]]);
+    assert.deepEqual(board([card("c1", "archived")], ["working"]), [["c1", "archived"]]);
+    assert.deepEqual(board([card("t1", "working")], ["working"]), [["t1", "working"]]);
   });
 });

@@ -106,7 +106,7 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   const tracking = new TrackingMonitor(context);
   context.subscriptions.push(tracking);
   const projectsTab = createProjectsTab(context.extensionUri, sessions, archiveCleanup, chips, chat);
-  const sessionsTab = createSessionsTab(context.extensionUri, sessions, chips, archiveCleanup, chat, tracking, projectsTab.projectOf);
+  const sessionsTab = createSessionsTab(context.extensionUri, sessions, chips, archiveCleanup, chat, tracking, projectsTab.projectOf, projectsTab.boardCards);
   const sessionsTabHandle = api.registerTab(sessionsTab.tab);
   sessionsTab.attach(sessionsTabHandle);
 

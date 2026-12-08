@@ -2,12 +2,12 @@ import * as fs from "fs";
 import * as vscode from "vscode";
 import type { ChatLoader } from "../chat/loader";
 import { EFFORT_LEVELS, PERMISSION_MODE_CHOICES, type ProjectOverview } from "../chat/protocol";
-import { ArgusTab, SessionChip, TabHandle } from "../types";
+import { ArgusTab, SessionCard, SessionChip, TabHandle } from "../types";
 import { SessionChipsRegistry } from "../api";
 import { ArchiveCleanupRegistry, archiveManyWithCleanup } from "../services/archiveSession";
 import { ArgusProject, notesDir, PROJECTS_DIR, projectDir, readProject, writeProject } from "../services/argusProjects";
 import { buildOverview, threadGroups } from "../services/projectOverview";
-import { indexProjects, ProjectIndex } from "../services/projectThreads";
+import { boardCards, indexProjects, ProjectIndex } from "../services/projectThreads";
 import { SessionStore } from "../services/SessionStore";
 
 type FromWebview =
@@ -41,6 +41,7 @@ export function createProjectsTab(
   tab: ArgusTab;
   attach(handle: TabHandle): void;
   projectOf(sessionId: string): string | undefined;
+  boardCards(cards: readonly SessionCard[]): SessionCard[];
   overviewFor(sessionId: string): ProjectOverview | undefined;
   onDidChangeOverview: vscode.Event<void>;
   setThreadArchived(sessionId: string, archived: boolean): Promise<void>;
@@ -237,6 +238,7 @@ export function createProjectsTab(
       handle = h;
     },
     projectOf: (sessionId) => index.membership.get(sessionId)?.project.name,
+    boardCards: (cards) => boardCards([...cards], index, (threadIds) => sessions.cardsFor(threadIds)),
     overviewFor,
     onDidChangeOverview: overviewChanged.event,
     setThreadArchived,

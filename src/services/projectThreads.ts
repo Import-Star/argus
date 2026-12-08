@@ -69,3 +69,27 @@ export function waitingReason(card: Pick<SessionCard, "interrupted" | "record">)
   }
   return card.record.state === "permission" || card.record.state === "question" ? card.record.state : "finished";
 }
+
+type BoardCard = Pick<SessionCard, "column"> & { record: Pick<SessionCard["record"], "sessionId"> };
+
+// The board shows a project as its conversation alone, in the busiest column any of its threads is in.
+export function boardCards<T extends BoardCard>(cards: T[], index: ProjectIndex, threadsOf: (threadIds: string[]) => Pick<SessionCard, "column">[]): T[] {
+  const shown = new Set(cards.map((card) => card.record.sessionId));
+  const hidden = new Set<string>();
+  const busiest = new Map<string, "needs-you" | "working" | undefined>();
+  for (const { project, threadIds } of index.projects) {
+    const conversation = project.conversationSessionId;
+    if (!conversation || !shown.has(conversation)) {
+      continue;
+    }
+    threadIds.forEach((id) => hidden.add(id));
+    const columns = threadsOf(threadIds).map((thread) => thread.column);
+    busiest.set(conversation, columns.includes("needs-you") ? "needs-you" : columns.includes("working") ? "working" : undefined);
+  }
+  return cards
+    .filter((card) => !hidden.has(card.record.sessionId))
+    .map((card) => {
+      const column = busiest.get(card.record.sessionId);
+      return !column || card.column === "archived" || card.column === "needs-you" ? card : { ...card, column };
+    });
+}
