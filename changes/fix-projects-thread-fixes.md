@@ -1,0 +1,1 @@
+- `message_thread` resumes a closed thread in the folder it started in, even after that folder is removed from the project.

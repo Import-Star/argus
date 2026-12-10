@@ -93,7 +93,7 @@ describe("project conversation tools", () => {
     assert.deepEqual(listThreads(project.id, root), []);
   });
 
-  it("says when a message only queued, and won't resume in a folder the project dropped", async () => {
+  it("says when a message only queued, and resumes a thread in its saved folder after the project dropped it", async () => {
     const { root, folder, project, opened, live, tools } = setup();
     addThread(project.id, "s1", { cwd: folder }, root);
     live.set("s1", { meta: { status: "needs-you" }, send: () => {}, syncName: () => {} });
@@ -102,8 +102,11 @@ describe("project conversation tools", () => {
     assert.match(await tools.message("s1", "hi"), /^Queued.*working/);
     live.clear();
     addThread(project.id, "s2", { cwd: os.tmpdir() }, root);
-    assert.match(await tools.message("s2", "hi"), /not one of the project's folders/);
+    addThread(project.id, "s3", { cwd: path.join(os.tmpdir(), "argus-no-such-folder") }, root);
+    assert.match(await tools.message("s3", "hi"), /^No folder at/);
     assert.equal(opened.length, 0);
+    assert.match(await tools.message("s2", "hi"), /^Sent to thread s2/);
+    assert.deepEqual(opened.map((options) => options.cwd), [os.tmpdir()]);
   });
 });
 
