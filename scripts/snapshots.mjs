@@ -172,7 +172,7 @@ async function reviewPrSteps(page) {
 async function detailsSteps(page) {
   await page.getByRole("button", { name: "Show output of yarn workspace api dev" }).click();
   await page.locator(".det-bg-output").filter({ hasText: "listening" }).waitFor();
-  await page.getByRole("button", { name: /Show 1 finished/ }).click();
+  await page.getByRole("button", { name: /Show 2 finished/ }).click();
 }
 
 async function projectsSteps(page) {
@@ -432,12 +432,12 @@ const SCREENS = [
   { name: "review-markdown", ...CHAT_PAGE, fixture: "review", steps: reviewMarkdownSteps, whatsNew: { file: "0.16.0-review-markdown.png", clip: (page) => [page.locator(".review-rendered table"), page.locator(".review-rendered .review-thread")] }, expect: { overlay: ".review", rendered: ".review-rendered table", changed: ".review-block-add", thread: ".review-rendered .review-thread" } },
   { name: "review-pr", ...CHAT_PAGE, messages: () => [...fixture("review").messages, ...fixture("review-pr").messages], steps: reviewPrSteps, expect: { overlay: ".review", prTab: '.review-tabs [aria-selected="true"]', files: ".review-file", deleted: ".review-k-del", gapCollapsed: ".review-gap", gapExpanded: ".review-line.review-k-ctx" } },
   { name: "grid", ...CHAT_PAGE, whatsNew: { file: "0.17.0-agents.png", clip: (page) => [page.locator(".grid-bar"), page.locator(".grid-tiles")] }, expect: { tiles: ".grid-tile", needsYou: ".grid-tile.needs", summary: ".grid-needs", groupName: ".grid-group", addAgent: ".add-agent.split" } },
-  { name: "board", ...CENTER_PAGE, height: 1200, tab: "sessions", messages: () => fixture("board").messages, steps: boardSteps, whatsNew: { file: "0.25.0-needs-you.png", clip: (page) => [page.locator(".scol").first()] }, expect: { cards: ".row", permission: ".pending-code", question: ".pending-q", columns: ".scol", group: ".row.group", agents: ".row.group .agent", groupPending: ".row.group .agent-pending .pending-code" } },
+  { name: "board", ...CENTER_PAGE, height: 1200, tab: "sessions", messages: () => fixture("board").messages, steps: boardSteps, whatsNew: { file: "0.25.0-needs-you.png", clip: (page) => [page.locator(".scol").first()] }, expect: { cards: ".row", permission: ".pending-code", question: ".pending-q", columns: ".scol", group: ".row.group", agents: ".row.group .agent", groupPending: ".row.group .agent-pending .pending-code", agentTimer: '.chip.timer[title*="branch worktree-agent-a9"]' } },
   { name: "workflow", ...CHAT_PAGE, steps: workflowSteps, expect: { card: ".wf-card", pane: ".wf-pane", phases: ".wf-column", failed: ".wf-agent-failed", detail: ".wf-detail" } },
   { name: "workflow-conversation", ...CHAT_PAGE, fixture: "workflow", steps: workflowConversationSteps, expect: { conversation: ".wf-conversation", user: ".wf-conversation .tr-user", bash: ".wf-conversation .tr-bash-cmd" } },
   { name: "findings", ...CHAT_PAGE, steps: findingsSteps, expect: { card: ".tr-finding", file: ".tr-finding-file", severity: ".tr-sev", rows: ".tr-finding-rows dt", actions: ".tr-finding-actions button" } },
   { name: "text-only", ...CHAT_PAGE, steps: textOnlySteps, expect: { pill: '.tr-pill[aria-pressed="true"]', divider: ".tr-hidden", text: ".tr-text" } },
-  { name: "details", ...CHAT_PAGE, steps: detailsSteps, whatsNew: { file: "0.20.0-compose.png", clip: (page) => [page.locator(".det-section", { hasText: "Docker Compose" })] }, expect: { limits: ".det-limit", warn: ".det-meter.warn", background: ".det-bg", output: ".det-bg-output", stop: ".det-bg-actions button[aria-label^=Stop]", finished: '.det-bg svg[aria-label="done"]' } },
+  { name: "details", ...CHAT_PAGE, steps: detailsSteps, whatsNew: { file: "0.20.0-compose.png", clip: (page) => [page.locator(".det-section", { hasText: "Docker Compose" })] }, expect: { limits: ".det-limit", warn: ".det-meter.warn", background: ".det-bg", output: ".det-bg-output", stop: ".det-bg-actions button[aria-label^=Stop]", finished: '.det-bg svg[aria-label="done"]', branch: ".det-bg-branch", report: '.det-bg-actions button[aria-label^="Show report"]' } },
   { name: "overview", ...CHAT_PAGE, fixture: "overview", messages: () => [...fixture("chat").messages, ...fixture("overview").messages], steps: overviewSteps, expect: { tabs: ".ov-tabs [role=tab]", groups: ".ov-bar ~ .det .det-section", rows: ".ov-row", chips: ".ov-chips .det-chip", resolve: ".ov-row .det-diff" } },
   { name: "overview-light", ...CHAT_PAGE, theme: "light", messages: () => [...fixture("chat").messages, ...fixture("overview").messages], fixture: "overview", expect: { rows: ".ov-row" } },
   { name: "history", ...CHAT_PAGE, steps: historySteps, expect: { actions: ".tr-actions", usage: ".tr-usage", user: ".tr-user" } },

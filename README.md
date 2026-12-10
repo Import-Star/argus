@@ -30,6 +30,7 @@ glance, know which ones are waiting on you, and work with them in Argus's own ch
   - [Diff review](#diff-review)
   - [Argus chat](#argus-chat)
   - [Projects](#projects)
+  - [Chat widgets](#chat-widgets)
   - [Search](#search)
   - [Claude plan usage](#claude-plan-usage)
   - [Start a chat from a link](#start-a-chat-from-a-link)
@@ -111,7 +112,8 @@ installed plugin, and a Settings tab. On top of the sidebar, the Sessions tab ha
   need you first. Once a chat belongs to a project, press `p` (or click **by project**) to split them by project instead.
 - Search through every prompt and reply in each session's transcript, archived sessions included, with the
   matching text shown on the card. It starts at three characters.
-- The sub-agents running in each session, by type.
+- The sub-agents running in each session, by type. Each background agent also gets a badge with what it is doing and
+  how long it has run; hover it for the agent type, model and worktree branch.
 - Multi-select for bulk archiving: ctrl/⌘-click cards, shift-click for a range, or press `x` on the selected card.
   A bar shows how many are picked with **Archive** (or `e`), **Unarchive**, **Select all shown** and **Clear**
   (`Esc`). Worktree and plugin cleanup for the whole batch is offered in one prompt.
@@ -215,14 +217,11 @@ processes and everything they started, such as background commands. Its log is `
 - ` ```mermaid ` blocks in replies are drawn as diagrams in your theme's colours, with **Show source** to see the
   code. A block that doesn't parse stays as code, with the error above it. Mermaid loads the first time a reply has
   a diagram.
-- Claude can show a small interactive widget (a slider, calculator, form or chart) as a card in the chat with its
-  `show_html` tool. It runs in a sandboxed frame that can't reach the chat, your files or the network: scripts can
-  only be inline or come from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com or cdn.tailwindcss.com, and
-  images only from `data:` URLs. A widget can put text in the message box for you to send, or add to what's there, but can't send it. Links in it open in your browser, and `#id` links scroll to that part of the widget. It grows up to 600px tall, or a limit Claude sets per widget, then scrolls. **Full screen** fills the chat panel with it. Claude can redraw a widget or send it new data later, e.g. for a status card. **Show source** shows its HTML.
-  Claude uses a widget only when interacting with it helps; turn on `argus.chat.preferWidgets` to have it show one
-  whenever a visual explains something better than text, e.g. a comparison, timeline or status.
 - The details pane shows the latest plan (click to reopen it), plan usage, background shells, monitors and agents
-  (with their output and a stop button), and the worktrees linked to the session.
+  (with their output and a stop button), and the worktrees linked to the session. A background agent shows its
+  worktree branch and how long it has run, with the commands it started itself listed under it. It stays listed as
+  running while it waits on those commands, and once it finishes, **Report** shows the report it handed back.
+  Whether an agent has finished comes from Claude Code's files, so the list is still right after the chat reloads.
 - A workflow or background agent opens in a side pane with its phases and agents. Click an agent for its result and
   output; **Open conversation** shows its whole conversation the way the chat shows its own.
 - A chat's name is sent to Claude Code with `/rename`, so `/resume` and other sessions show the same title.
@@ -274,6 +273,17 @@ machine. Full page: [Projects](docs/features/projects.md).
 - **Worktree per thread** in a project's Settings (`worktrees` in `project.json`, off by default): `start_thread` runs `git worktree add` on a new `argus/<title>` branch at `<folder>/.claude/worktrees/<title>` and starts the thread there; it adds `.claude/worktrees/` to the repo's `info/exclude`, removes the worktree again if the thread fails to open, and returns an error when the folder isn't the top level of a git repo. Put installs and env-file setup in the project's instructions.
 - The first time you open a project's conversation, its message box holds a draft asking Claude to look over the project and propose the first threads. It is only a draft: nothing is sent until you send it.
 - Projects are stored in `~/.claude/argus/projects/<id>/` (`project.json`, `instructions.md`, `memory/`, `threads/`).
+
+### Chat widgets
+
+![A Celsius to Fahrenheit slider widget in an Argus chat](docs/assets/widget.png)
+
+Claude can show a small interactive widget (a slider, calculator, form or chart) as a card in the chat with its
+`show_html` tool. It runs in a sandboxed frame that can't reach the chat, your files or the network: scripts can
+only be inline or come from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com or cdn.tailwindcss.com, and
+images only from `data:` URLs. A widget can put text in the message box for you to send, or add to what's there, but can't send it. Links in it open in your browser, and `#id` links scroll to that part of the widget. It grows up to 600px tall, or a limit Claude sets per widget, then scrolls. **Full screen** fills the chat panel with it. Claude can redraw a widget or send it new data later, e.g. for a status card. **Show source** shows its HTML.
+Claude uses a widget only when interacting with it helps; turn on `argus.chat.preferWidgets` to have it show one
+whenever a visual explains something better than text, e.g. a comparison, timeline or status.
 
 ### Search
 
@@ -474,6 +484,7 @@ Argus is local-only. It has no telemetry.
 | `~/.claude/argus/chat-daemon.log` | Log of the chat background process. |
 | `~/.claude/sessions/<pid>.json` | Claude Code's own registry of open sessions (read only). |
 | `~/.claude/projects/**/*.jsonl` | Claude Code's session and sub-agent transcripts (read only), for token use and search. Only new lines are read, kept in memory and never written anywhere. |
+| `~/.claude/projects/**/subagents/agent-*.meta.json` | Claude Code's note on each sub-agent (read only): its description, type, model, worktree and branch, and whether it has finished. Read for open sessions, to show their background agents. |
 | `~/.claude/.credentials.json` | Claude Code sign-in (read only, while `argus.usage.enabled` is on, which is the default). Sent only to the Anthropic usage endpoint. |
 
 Network use: Argus Desktop (not the extension) asks the GitHub releases of Import-Star/argus for a newer version a minute after it starts and every 4 hours (`argus.desktop.updates.auto`), and downloads it from there. `gh` calls to GitHub for PR state and PR diffs, using your existing `gh` login, and the Claude plan

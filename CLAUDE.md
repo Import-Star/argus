@@ -57,13 +57,17 @@ and are listed in `plugins/marketplace.json`; each builds on its own and isn't p
   `media/whats-new/`, look at the PNG, then add an indented `![what it shows](media/whats-new/<file>)` line under
   the highlight after a blank line. The publish workflow points these paths at the release tag for the GitHub
   release.
-- Publish only when asked: after the release PR merges, run **Publish to Marketplace** (`.github/workflows/publish.yml`)
-  from `main` and approve the `marketplace` environment. It stops before doing anything unless `package.json` has a
-  version higher than the last `v*` tag, `package-lock.json` matches and `CHANGELOG.md` has its `## X.Y.Z` heading.
-  It then publishes with Trusted Publishing (`vsce publish --oidc`, no stored token), creates the annotated `vX.Y.Z`
-  tag and a draft GitHub release with that CHANGELOG section as notes and the `.vsix` attached; the desktop jobs add the
-  installers and the last job publishes it (see the Argus Desktop releases bullet). Never create releases or tags by
-  hand. Tick `dry_run` to build the `.vsix` and all desktop installers as workflow artifacts only.
+- Publish only when asked: after the release PR merges, run **Publish to Marketplace and Open VSX**
+  (`.github/workflows/publish.yml`) from `main` and approve the `marketplace` environment. It stops before doing
+  anything unless `package.json` has a version higher than the last `v*` tag, `package-lock.json` matches and
+  `CHANGELOG.md` has its `## X.Y.Z` heading. It then publishes with Trusted Publishing (`vsce publish --oidc`, no stored
+  token), creates the annotated `vX.Y.Z` tag and a draft GitHub release with that CHANGELOG section as notes and the
+  `.vsix` attached; the desktop jobs add the installers and the last job publishes it (see the Argus Desktop releases
+  bullet). Another job publishes the same `.vsix` to Open VSX with `ovsx` and the `OVSX_PAT` secret of the `openvsx`
+  environment; it refuses a version that isn't higher than the latest on Open VSX, and its failure leaves the
+  Marketplace release as it is (retry it with Re-run failed jobs). Never create releases or tags by hand. Tick
+  `dry_run` to build the `.vsix` and all desktop installers as workflow artifacts and check the Open VSX version and
+  token.
   A tagged version is released: later changes go in `changes/`, never into a version heading.
 - Every pull request runs **CI** (`.github/workflows/ci.yml`: `npm ci`, `npm run compile`, `npm test` on Windows,
   macOS and Linux). All three must pass before it can merge. Run `npm run compile` locally too: `npm test` alone

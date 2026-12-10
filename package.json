@@ -536,6 +536,7 @@
     "electron-updater": "^6.8.11",
     "esbuild": "^0.28.2",
     "jsonc-parser": "^3.3.1",
+    "ovsx": "^1.4.0",
     "playwright": "1.65.2",
     "ts-classic": "npm:typescript@^5.9.3",
     "typescript": "^7.0.2",

@@ -1,6 +1,7 @@
 import type { EffortLevel, PermissionMode, SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { Panel, PanelKind } from "./panels";
 import type { SearchResult } from "../services/search";
+import type { BackgroundAgent } from "../types";
 
 export type { EffortLevel, PermissionMode, SDKMessage };
 
@@ -81,6 +82,8 @@ export interface CardInfo {
   prs: { key: string; title?: string; url: string; state: string; isDraft: boolean; reviewDecision?: string; checks: { name: string; status: string; conclusion?: string }[] }[];
   usedTokens?: number;
   compactions?: number;
+  // Background sub-agents, from the meta files Claude Code keeps beside their transcripts.
+  agents?: BackgroundAgent[];
   // Sections plugins add to the Details pane.
   plugins?: { key: string; title: string; items: PluginItem[] }[];
 }

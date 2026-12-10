@@ -2,8 +2,11 @@ import { getSubagentMessages, listSubagents, type SDKMessage } from "@anthropic-
 import type { ChatSession } from "./ChatSession";
 
 const MAX_CHARS = 4000;
+const MAX_REPORT_CHARS = 20_000;
 
-function describeBlock(block: { type?: string; text?: string; name?: string; input?: Record<string, unknown> }): string {
+type Block = { type?: string; text?: string; name?: string; input?: Record<string, unknown> };
+
+function describeBlock(block: Block): string {
   if (block.type === "text") {
     return block.text?.trim() ?? "";
   }
@@ -14,10 +17,32 @@ function describeBlock(block: { type?: string; text?: string; name?: string; inp
   return `${block.name ?? "tool"}  ${String(arg).split("\n")[0].slice(0, 120)}`.trimEnd();
 }
 
-function assistantText(message: unknown): string {
+function blocksOf(message: unknown): Block[] {
   const content = (message as { content?: unknown } | undefined)?.content;
-  const blocks = Array.isArray(content) ? content : [];
-  return blocks.map(describeBlock).filter(Boolean).join("\n");
+  return Array.isArray(content) ? content : [];
+}
+
+function assistantText(message: unknown): string {
+  return blocksOf(message).map(describeBlock).filter(Boolean).join("\n");
+}
+
+// A sub-agent ends by handing its report back with the SubagentHandback tool. Undefined while it is still working,
+// including when it went back to work (used a tool) after it had reported.
+export function handbackReport(messages: readonly { type: string; message?: unknown }[]): string | undefined {
+  let report: string | undefined;
+  for (const message of messages) {
+    if (message.type !== "assistant") {
+      continue;
+    }
+    for (const block of blocksOf(message.message)) {
+      if (block.type === "tool_use" && block.name === "SubagentHandback" && typeof block.input?.message === "string") {
+        report = block.input.message;
+      } else if (block.type === "tool_use") {
+        report = undefined;
+      }
+    }
+  }
+  return report?.trim() || undefined;
 }
 
 // Standalone task_ids are the agent id (sometimes one-letter prefixed); workflow agents pass their agentId.
@@ -41,6 +66,10 @@ export async function taskOutput(session: ChatSession, taskId: string): Promise<
     const messages = await readAgent(session, taskId);
     if (!messages) {
       return "No transcript for this agent yet.";
+    }
+    const report = handbackReport(messages);
+    if (report) {
+      return report.length > MAX_REPORT_CHARS ? `${report.slice(0, MAX_REPORT_CHARS)}…` : report;
     }
     const lines = messages.filter((message) => message.type === "assistant").map((message) => assistantText(message.message)).filter(Boolean);
     const text = lines.join("\n\n");
