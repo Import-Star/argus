@@ -1,0 +1,1 @@
+- Show the skill name on a Skill tool card in the chat, e.g. **Skill** `review-pr`.
