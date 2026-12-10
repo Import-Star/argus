@@ -1,0 +1,27 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": "..",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": false,
+    "lib": [
+      "ES2022"
+    ],
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "./exthost/**/*.ts",
+    "./shim/**/*.ts",
+    "./main/**/*.ts",
+    "./shared/**/*.ts",
+    "./shell/preload.ts",
+    "../src/desktopHost.ts"
+  ]
+}

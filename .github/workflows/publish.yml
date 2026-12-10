@@ -1,17 +1,23 @@
-# Releases the core extension: publishes it to the VS Code Marketplace with Trusted Publishing (OIDC, no stored
-# token), then tags the commit vX.Y.Z and creates a GitHub release with the .vsix attached. A second job then
-# publishes the same .vsix to Open VSX (open-vsx.org), which Cursor, Windsurf and VSCodium install extensions from.
+# Releases Argus: publishes the extension to the VS Code Marketplace with Trusted Publishing (OIDC, no stored token),
+# tags the commit vX.Y.Z and creates a DRAFT GitHub release with the .vsix attached. Then one job per OS builds the Argus
+# Desktop installers and uploads them, with the electron-updater manifests (latest*.yml) and blockmaps, to that draft, and
+# a last job publishes the draft. The updater only sees published releases, so nobody is offered a half-uploaded release.
+# The extension and the desktop app share one version, one CHANGELOG section and one tag.
+# Installers are signed only when the signing secrets exist (see DEVELOPING.md, "Packaging Argus Desktop"); a repo
+# without them gets unsigned installers and the build log says so. dry_run builds everything on all three OSes and
+# keeps it as workflow artifacts.
+# A separate job publishes the same .vsix to Open VSX (open-vsx.org), which Cursor, Windsurf and VSCodium install from.
+# It uses the `openvsx` environment, which holds the OVSX_PAT token and only lets main use it. It has no reviewer: the
+# job only runs after the approved Marketplace job, so one approval covers the release.
 # Start it by hand from main (Actions > Publish to Marketplace and Open VSX > Run workflow) after the release PR has
 # merged. The `marketplace` environment makes the repo owner approve each run and only lets main use it.
-# The Open VSX job uses the `openvsx` environment, which holds the OVSX_PAT token and only lets main use it. It has no
-# reviewer: the job only runs after the approved Marketplace job, so one approval covers the release.
 name: Publish to Marketplace and Open VSX
 
 on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: Only build the .vsix, upload it as a workflow artifact and check the Open VSX version and token. No publish, tag or GitHub release
+        description: Only build the .vsix and the desktop installers, upload them as workflow artifacts and check the Open VSX version and token. No publish, tag or GitHub release
         type: boolean
         default: false
 
@@ -119,7 +125,7 @@ jobs:
           echo "status=published" >> "$GITHUB_OUTPUT"
           echo "- Marketplace: published $VERSION" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Tag vX.Y.Z and create the GitHub release
+      - name: Tag vX.Y.Z and create the draft GitHub release
         if: env.DRY_RUN != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -133,8 +139,8 @@ jobs:
           # An annotated tag, like the ones made by hand before.
           tag_sha="$(gh api "repos/$REPO/git/tags" -f tag="v$VERSION" -f message="Argus $VERSION" -f object="$SHA" -f type=commit --jq .sha)"
           gh api "repos/$REPO/git/refs" -f ref="refs/tags/v$VERSION" -f sha="$tag_sha" --silent
-          gh release create "v$VERSION" "$VSIX" --repo "$REPO" --verify-tag --title "Argus $VERSION" --notes-file notes.md
-          echo "- GitHub: tagged v$VERSION and created its release" >> "$GITHUB_STEP_SUMMARY"
+          # A draft: the desktop jobs add their files, then the last job publishes it.
+          echo "- GitHub: tagged v$VERSION and created its draft release" >> "$GITHUB_STEP_SUMMARY"
 
       # Names the store in the run's annotations, so the summary page says what reached which store.
       - name: Say what failed
@@ -147,6 +153,157 @@ jobs:
           else
             echo "::error title=Marketplace not published::Nothing was published to the Marketplace, so the Open VSX job is skipped and both stores stay on the last release."
           fi
+
+          gh release create "v$VERSION" "$VSIX" --repo "$REPO" --draft --verify-tag --title "Argus $VERSION" --notes-file notes.md
+
+  desktop:
+    name: Desktop installers (${{ matrix.name }})
+    needs: publish
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    permissions:
+      contents: write # upload to the draft release
+    strategy:
+      fail-fast: false
+      # One runner per OS and CPU: node-pty ships a prebuilt platform package per OS/arch, and only the build machine's is
+      # installed, so a universal macOS build is not possible. Windows and Linux are x64 only for now.
+      matrix:
+        include:
+          - { name: windows-x64, os: windows-latest }
+          - { name: linux-x64, os: ubuntu-latest }
+          - { name: macos-arm64, os: macos-latest }
+          - { name: macos-x64, os: macos-15-intel }
+    env:
+      DRY_RUN: ${{ inputs.dry_run }}
+      VERSION: ${{ needs.publish.outputs.version }}
+      # Each is empty when the secret does not exist, which scripts/desktop-dist.mjs reads as "not signed".
+      AZURE_TRUSTED_SIGNING_ENDPOINT: ${{ secrets.AZURE_TRUSTED_SIGNING_ENDPOINT }}
+      AZURE_TRUSTED_SIGNING_ACCOUNT: ${{ secrets.AZURE_TRUSTED_SIGNING_ACCOUNT }}
+      AZURE_TRUSTED_SIGNING_PROFILE: ${{ secrets.AZURE_TRUSTED_SIGNING_PROFILE }}
+      AZURE_TRUSTED_SIGNING_PUBLISHER: ${{ secrets.AZURE_TRUSTED_SIGNING_PUBLISHER }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+      WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+      WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+      # The Mac certificate goes to the macOS runners only (electron-builder on Windows would fall back to CSC_LINK).
+      CSC_LINK: ${{ startsWith(matrix.os, 'macos') && secrets.MAC_CSC_LINK || '' }}
+      CSC_KEY_PASSWORD: ${{ startsWith(matrix.os, 'macos') && secrets.MAC_CSC_KEY_PASSWORD || '' }}
+      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The commit the publish job built, so the installers match the .vsix and the tag.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - run: npm ci
+
+      - run: npm test
+
+      # compile, the desktop bundles, THIRD_PARTY_NOTICES, then electron-builder --publish never. It logs [signing] lines.
+      - name: Build the installers
+        run: npm run desktop:dist
+
+      # macOS builds one manifest per CPU, both called latest-mac.yml. Keep them apart here; the last job merges them.
+      - name: Collect the files to release
+        run: |
+          mkdir release-files
+          cd dist
+          for f in *.exe *.dmg *.zip *.AppImage *.deb *.blockmap latest*.yml; do
+            [ -f "$f" ] && cp "$f" ../release-files/
+          done
+          cd ../release-files
+          if [ -f latest-mac.yml ]; then mv latest-mac.yml "latest-mac-${{ matrix.name }}.yml"; fi
+          ls -l
+
+      - name: Keep the files as workflow artifacts
+        if: env.DRY_RUN == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: argus-desktop-${{ matrix.name }}
+          path: release-files/*
+          if-no-files-found: error
+
+      # The mac manifests also go through an artifact, because merging needs both.
+      - name: Keep the macOS manifest for the merge
+        if: startsWith(matrix.name, 'macos')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: argus-desktop-manifest-${{ matrix.name }}
+          path: release-files/latest-mac-*.yml
+          if-no-files-found: error
+
+      - name: Upload to the draft release
+        if: env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          cd release-files
+          files=()
+          for f in *; do
+            case "$f" in latest-mac-*.yml) ;; *) files+=("$f") ;; esac
+          done
+          gh release upload "v$VERSION" "${files[@]}" --repo "$REPO" --clobber
+
+  finish:
+    name: Merge the macOS manifests and publish the release
+    needs: [publish, desktop]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # upload latest-mac.yml and publish the draft
+    env:
+      DRY_RUN: ${{ inputs.dry_run }}
+      VERSION: ${{ needs.publish.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: argus-desktop-manifest-*
+          path: manifests
+          merge-multiple: true
+
+      - name: Merge latest-mac.yml
+        run: |
+          ls manifests
+          node scripts/merge-update-manifests.mjs latest-mac.yml manifests/latest-mac-*.yml
+          cat latest-mac.yml
+
+      - name: Keep the merged manifest (dry run)
+        if: env.DRY_RUN == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: argus-desktop-latest-mac
+          path: latest-mac.yml
+          if-no-files-found: error
+
+      # Only now does the release become visible to people and to the updater.
+      - name: Upload latest-mac.yml and publish the release
+        if: env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh release upload "v$VERSION" latest-mac.yml --repo "$REPO" --clobber
+          gh release edit "v$VERSION" --repo "$REPO" --draft=false --latest
 
   openvsx:
     name: Publish to Open VSX

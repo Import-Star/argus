@@ -93,7 +93,10 @@ export type ClientRequest =
   // builtAt is daemon.js's mtime: a daemon hands over only to a newer build, so mixed windows don't take turns.
   // script is the client's daemon.js, which an older daemon starts as it exits.
   // restart asks an older daemon to hand over now, stopping chats and background tasks that are still running.
-  | { op: "hello"; token: string; protocol: number; build: string; builtAt: number; script: string; restart?: boolean }
+  // version is the build's package.json version: builds are ordered by it first and by builtAt only when equal or
+  // missing (see buildOrder.ts). executable is what an older daemon starts script with as it exits; without it the
+  // daemon uses its own process.execPath. Older daemons ignore both fields.
+  | { op: "hello"; token: string; protocol: number; build: string; builtAt: number; version?: string; script: string; executable?: string; restart?: boolean }
   // Attaches this window to the session, creating it when the daemon doesn't have it. Result: SessionState.
   | { op: "open"; options: OpenOptions }
   // This window no longer shows the session; the daemon's idle rule decides when it stops.
@@ -105,7 +108,10 @@ export type ClientRequest =
   | { op: "query"; sessionId: string; method: string; args: unknown[] }
   | { op: "shell"; sessionId: string; method: "run" | "act"; args: unknown[] }
   // Result: string[] of live session ids.
-  | { op: "list" };
+  | { op: "list" }
+  // Result: string[] of the sessions that are working or have background tasks (not stoppable). Added without a
+  // protocol bump: an older daemon answers "Unknown op busy", which a client must treat as "can't tell".
+  | { op: "busy" };
 
 export type ClientFrame = { id: number } & ClientRequest;
 
@@ -113,6 +119,7 @@ export interface HelloResult {
   protocol: number;
   build: string;
   builtAt: number;
+  version?: string;
   sessions: string[];
 }
 

@@ -3,9 +3,12 @@ import { createHash } from "crypto";
 import * as fs from "fs";
 import * as net from "net";
 import * as vscode from "vscode";
+import { isNewerBuild } from "../../src/chat/buildOrder";
 import { DAEMON_PROTOCOL, encodeFrame, frameReader, type ClientRequest, type DaemonFrame, type HelloResult } from "../../src/chat/daemonProtocol";
 import { daemonPaths } from "../../src/chat/daemonPaths";
 import { killProcessTree } from "../../src/chat/processTree";
+import type { DaemonLaunch } from "../../src/chat/types";
+import { BUILD_VERSION } from "../buildVersion";
 
 const CONNECT_TIMEOUT_MS = 10_000;
 const RETRY_MS = 200;
@@ -29,6 +32,8 @@ export class ConnectionLostError extends Error {
     super("Lost the connection to the Argus chat background process.");
   }
 }
+
+type OwnBuild = Pick<Extract<ClientRequest, { op: "hello" }>, "build" | "builtAt" | "version" | "script" | "executable">;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const describe = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -54,7 +59,7 @@ export class DaemonClient implements vscode.Disposable {
   private outdatedPid?: number;
   private lostConnection = false;
 
-  constructor(private readonly extensionUri: vscode.Uri, private readonly log: (line: string) => void) {}
+  constructor(private readonly extensionUri: vscode.Uri, private readonly log: (line: string) => void, private readonly launch?: DaemonLaunch) {}
 
   public attach(sessionId: string, listener: SessionListener): void {
     this.listeners.set(sessionId, listener);
@@ -124,7 +129,7 @@ export class DaemonClient implements vscode.Disposable {
         return socket;
       }
       socket.destroy();
-      if (hello.builtAt > own.builtAt) {
+      if (isNewerBuild(hello, own)) {
         throw new Error("Argus was updated in another window. Reload this window to keep using Argus chat.");
       }
       this.outdatedPid = this.daemonPid();
@@ -159,7 +164,7 @@ export class DaemonClient implements vscode.Disposable {
   }
 
   // The info file is written after the daemon listens, so a connected socket may need a moment before its token is readable.
-  private async hello(socket: net.Socket, own: { build: string; builtAt: number; script: string }): Promise<HelloResult> {
+  private async hello(socket: net.Socket, own: OwnBuild): Promise<HelloResult> {
     const deadline = Date.now() + CONNECT_TIMEOUT_MS;
     for (;;) {
       try {
@@ -178,17 +183,29 @@ export class DaemonClient implements vscode.Disposable {
     }
   }
 
-  private ownBuild(): { build: string; builtAt: number; script: string } {
+  private ownBuild(): OwnBuild {
     const script = this.daemonScript();
-    return { build: createHash("sha1").update(fs.readFileSync(script)).digest("hex"), builtAt: fs.statSync(script).mtimeMs, script };
+    return {
+      build: createHash("sha1").update(fs.readFileSync(script)).digest("hex"),
+      builtAt: fs.statSync(script).mtimeMs,
+      version: BUILD_VERSION,
+      script,
+      // Only a host that chose its own executable tells the daemon; otherwise the daemon hands over with its own.
+      executable: this.launch?.command
+    };
   }
 
   private daemonScript(): string {
-    return vscode.Uri.joinPath(this.extensionUri, "out", "chat", "daemon.js").fsPath;
+    return this.launch?.script ?? vscode.Uri.joinPath(this.extensionUri, "out", "chat", "daemon.js").fsPath;
   }
 
   private spawnDaemon(): void {
-    spawn(process.execPath, [this.daemonScript()], { detached: true, stdio: "ignore", windowsHide: true, env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" } }).unref();
+    spawn(this.launch?.command ?? process.execPath, [this.daemonScript()], {
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true,
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", ...this.launch?.env }
+    }).unref();
   }
 
   private warnOutdated(): void {

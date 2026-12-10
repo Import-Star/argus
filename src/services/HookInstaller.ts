@@ -1,4 +1,5 @@
 import { execFileSync } from "child_process";
+import { createHash } from "crypto";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
@@ -336,4 +337,67 @@ export function trackingStatus(extensionPath: string): TrackingStatus {
     scriptCurrent = false;
   }
   return { hooked: hookedEvents(settings).length, events: EVENTS.length, scriptCurrent, node: findNode(), settingsPath: SETTINGS };
+}
+
+// Several Argus hosts (VS Code, Cursor, the desktop app) can share the Claude Code hooks in ~/.claude/settings.json.
+// Each records itself here, so uninstalling one doesn't remove hooks another still uses. Resolved on each call so a
+// test can point HOME / USERPROFILE at a temporary folder.
+export interface HostMarker {
+  id: string;
+  label: string;
+  version: string;
+  // The folder the host runs from; a marker whose folder is gone is a leftover, not a live host.
+  installPath: string;
+  updatedAt: number;
+}
+
+function hostsDir(): string {
+  return path.join(os.homedir(), ".claude", "argus", "hosts");
+}
+
+// Ids become file names, so keep them to a safe alphabet.
+function hostFile(id: string): string {
+  return path.join(hostsDir(), `${id.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
+}
+
+export function registerHost(host: Omit<HostMarker, "updatedAt">): void {
+  fs.mkdirSync(hostsDir(), { recursive: true });
+  fs.writeFileSync(hostFile(host.id), `${JSON.stringify({ ...host, updatedAt: Date.now() } satisfies HostMarker, null, 2)}\n`);
+}
+
+export function unregisterHost(id: string): void {
+  fs.rmSync(hostFile(id), { force: true });
+}
+
+// Hosts other than `id` whose install folder still exists.
+export function otherLiveHosts(id: string): HostMarker[] {
+  const own = path.basename(hostFile(id));
+  let files: string[];
+  try {
+    files = fs.readdirSync(hostsDir());
+  } catch {
+    return [];
+  }
+  const live: HostMarker[] = [];
+  for (const file of files) {
+    if (!file.endsWith(".json") || file === own) {
+      continue;
+    }
+    try {
+      const marker = JSON.parse(fs.readFileSync(path.join(hostsDir(), file), "utf8")) as HostMarker;
+      if (typeof marker.id === "string" && typeof marker.installPath === "string" && fs.existsSync(marker.installPath)) {
+        live.push(marker);
+      }
+    } catch {
+      // An unreadable marker isn't a live host.
+    }
+  }
+  return live;
+}
+
+// Stable per editor install: the extensions folder differs between VS Code, Cursor and VSCodium. Used by the
+// extension and by uninstall.ts, which runs from <extensions folder>/<extension>/out.
+export function hostIdFor(extensionPath: string): string {
+  const dir = path.dirname(path.resolve(extensionPath));
+  return `vscode-${createHash("sha1").update(process.platform === "win32" ? dir.toLowerCase() : dir).digest("hex").slice(0, 12)}`;
 }

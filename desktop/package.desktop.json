@@ -1,0 +1,118 @@
+{
+  "_comment": "Settings and commands only the desktop app has. They are merged into the extension's contributes when the desktop app starts (desktop/shared/desktopPackage.ts): configuration so the Settings tab shows them (only here), commands so the palette lists them. The commands are registered by the desktop extension host (desktop/exthost/host.ts). defaultByPlatform overrides default for a Node platform name.",
+  "contributes": {
+    "configuration": {
+      "title": "Argus Desktop",
+      "properties": {
+        "argus.desktop.closeToTray": {
+          "type": "boolean",
+          "default": true,
+          "defaultByPlatform": {
+            "darwin": false
+          },
+          "description": "Closing the window hides it to the tray (menu bar on macOS) and keeps chats and the extension running; use Quit in the tray menu to stop. Off: closing the window quits the app. Default: on for Windows and Linux, off on macOS."
+        },
+        "argus.desktop.updates.auto": {
+          "type": "boolean",
+          "default": true,
+          "description": "Check for a new version of Argus Desktop a minute after start and every few hours, and download it in the background. You are told when it is ready and choose when to restart; it is never installed while a chat is working unless you say so. Off: only Help > Check for Updates looks. Only an installed app updates itself."
+        },
+        "argus.desktop.terminal.shell": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "The shell terminals run, as a path or a name on your PATH. Empty: `$SHELL` on macOS and Linux, PowerShell 7 (`pwsh`) on Windows if it is installed, otherwise Windows PowerShell. A terminal that an extension opens with its own shell is not affected."
+        },
+        "argus.desktop.terminal.args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Arguments for `#argus.desktop.terminal.shell#`. Empty: none (a login shell, `-l`, on macOS when the shell is `$SHELL`)."
+        },
+        "argus.desktop.openFolderIn": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "currentWindow",
+            "newWindow"
+          ],
+          "enumDescriptions": [
+            "Ask each time a folder is opened in a window that already has one.",
+            "Replace the folder of the current window.",
+            "Open it in a new window."
+          ],
+          "default": "ask",
+          "markdownDescription": "Where a folder you pick (Open Folder, Open Recent, the folder menu) opens when the window already has a folder. A window with no folder is always reused, and a folder that is already open in a window just brings that window forward. Ctrl/Cmd-click a recent folder, or use its \"Open in New Window\" button, to always get a new window."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "argus.desktop.openFolder",
+        "title": "Open Folder...",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.openFile",
+        "title": "Open File...",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.newTerminal",
+        "title": "New Terminal",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.openRecent",
+        "title": "Open Recent...",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.folderMenu",
+        "title": "Switch Folder...",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.openWorkspace",
+        "title": "Open Workspace from File...",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.addFolder",
+        "title": "Add Folder to Workspace...",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.removeFolder",
+        "title": "Remove Folder from Workspace...",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.saveWorkspaceAs",
+        "title": "Save Workspace As...",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.closeFolder",
+        "title": "Close Folder or Workspace",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.revealFolder",
+        "title": "Reveal Folder in File Manager",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.clearRecent",
+        "title": "Clear Recently Opened",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.showWelcome",
+        "title": "Welcome",
+        "category": "Argus Desktop"
+      }
+    ]
+  }
+}

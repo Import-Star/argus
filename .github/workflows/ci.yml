@@ -24,7 +24,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,6 +40,31 @@ jobs:
       - run: npm run compile
 
       - run: npm test
+
+      # The desktop app: the Playwright scripts start the real Electron app on a temp home. The Docker, WSL and timekeeper
+      # scripts skip themselves on a runner that lacks their prerequisites. Linux has no display, so it runs under xvfb.
+      - name: Test the desktop app
+        if: runner.os != 'Linux'
+        run: npm run test:desktop
+
+      - name: Test the desktop app (Linux, under xvfb)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:desktop
+
+      # Builds the unpacked app for this OS (no installer; macOS gets an ad-hoc signature, no Developer ID), so a packaging break shows up on the pull request.
+      # compile already ran above, so the build skips it.
+      - name: Build the unpacked desktop app
+        run: node scripts/desktop-dist.mjs --dir --no-compile
+
+      # Starts that unpacked build on a temp home (board, a chat and its daemon, hooks, a terminal). On macOS the --dir build is
+      # ad-hoc signed so that it starts on Apple silicon; a failure here is the signal that the Mac app no longer launches.
+      - name: Smoke-test the unpacked desktop app
+        if: runner.os != 'Linux'
+        run: npm run test:desktop:packaged
+
+      - name: Smoke-test the unpacked desktop app (Linux, under xvfb)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm run test:desktop:packaged
 
       # Each plugin under plugins/ builds and tests on its own, as the publish workflow does.
       - name: Build and test plugins

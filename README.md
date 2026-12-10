@@ -34,6 +34,7 @@ glance, know which ones are waiting on you, and work with them in Argus's own ch
   - [Search](#search)
   - [Claude plan usage](#claude-plan-usage)
   - [Start a chat from a link](#start-a-chat-from-a-link)
+- [Argus Desktop](#argus-desktop)
 - [Plugins](#plugins)
   - [Installing one](#installing-one)
   - [Installing one by hand](#installing-one-by-hand)
@@ -307,6 +308,32 @@ Opening `vscode://importstar.argus-control-center/new-agent?prompt=<text>&cwd=<f
 with that first message, in `cwd` or the window's first folder. VS Code asks before it opens each link; don't
 tick "Don't ask again", or any web page could start a chat.
 
+## Argus Desktop
+
+Argus also runs as a standalone desktop app for Windows, macOS and Linux, with the same board, chat and plugins plus a
+small editor and terminal, without VS Code. It shares `~/.claude/argus` and the Claude Code hooks with the extension, so
+both show the same sessions. Download it from the
+[latest release](https://github.com/Import-Star/argus/releases/latest): a Windows installer (`.exe`), a macOS `.dmg`
+(Apple silicon or Intel) or a Linux AppImage or `.deb`. It needs the same [requirements](#requirements) apart from VS
+Code. It updates itself (`argus.desktop.updates.auto`) and asks before it restarts while a chat is working.
+
+The installers are **not signed yet**, so your system warns:
+
+- Windows SmartScreen: choose **More info**, then **Run anyway**.
+- macOS (not notarised): open the app once, then go to System Settings > Privacy & Security and choose **Open Anyway**
+  (on macOS 14 and earlier, right-click > **Open** also works). An unsigned Mac app also can't
+  update itself; it links to the release page instead.
+- Linux: `chmod +x` the AppImage before running it.
+
+A window opens on one folder or a multi-folder workspace, like VS Code: with no folder it shows a Welcome tab with
+**Open Folder...**, **Open Workspace from File...** and your recent folders and workspaces, and the folder name at the top
+of the sidebar opens a menu to switch folders, add a folder to the workspace, save the workspace as a `.code-workspace`
+file (VS Code's format), reveal the folder or close it (`argus.desktop.openFolderIn` chooses between this window and a
+new one). The board shows the sessions of every folder in the window.
+
+Install, update flow, data folders, settings import and troubleshooting are on the
+[Argus Desktop page](https://import-star.github.io/argus/desktop).
+
 ## Plugins
 
 A plugin adds a tab to the Control Center, chips to session cards, items to Argus search, or extra steps when a
@@ -460,7 +487,7 @@ Argus is local-only. It has no telemetry.
 | `~/.claude/projects/**/subagents/agent-*.meta.json` | Claude Code's note on each sub-agent (read only): its description, type, model, worktree and branch, and whether it has finished. Read for open sessions, to show their background agents. |
 | `~/.claude/.credentials.json` | Claude Code sign-in (read only, while `argus.usage.enabled` is on, which is the default). Sent only to the Anthropic usage endpoint. |
 
-Network use: `gh` calls to GitHub for PR state and PR diffs, using your existing `gh` login, and the Claude plan
+Network use: Argus Desktop (not the extension) asks the GitHub releases of Import-Star/argus for a newer version a minute after it starts and every 4 hours (`argus.desktop.updates.auto`), and downloads it from there. `gh` calls to GitHub for PR state and PR diffs, using your existing `gh` login, and the Claude plan
 usage call above, and a request to `downloads.claude.ai` for the newest Claude Code version at startup and every 4
 hours. **Install or Update Claude Code** runs Anthropic's installer (claude.ai) and `claude update` in a terminal you can see, when you ask. Argus chat talks to its background process over a local socket, which makes no network calls. Signing in to Claude opens claude.ai in your browser; Claude Code, not Argus, exchanges the result for a sign-in. A chat widget may load scripts from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com or cdn.tailwindcss.com. The **Plugins** tab fetches the marketplace file (`argus.plugins.marketplaceUrl`, raw.githubusercontent.com by default) when you open it or click **Check for updates**, and downloads a plugin's archive from the URL in that file (GitHub releases for ours) when you install or update it. A plugin may make its own network calls; see its README.
 
@@ -484,6 +511,8 @@ hours. **Install or Update Claude Code** runs Anthropic's installer (claude.ai) 
 
 Uninstalling the extension removes the hook entries from `~/.claude/settings.json` automatically, the same as
 running **Argus: Remove Session Tracking** first. Your session records under `~/.claude/argus/sessions` are kept.
+If another Argus app is still installed (for example in Cursor, or the desktop app), the hook entries stay, because it
+uses them too; they go when the last one is uninstalled. Each app records itself in `~/.claude/argus/hosts`.
 
 ## License
 

@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { describe, it } from "node:test";
-import { hookedEvents, refreshHookScript, trackingProblem } from "../src/services/HookInstaller.ts";
+import { hookedEvents, hostIdFor, otherLiveHosts, refreshHookScript, registerHost, trackingProblem, unregisterHost } from "../src/services/HookInstaller.ts";
 
 const ours = (command = '"/usr/bin/node" --no-warnings "/home/me/.claude/argus/session-tracker.ts"') => [{ hooks: [{ type: "command" as const, command }] }];
 
@@ -71,5 +71,56 @@ describe("refreshHookScript", () => {
     const { source, dir, read } = setup("from 0.10", "0.10.0");
     assert.equal(refreshHookScript(source, dir, "0.9.9"), "newer");
     assert.equal(read(), "from 0.10");
+  });
+});
+
+describe("host markers", () => {
+  // HookInstaller reads the home folder on each call, so a temporary one isolates the markers.
+  const withHome = async (run: (home: string) => void | Promise<void>) => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "argus-hosts-"));
+    const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+    process.env.HOME = home;
+    process.env.USERPROFILE = home;
+    try {
+      await run(home);
+    } finally {
+      process.env.HOME = saved.HOME;
+      process.env.USERPROFILE = saved.USERPROFILE;
+      if (saved.HOME === undefined) delete process.env.HOME;
+      if (saved.USERPROFILE === undefined) delete process.env.USERPROFILE;
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  };
+
+  it("sees another host only while its install folder exists", async () => {
+    await withHome((home) => {
+      const install = path.join(home, "app");
+      fs.mkdirSync(install);
+      registerHost({ id: "a", label: "VS Code", version: "1.0.0", installPath: path.join(home, "ext-a") });
+      registerHost({ id: "b", label: "Argus Desktop", version: "1.0.0", installPath: install });
+      assert.deepEqual(otherLiveHosts("a").map((host) => host.id), ["b"]);
+      assert.deepEqual(otherLiveHosts("b"), [], "a's install folder doesn't exist");
+      fs.rmSync(install, { recursive: true });
+      assert.deepEqual(otherLiveHosts("a"), []);
+    });
+  });
+
+  it("unregisters a host and tolerates a missing or broken hosts folder", async () => {
+    await withHome((home) => {
+      assert.deepEqual(otherLiveHosts("a"), []);
+      registerHost({ id: "a", label: "x", version: "1", installPath: home });
+      registerHost({ id: "b", label: "y", version: "1", installPath: home });
+      fs.writeFileSync(path.join(home, ".claude", "argus", "hosts", "junk.json"), "{not json");
+      assert.deepEqual(otherLiveHosts("a").map((host) => host.id), ["b"]);
+      unregisterHost("b");
+      assert.deepEqual(otherLiveHosts("a"), []);
+      unregisterHost("b");
+    });
+  });
+
+  it("gives each editor's extensions folder its own id", () => {
+    const a = hostIdFor(path.join(os.tmpdir(), ".vscode", "extensions", "x-1.0.0"));
+    assert.equal(a, hostIdFor(path.join(os.tmpdir(), ".vscode", "extensions", "x-1.0.1")));
+    assert.notEqual(a, hostIdFor(path.join(os.tmpdir(), ".cursor", "extensions", "x-1.0.0")));
   });
 });
