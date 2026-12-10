@@ -2,6 +2,10 @@
 
 First public release.
 
+## 0.27.1
+
+- Show the skill name on a Skill tool card in the chat, e.g. **Skill** `review-pr`.
+
 ## 0.27.0
 
 ### Highlights
