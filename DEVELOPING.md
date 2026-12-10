@@ -370,12 +370,36 @@ installed from the Marketplace.
 4. Publish with Trusted Publishing, which needs no token. On your publisher's page choose Trusted Publishing, then
    Create, and enter your GitHub owner, repo, workflow file (`publish.yml`) and environment (`marketplace`). Create
    a `marketplace` environment in the repo settings (require a reviewer, allow only `main`). Then run
-   **Publish to Marketplace** (`.github/workflows/publish.yml`) from `main`. It refuses a version that isn't higher
-   than the last `v*` tag, publishes with `vsce publish --oidc`, then tags `vX.Y.Z` and creates a GitHub release
-   with the `.vsix` attached. If you protect `v*` tags with a ruleset, let GitHub Actions bypass it so the workflow
-   can create the tag. Tick `dry_run` to only build the `.vsix`.
+   **Publish to Marketplace and Open VSX** (`.github/workflows/publish.yml`) from `main`. It refuses a version that
+   isn't higher than the last `v*` tag, publishes with `vsce publish --oidc`, then tags `vX.Y.Z` and creates a GitHub
+   release with the `.vsix` attached. If you protect `v*` tags with a ruleset, let GitHub Actions bypass it so the
+   workflow can create the tag. Tick `dry_run` to only build the `.vsix` and run the Open VSX checks in step 6.
 5. To only build the `.vsix` locally, `npm run package:vsix`.
-6. For Open VSX (VS Code forks such as VSCodium), use `npx ovsx publish` from the same folder.
+6. Open VSX (<https://open-vsx.org>) is where Cursor, Windsurf, VSCodium and other VS Code forks install extensions
+   from. The same workflow publishes there in a second job, **Publish to Open VSX**, once the Marketplace has the
+   version. One-time setup:
+   1. Create an Eclipse account at <https://accounts.eclipse.org/user/register>. Fill in its _GitHub Username_ field
+      with the GitHub account you will sign in to Open VSX with.
+   2. Sign in at <https://open-vsx.org> with that GitHub account. On your profile page (avatar > _Settings_), click
+      _Log in with Eclipse_, then _Show Publisher Agreement_, and agree to it.
+   3. Under _Settings_ > _Access Tokens_ (<https://open-vsx.org/user-settings/tokens>), generate a token for this
+      workflow. It is shown only once.
+   4. Create the namespace named by `publisher` in `package.json`: `npx ovsx create-namespace <publisher> -p <token>`.
+      That makes you a contributor, so you can publish, but Open VSX marks the extension as unverified (a warning
+      icon on its page) until the namespace has an owner. To become the owner, open an issue at
+      <https://github.com/EclipseFdn/open-vsx.org/issues/new/choose>.
+   5. Create an `openvsx` environment in the repo settings that allows only `main` and has no reviewer (the job only
+      runs after the `marketplace` job you approved), and add the token to it as the secret `OVSX_PAT`.
+   6. Run the workflow with `dry_run` ticked. The **Publish to Open VSX** job then checks the token with
+      `ovsx verify-pat` and publishes nothing.
+
+   In each run, the **Publish to Open VSX** job downloads the `.vsix` the first job built, checks its SHA-256 matches,
+   refuses a version that isn't higher than the latest one on Open VSX, checks the token, then runs `ovsx publish`
+   (`ovsx` is a dev dependency, so `package-lock.json` pins its version). It runs even if the tag or GitHub release
+   step failed, and it can't undo the Marketplace publish. If the Marketplace publish fails, it is skipped. If it
+   fails itself, the run's annotations say "Open VSX not published": fix the cause, then use **Re-run failed jobs**,
+   which runs it again with the same `.vsix`. To publish a `.vsix` by hand instead:
+   `OVSX_PAT=<token> npx ovsx publish argus-control-center-X.Y.Z.vsix`.
 
 Before publishing, check the packaged file list with `npx @vscode/vsce ls` — `api/*.d.ts` must be in it, because
 the core copies those out for plugin authors — and run through the README's "Getting started" steps in a clean
