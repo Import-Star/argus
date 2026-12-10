@@ -111,7 +111,8 @@ installed plugin, and a Settings tab. On top of the sidebar, the Sessions tab ha
   need you first. Once a chat belongs to a project, press `p` (or click **by project**) to split them by project instead.
 - Search through every prompt and reply in each session's transcript, archived sessions included, with the
   matching text shown on the card. It starts at three characters.
-- The sub-agents running in each session, by type.
+- The sub-agents running in each session, by type. Each background agent also gets a badge with what it is doing and
+  how long it has run; hover it for the agent type, model and worktree branch.
 - Multi-select for bulk archiving: ctrl/⌘-click cards, shift-click for a range, or press `x` on the selected card.
   A bar shows how many are picked with **Archive** (or `e`), **Unarchive**, **Select all shown** and **Clear**
   (`Esc`). Worktree and plugin cleanup for the whole batch is offered in one prompt.
@@ -216,7 +217,10 @@ processes and everything they started, such as background commands. Its log is `
   code. A block that doesn't parse stays as code, with the error above it. Mermaid loads the first time a reply has
   a diagram.
 - The details pane shows the latest plan (click to reopen it), plan usage, background shells, monitors and agents
-  (with their output and a stop button), and the worktrees linked to the session.
+  (with their output and a stop button), and the worktrees linked to the session. A background agent shows its
+  worktree branch and how long it has run, with the commands it started itself listed under it. It stays listed as
+  running while it waits on those commands, and once it finishes, **Report** shows the report it handed back.
+  Whether an agent has finished comes from Claude Code's files, so the list is still right after the chat reloads.
 - A workflow or background agent opens in a side pane with its phases and agents. Click an agent for its result and
   output; **Open conversation** shows its whole conversation the way the chat shows its own.
 - A chat's name is sent to Claude Code with `/rename`, so `/resume` and other sessions show the same title.
@@ -453,6 +457,7 @@ Argus is local-only. It has no telemetry.
 | `~/.claude/argus/chat-daemon.log` | Log of the chat background process. |
 | `~/.claude/sessions/<pid>.json` | Claude Code's own registry of open sessions (read only). |
 | `~/.claude/projects/**/*.jsonl` | Claude Code's session and sub-agent transcripts (read only), for token use and search. Only new lines are read, kept in memory and never written anywhere. |
+| `~/.claude/projects/**/subagents/agent-*.meta.json` | Claude Code's note on each sub-agent (read only): its description, type, model, worktree and branch, and whether it has finished. Read for open sessions, to show their background agents. |
 | `~/.claude/.credentials.json` | Claude Code sign-in (read only, while `argus.usage.enabled` is on, which is the default). Sent only to the Anthropic usage endpoint. |
 
 Network use: `gh` calls to GitHub for PR state and PR diffs, using your existing `gh` login, and the Claude plan

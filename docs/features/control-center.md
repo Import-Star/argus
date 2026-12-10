@@ -20,7 +20,8 @@ Everything the [sidebar](sessions-board.md) has, plus:
   you first. Once a chat belongs to a project, press `p` (or click **by project**) to split them by project instead.
 - Search through every prompt and reply in each session's transcript, archived sessions included, with the
   matching text shown on the card. It starts at three characters.
-- The sub-agents running in each session, by type.
+- The sub-agents running in each session, by type. Each background agent also gets a badge with what it is doing and
+  how long it has run; hover it for the agent type, model and worktree branch.
 - Cards waiting on a permission or question from an Argus chat expand in place: **Allow once**, **Always allow** (the
   button shows the rule it saves) or **Deny**, or choose an option and **Send answer**. For a plan approval, click
   the card to open the chat.
