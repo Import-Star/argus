@@ -186,7 +186,7 @@ function editItem(id: string, tool: string, input: Input): Extract<Item, { kind:
 }
 
 function toolSummary(input: Input): string {
-  const value = input.description ?? input.file_path ?? input.command ?? input.pattern ?? input.query ?? input.url ?? input.prompt ?? input.path;
+  const value = input.description ?? input.skill ?? input.file_path ?? input.command ?? input.pattern ?? input.query ?? input.url ?? input.prompt ?? input.path;
   const text = str(value).replace(/\s+/g, " ").trim();
   return text.length > 140 ? `${text.slice(0, 140)}…` : text;
 }
