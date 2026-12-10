@@ -2,6 +2,20 @@
 
 First public release.
 
+## 0.27.0
+
+### Highlights
+
+- **See background agents while they work.** The chat's Details pane lists each background agent with its worktree
+  branch, run time and the commands it started, and **Report** shows what a finished agent handed back. Board cards
+  show a badge for each running one.
+
+  ![The Background section of the Details pane with running and finished agents](media/whats-new/0.27.0-background-agents.png)
+
+### Changes
+
+- Show a session's background agents while they work, including while one waits on commands of its own and after a chat reloads. The chat's Details pane lists each with its worktree branch, run time and the commands it started, and **Report** shows the report a finished agent handed back. Board cards show a badge for each running background agent with how long it has run.
+
 ## 0.26.0
 
 ### Highlights
