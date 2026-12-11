@@ -111,7 +111,7 @@ describe("project conversation tools", () => {
 });
 
 describe("thread reports", () => {
-  const idle = { reportTurn: true, status: "idle", backgroundTasks: 0 };
+  const idle = { reportTurn: true, status: "idle", backgroundTasks: 0, turnEnded: true };
 
   it("reports only a finished turn the conversation started", () => {
     assert.equal(shouldReport(idle), true);
@@ -131,6 +131,11 @@ describe("thread reports", () => {
   it("holds off while an earlier turn's result is still coming, and reports a stopped thread at once", () => {
     assert.equal(shouldReport({ ...idle, turnsOpen: 1 }), false);
     assert.equal(shouldReport({ ...idle, status: "ended", backgroundTasks: 1 }), true);
+  });
+
+  it("waits for the turn that reads a finished background task's result, not the moment the task ends", () => {
+    assert.equal(shouldReport({ ...idle, turnEnded: false }), false);
+    assert.equal(shouldReport({ ...idle, status: "error", turnEnded: false }), true);
     assert.match(reportBody({ status: "ended", text: "Half done." }), /stopped before.*Half done\./);
   });
 

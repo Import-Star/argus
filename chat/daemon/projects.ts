@@ -69,8 +69,10 @@ export function sessionOptions(base: OpenOptions, sessionId: string, cwd: string
 }
 
 // A thread reports when it ends or fails a turn the project conversation started, with nothing left running; a stopped one reports at once.
-export function shouldReport(state: { reportTurn: boolean; status: string; backgroundTasks: number; turnsOpen?: number }): boolean {
-  return state.reportTurn && (state.status === "ended" || ((state.status === "idle" || state.status === "error") && state.backgroundTasks === 0 && !state.turnsOpen));
+// Idle only counts when a turn ends: background tasks reach 0 before the CLI starts the turn that reads their result.
+export function shouldReport(state: { reportTurn: boolean; status: string; backgroundTasks: number; turnsOpen?: number; turnEnded?: boolean }): boolean {
+  const done = state.status === "error" || (state.status === "idle" && state.turnEnded === true);
+  return state.reportTurn && (state.status === "ended" || (done && state.backgroundTasks === 0 && !state.turnsOpen));
 }
 
 // What the report says: the thread's last message, or why it has none.
