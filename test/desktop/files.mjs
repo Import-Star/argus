@@ -109,6 +109,17 @@ await sandbox.run(async ({ work, work2 }) => {
   assert.ok(recent[0].includes("README.md") && recent[1].includes("alpha.ts"), `recent order: ${recent.slice(0, 3)}`);
   await closeQuick(first);
   console.log("with an empty box the recently opened files are first, newest first");
+  // Showing a file that is already open (here by Ctrl+P) moves it to the front too.
+  input = await quickOpen(first);
+  await input.fill("alpha");
+  await itemFor(first, "alpha.ts").waitFor();
+  await input.press("Enter");
+  input = await quickOpen(first);
+  await first.locator(".quick .quick-separator", { hasText: "recently opened" }).waitFor({ timeout: 5000 });
+  const reshown = await labels(first);
+  assert.ok(reshown[0].includes("alpha.ts") && reshown[1].includes("README.md"), `recent order after showing an open file: ${reshown.slice(0, 3)}`);
+  await closeQuick(first);
+  console.log("showing an open file moves it to the front of the recent files");
 
   // 5b. Opening a file while the terminal panel is maximised brings the editor back.
   await first.keyboard.press("Control+`");
@@ -259,10 +270,10 @@ await sandbox.run(async ({ work, work2 }) => {
   await nameBox.fill("notes2");
   await nameBox.press("Enter");
   await wait("folder notes2 on disk", async () => fs.existsSync(path.join(work, "notes2")) && !fs.existsSync(path.join(work, "notes")));
-  await new Promise((resolve) => setTimeout(resolve, 3800));
-  await first.keyboard.press("ArrowDown");
-  await new Promise((resolve) => setTimeout(resolve, 400));
-  assert.notEqual(await first.evaluate(() => document.querySelector(".explorer-row.selected")?.getAttribute("data-explorer-name")), "renamed.md", "the active file was revealed after the hold");
+  // A tab switched to during the hold is revealed once the hold ends.
+  await wait("tab reopened", async () => (await first.evaluate(() => document.querySelector(".tabs .tab.active")?.textContent?.trim() ?? "")).includes("renamed.md"));
+  await first.locator(".tabs .tab", { hasText: "README.md" }).first().click();
+  await wait("README.md selected after the hold", async () => (await first.evaluate(() => document.querySelector(".explorer-row.selected")?.getAttribute("data-explorer-name"))) === "README.md");
   assert.ok(!(await rowNames(first)).includes("renamed.md"), "the renamed folder expanded by itself");
   await row(first, "notes2").click();
   await first.keyboard.press("F2");

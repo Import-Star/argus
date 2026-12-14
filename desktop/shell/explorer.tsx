@@ -25,6 +25,7 @@ let restored: { expanded: string[]; open: boolean } | undefined;
 let hadSavedState = false;
 // Until this time (after a folder rename) the tabs that close and reopen do not move the selection off the folder.
 let keepSelection = 0;
+let holdTimer: ReturnType<typeof setTimeout> | undefined;
 // The folders of the last sync, to tell which roots are new.
 let prevFolders: string[] = [];
 let scrollTo = "";
@@ -166,12 +167,24 @@ function sync(): void {
   }
   const active = state.panels.find((panel) => panel.id === state.active && panel.kind === "editor")?.uri ?? "";
   // While a folder rename holds the selection, a tab switch is not revealed (the renamed folder keeps the selection).
-  if (active !== lastActive) {
-    const held = Date.now() < keepSelection;
-    lastActive = active;
-    if (active && restored && !held) {
-      void revealAndSelect(active, false);
+  // (focusKey: the reopened tab's path form may differ in separators or drive-letter case without being another file.)
+  if (focusKey(active) !== focusKey(lastActive)) {
+    if (Date.now() < keepSelection) {
+      // Held: lastActive stays, so the tab is revealed when the hold ends (a timer re-runs this then).
+      if (!holdTimer) {
+        holdTimer = setTimeout(() => {
+          holdTimer = undefined;
+          sync();
+        }, Math.max(0, keepSelection - Date.now()) + 20);
+      }
+    } else {
+      lastActive = active;
+      if (active && restored) {
+        void revealAndSelect(active, false);
+      }
     }
+  } else {
+    lastActive = active;
   }
   const watched = JSON.stringify(m.watched().sort());
   if (watched !== lastWatched) {

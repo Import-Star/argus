@@ -110,6 +110,8 @@ export interface AppWindowOptions {
 
 export class AppWindow {
   readonly id: string;
+  private editorUris = new Map<string, string>();
+  private pageReadyAt = 0;
   readonly panels = new Map<string, PanelEntry>();
   readonly statusItems = new Map<string, { text: string; visible: boolean }>();
   window!: BrowserWindow;
@@ -553,7 +555,13 @@ export class AppWindow {
             bridge.notify("uri.open", { uri: link });
           }
         } else if (name === "editor.open") {
+          if (typeof params.id === "string" && typeof params.uri === "string") {
+            this.editorUris.set(params.id, params.uri);
+          }
           this.noteOpenedFile(params);
+        } else if (name === "editor.focus") {
+          // A file shown again (Ctrl+P, an Explorer click, Open File on a tab that is already open) is the newest too.
+          this.noteShownEditor(params.id);
         } else if (name === "exthost.failed") {
           this.hostState = { kind: "failed", error: params.error };
           this.appLog(`Extension failed to activate: ${params.error}\n`);
@@ -1112,6 +1120,7 @@ export class AppWindow {
       return;
     }
     if (message.name === "shell.ready") {
+      this.pageReadyAt = Date.now();
       // A second shell.ready is a reloaded page (a crash): answers it was waiting for will never come.
       if (this.shellReadyCount++ > 0) {
         for (const resolve of this.shellRequests.values()) {
@@ -1253,10 +1262,21 @@ export class AppWindow {
       }
     }
     if (FORWARDED_FROM_SHELL.has(message.name)) {
+      if (message.name === "editor.viewState" && message.params?.active && Date.now() - this.pageReadyAt > 3000) {
+        // The user clicked a tab (the page also reports the restored tab as active just after it loads: not counted).
+        this.noteShownEditor(message.params.id);
+      }
       if (message.name === "webview.closed") {
         this.panels.delete(message.params?.id);
       }
       bridge.notify(message.name, message.params);
+    }
+  }
+
+  private noteShownEditor(id: unknown): void {
+    const uri = typeof id === "string" ? this.editorUris.get(id) : undefined;
+    if (uri) {
+      this.noteOpenedFile({ uri });
     }
   }
 
