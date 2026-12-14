@@ -135,7 +135,7 @@ Argus sessions tree stays below it). Click the **Explorer** title to fold the se
 which folders are open are kept per folder or workspace and come back after a restart.
 
 - **Roots.** A window with one folder shows that folder's children at the top level. A workspace shows one root row per
-  folder. A window with no folder shows an **Open Folder** button.
+  folder; a folder added to the window later opens its root, and the roots already there keep their open folders and state. A window with no folder shows an **Open Folder** button.
 - **Tree.** Folders first, then files, each sorted without regard to case (`file2` before `file10`). A folder's contents are
   read when you first open it, not before. Click a folder to open or close it, click a file to open it in an editor tab.
   The file of the active editor tab is selected and its folders are opened, so you always see where it is.
@@ -146,7 +146,7 @@ which folders are open are kept per folder or workspace and come back after a re
   appear after a moment. On Windows and macOS one recursive watcher per workspace folder serves all open folders (a watcher on each
   open folder would stop git, a shell or an agent from renaming a parent of them on Windows); on Linux each open folder has its own.
   A folder you collapse is not watched, so it is listed again when you open it. Folding the Explorer section keeps it folded; a click
-  on a file opens it but leaves the keyboard in the tree (F2, Delete), Enter moves into the editor. Renaming a file or folder moves
+  on a file opens it but leaves the keyboard in the tree (F2, Delete or Cmd+Backspace on macOS), Enter moves into the editor. Renaming a file or folder moves
   the editor tabs that have it open to the new path (a tab with unsaved changes stays, with a warning).
 - **Menu (right-click).** New File..., New Folder..., Reveal in File Explorer (Finder; Open Containing Folder on Linux), Open in
   Terminal, Copy Path, Copy Relative Path, Rename... and Delete. New and Rename type the name in the tree; an invalid name

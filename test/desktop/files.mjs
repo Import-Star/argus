@@ -231,13 +231,16 @@ await sandbox.run(async ({ work, work2 }) => {
   // Renaming a folder that holds the active file keeps the keyboard and the selection on the folder.
   await row(first, "notes").click();
   for (const [from, to] of [["notes", "notes2"], ["notes2", "notes"]]) {
+    const activeTab = () => first.evaluate(() => document.querySelector(".tabs .tab.active")?.getAttribute("data-panel-tab") ?? "");
+    const tabBefore = await activeTab();
     await first.keyboard.press("F2");
     await nameBox.waitFor({ timeout: 5000 });
     await nameBox.fill(to);
     await nameBox.press("Enter");
     await wait(`folder ${to} on disk`, async () => fs.existsSync(path.join(work, to)) && !fs.existsSync(path.join(work, from)));
-    await wait("tab follows the folder rename", async () => (await tabs(first)).some((label) => label.trim() === "renamed.md"));
-    await new Promise((resolve) => setTimeout(resolve, 800));
+    // The tab reopens under the new folder: a new tab id replaces the old one.
+    await wait("tab follows the folder rename", async () => (await activeTab()) !== "" && (await activeTab()) !== tabBefore);
+    await new Promise((resolve) => setTimeout(resolve, 300));
     assert.ok(await first.evaluate(() => Boolean(document.activeElement?.closest(".explorer-body"))), `focus left the tree after renaming the folder to ${to}`);
     assert.equal(await first.evaluate(() => document.querySelector(".explorer-row.selected")?.getAttribute("data-explorer-name")), to, "selection left the renamed folder");
   }

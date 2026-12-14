@@ -89,6 +89,9 @@ export function handleExplorerEvent(name: string, params: any): boolean {
       void revealAndSelect(String(params.path));
       return true;
     case "explorer.error": {
+      // A refused rename reopens nothing, so release the holds.
+      keepSelection = 0;
+      state.keepFocus = undefined;
       const id = Date.now() + Math.random();
       state.toasts = [...state.toasts, { id, severity: "error", message: String(params.message), items: [] }];
       setTimeout(() => {
@@ -222,8 +225,11 @@ function commit(row: ExplorerRow, value: string): string | undefined {
       // A renamed folder: its open files reopen under it, and the selection stays on the folder.
       const sep = row.path.includes("\\") ? "\\" : "/";
       const renamed = parentOf(row.path) + sep + value;
-      state.keepFocus = { file: focusKey(renamed), until: Date.now() + 5000, under: row.dir };
-      if (row.dir) {
+      // Only when an editor tab is open under the folder is there anything to reopen (and to hold the selection for).
+      const prefix = focusKey(row.path) + "/";
+      const underFolder = row.dir && state.panels.some((panel) => panel.kind === "editor" && typeof panel.uri === "string" && focusKey(panel.uri).startsWith(prefix));
+      state.keepFocus = { file: focusKey(renamed), until: Date.now() + 5000, under: underFolder };
+      if (underFolder) {
         keepSelection = Date.now() + 3000;
       }
       sendEvent("explorer.rename", { path: row.path, name: value });
