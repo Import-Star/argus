@@ -238,8 +238,9 @@ await sandbox.run(async ({ work, work2 }) => {
     await nameBox.fill(to);
     await nameBox.press("Enter");
     await wait(`folder ${to} on disk`, async () => fs.existsSync(path.join(work, to)) && !fs.existsSync(path.join(work, from)));
-    // The tab reopens under the new folder: a new tab id replaces the old one.
-    await wait("tab follows the folder rename", async () => (await activeTab()) !== "" && (await activeTab()) !== tabBefore);
+    // The tab reopens under the new folder: renamed.md is active again, under a new tab id (other tabs may be briefly active).
+    const activeLabel = () => first.evaluate(() => document.querySelector(".tabs .tab.active")?.textContent?.trim() ?? "");
+    await wait("tab follows the folder rename", async () => (await activeTab()) !== tabBefore && (await activeLabel()).includes("renamed.md"));
     await new Promise((resolve) => setTimeout(resolve, 300));
     assert.ok(await first.evaluate(() => Boolean(document.activeElement?.closest(".explorer-body"))), `focus left the tree after renaming the folder to ${to}`);
     assert.equal(await first.evaluate(() => document.querySelector(".explorer-row.selected")?.getAttribute("data-explorer-name")), to, "selection left the renamed folder");

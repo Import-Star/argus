@@ -28,6 +28,8 @@ let keepSelection = 0;
 // The folders of the last sync, to tell which roots are new.
 let prevFolders: string[] = [];
 let scrollTo = "";
+// A reveal can wait on a directory listing; only the latest call may move the selection.
+let revealSeq = 0;
 
 const caseless = () => state.platform === "win32" || state.platform === "darwin";
 const separator = () => (state.platform === "win32" ? "\\" : "/");
@@ -110,10 +112,15 @@ export function handleExplorerEvent(name: string, params: any): boolean {
 // section the user folded stays folded.
 async function revealAndSelect(file: string, open = true): Promise<void> {
   const m = getModel();
+  const ticket = ++revealSeq;
   if (!open && !sectionOpen) {
     return;
   }
-  if (await m.reveal(file)) {
+  const revealed = await m.reveal(file);
+  if (ticket !== revealSeq) {
+    return;
+  }
+  if (revealed) {
     sectionOpen = sectionOpen || open;
     selectedPath = m.canonical(file);
     scrollTo = selectedPath;
@@ -153,10 +160,11 @@ function sync(): void {
     }
   }
   const active = state.panels.find((panel) => panel.id === state.active && panel.kind === "editor")?.uri ?? "";
-  if (active !== lastActive) {
+  // While a folder rename holds the selection, lastActive stays put so the next sync reveals the active file when the
+  // hold ends.
+  if (active !== lastActive && Date.now() >= keepSelection) {
     lastActive = active;
-    const held = Date.now() < keepSelection;
-    if (active && restored && !held) {
+    if (active && restored) {
       void revealAndSelect(active, false);
     }
   }
@@ -227,7 +235,9 @@ function commit(row: ExplorerRow, value: string): string | undefined {
       const renamed = parentOf(row.path) + sep + value;
       // Only when an editor tab is open under the folder is there anything to reopen (and to hold the selection for).
       const prefix = focusKey(row.path) + "/";
-      const underFolder = row.dir && state.panels.some((panel) => panel.kind === "editor" && typeof panel.uri === "string" && focusKey(panel.uri).startsWith(prefix));
+      // Only the active tab, when clean, reopens with focus; background and dirty tabs do not, so they set no hold.
+      const activePanel = state.panels.find((panel) => panel.id === state.active && panel.kind === "editor");
+      const underFolder = row.dir && !!activePanel && !activePanel.dirty && typeof activePanel.uri === "string" && focusKey(activePanel.uri).startsWith(prefix);
       state.keepFocus = { file: focusKey(renamed), until: Date.now() + 5000, under: underFolder };
       if (underFolder) {
         keepSelection = Date.now() + 3000;
