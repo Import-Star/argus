@@ -92,8 +92,16 @@
         "sessionId": "11111111-0000-4000-8000-000000000001",
         "worktree": "/work/orders",
         "compose": [
-          { "name": "orders-wt", "dir": "/work/orders", "running": true },
-          { "name": "orders-db", "dir": "/work/orders/db", "running": false }
+          {
+            "name": "orders-wt",
+            "dir": "/work/orders",
+            "running": true
+          },
+          {
+            "name": "orders-db",
+            "dir": "/work/orders/db",
+            "running": false
+          }
         ],
         "worktrees": [
           {
@@ -129,7 +137,32 @@
           }
         ],
         "usedTokens": 48210,
-        "compactions": 0
+        "compactions": 0,
+        "agents": [
+          {
+            "id": "a9",
+            "description": "Bring release branch up to date",
+            "agentType": "general-purpose",
+            "model": "sonnet",
+            "toolUseId": "toolu_bg0",
+            "worktreePath": "/work/orders/.claude/worktrees/agent-a9",
+            "branch": "worktree-agent-a9",
+            "state": "done",
+            "startedAt": "@now-3300000",
+            "endedAt": "@now-1500000"
+          },
+          {
+            "id": "b3",
+            "description": "Audit fee rounding",
+            "agentType": "general-purpose",
+            "model": "sonnet",
+            "toolUseId": "toolu_bg1",
+            "worktreePath": "/work/orders/.claude/worktrees/agent-b3",
+            "branch": "worktree-agent-b3",
+            "state": "running",
+            "startedAt": "@now-90000"
+          }
+        ]
       }
     },
     {
@@ -461,6 +494,23 @@
           }
         ],
         "timestamp": "2026-10-21T09:58:31Z"
+      }
+    },
+    {
+      "type": "sdk",
+      "sessionId": "11111111-0000-4000-8000-000000000001",
+      "message": {
+        "session_id": "11111111-0000-4000-8000-000000000001",
+        "parent_tool_use_id": null,
+        "type": "system",
+        "subtype": "task_started",
+        "uuid": "00000000-0000-4000-8000-000000000107",
+        "task_id": "b4",
+        "description": "npm run test:e2e",
+        "task_type": "local_bash",
+        "is_backgrounded": true,
+        "parent_task_id": "b3",
+        "timestamp": "2026-10-21T09:59:10Z"
       }
     },
     {

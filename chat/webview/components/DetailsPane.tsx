@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import type { CardInfo, ChangeScope, PlanUsageWindow, PluginItem, SDKMessage } from "../../../src/chat/protocol";
-import { backgroundTasks, type BackgroundTask } from "../backgroundTasks";
+import { backgroundTasks, withAgents, type BackgroundTask } from "../backgroundTasks";
 import { lastPlan } from "../plan";
 import { sessionArtifacts } from "../sessionArtifacts";
 import { sessionFiles } from "../sessionFiles";
@@ -119,18 +119,36 @@ function TaskOutput({ sessionId, taskId, running, output }: { sessionId: string;
   return <pre class="det-bg-output mono">{output ?? "Loading output..."}</pre>;
 }
 
-function BackgroundRow({ sessionId, task, output }: { sessionId: string; task: BackgroundTask; output?: string }) {
+// Running tasks first, each followed by the commands, monitors and agents it started itself.
+function nested(tasks: BackgroundTask[]): { task: BackgroundTask; depth: number }[] {
+  const ids = new Set(tasks.map((task) => task.id));
+  const under = (parentId: string | undefined, depth: number): { task: BackgroundTask; depth: number }[] =>
+    tasks
+      .filter((task) => (parentId === undefined ? !task.parentId || !ids.has(task.parentId) : task.parentId === parentId))
+      .flatMap((task) => [{ task, depth }, ...under(task.id, depth + 1)]);
+  return under(undefined, 0);
+}
+
+function BackgroundRow({ sessionId, task, depth, output }: { sessionId: string; task: BackgroundTask; depth: number; output?: string }) {
   const [open, setOpen] = useState(false);
   const running = task.state === "running";
   const now = useNow(running, 1000);
   const elapsed = formatDuration(Math.max(0, (task.endedAt ?? now) - task.startedAt));
+  // A finished agent's output is the report it handed back.
+  const report = task.kind === "local_agent" && task.state === "done";
+  const tooltip = [task.description, task.model && `Model: ${task.model}`, task.worktreePath && `Worktree: ${task.worktreePath}`].filter(Boolean).join("\n");
   return (
-    <div class="det-bg">
-      <div class="det-agent" title={task.description}>
+    <div class="det-bg" style={depth ? { paddingLeft: `${Math.min(depth, 3) * 14}px` } : undefined}>
+      <div class="det-agent" title={tooltip}>
         <TaskIcon state={task.state} />
         <span class="det-agent-name">{task.description || task.id}</span>
         <span class="muted det-note">{elapsed}</span>
       </div>
+      {task.branch && (
+        <div class="muted det-note det-bg-branch mono" title={task.worktreePath}>
+          {task.branch}
+        </div>
+      )}
       <div class="det-bg-actions">
         <span class="det-chip">{task.agentType ?? task.label}</span>
         {task.kind === "local_workflow" ? (
@@ -138,8 +156,8 @@ function BackgroundRow({ sessionId, task, output }: { sessionId: string; task: B
             View
           </button>
         ) : (
-          <button type="button" class="det-diff" aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} output of ${task.description || task.id}`} onClick={() => setOpen(!open)}>
-            Output
+          <button type="button" class="det-diff" aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} ${report ? "report" : "output"} of ${task.description || task.id}`} onClick={() => setOpen(!open)}>
+            {report ? "Report" : "Output"}
           </button>
         )}
         {running && (
@@ -247,7 +265,7 @@ function DiffButton({ label, onClick }: { label: string; onClick(): void }) {
 
 export function DetailsPane({ sessionId }: { sessionId: string }) {
   const { meta, card, messages, changes, ui, usage, taskOutputs } = useSession(sessionId);
-  const background = useMemo(() => backgroundTasks(messages), [messages]);
+  const background = useMemo(() => withAgents(backgroundTasks(messages), card?.agents), [messages, card?.agents]);
   const agents = useMemo(() => {
     const tracked = new Set(background.map((task) => task.toolUseId));
     return agentRuns(messages).filter((run) => !tracked.has(run.id));
@@ -405,8 +423,8 @@ export function DetailsPane({ sessionId }: { sessionId: string }) {
       )}
       {background.length > 0 && (
         <Section title={runningTasks.length > 0 ? `Background · ${runningTasks.length} running` : "Background"}>
-          {[...runningTasks, ...(showDoneBackground ? finishedTasks : [])].map((task) => (
-            <BackgroundRow key={task.id} sessionId={sessionId} task={task} output={taskOutputs[task.id]} />
+          {nested([...runningTasks, ...(showDoneBackground ? finishedTasks : [])]).map(({ task, depth }) => (
+            <BackgroundRow key={task.id} sessionId={sessionId} task={task} depth={depth} output={taskOutputs[task.id]} />
           ))}
           {finishedTasks.length > 0 && (
             <button type="button" class="det-done-toggle" aria-expanded={showDoneBackground} onClick={() => setShowDoneBackground(!showDoneBackground)}>

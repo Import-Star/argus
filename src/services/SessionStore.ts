@@ -3,6 +3,7 @@ import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
 import { PrCheck, PrSummary, SessionBoardState, SessionCard, SessionColumn, SessionRecord } from "../types";
+import { readBackgroundAgents, withAgentTimers } from "./backgroundAgents";
 import { GhPrSyncService } from "./GhPrSyncService";
 import { output } from "./log";
 import { searchTerms, snippet } from "./search";
@@ -358,7 +359,8 @@ export class SessionStore implements vscode.Disposable {
     const archivedManually = isArchivedManually(record, state.archived[record.sessionId]);
     const { repo, worktree } = describeCwd(record.cwd);
     const interrupted = isInterrupted(record, registry);
-    const timers = registry && record.transcriptPath ? this.transcripts.timers(record.transcriptPath, registry.startedAt ?? 0) : [];
+    const agents = registry && record.transcriptPath ? readBackgroundAgents(record.transcriptPath, record.sessionId, registry.startedAt ?? 0) : undefined;
+    const timers = registry && record.transcriptPath ? withAgentTimers(this.transcripts.timers(record.transcriptPath, registry.startedAt ?? 0), agents) : [];
     const column = columnFor(record, registry, prs, read, archivedManually, interrupted, timers.length > 0);
     if (!column) {
       return undefined;
@@ -377,7 +379,8 @@ export class SessionStore implements vscode.Disposable {
       column,
       needsYouRank: column === "needs-you" ? needsYouRank(record, interrupted) : undefined,
       usage: record.transcriptPath ? this.transcripts.usage({ sessionId: record.sessionId, transcriptPath: record.transcriptPath }) : undefined,
-      timers
+      timers,
+      agents: agents?.length ? agents : undefined
     };
   }
 

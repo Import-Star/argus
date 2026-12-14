@@ -172,7 +172,11 @@ function tooltipFor(card: SessionCard): vscode.MarkdownString {
   if (record.lastMessage) {
     md.appendText(`Last: ${record.lastMessage}\n\n`);
   }
-  const agents = card.open ? Object.values(record.subagents ?? {}) : [];
+  // Background agents by description (they stay running while one waits on its own commands), then any other
+  // sub-agent the hook saw start.
+  const background = (card.agents ?? []).filter((agent) => agent.state === "running");
+  const others = card.open ? Object.entries(record.subagents ?? {}).filter(([id]) => !background.some((agent) => agent.id === id)) : [];
+  const agents = [...background.map((agent) => agent.description || agent.agentType), ...others.map(([, type]) => type)];
   if (agents.length > 0) {
     md.appendText(`Agents running: ${agents.join(", ")}\n\n`);
   }

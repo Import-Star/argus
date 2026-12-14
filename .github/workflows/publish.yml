@@ -6,15 +6,18 @@
 # Installers are signed only when the signing secrets exist (see DEVELOPING.md, "Packaging Argus Desktop"); a repo
 # without them gets unsigned installers and the build log says so. dry_run builds everything on all three OSes and
 # keeps it as workflow artifacts.
-# Start it by hand from main (Actions > Publish to Marketplace > Run workflow) after the release PR has merged.
-# The `marketplace` environment makes the repo owner approve each run and only lets main use it.
-name: Publish to Marketplace
+# A separate job publishes the same .vsix to Open VSX (open-vsx.org), which Cursor, Windsurf and VSCodium install from.
+# It uses the `openvsx` environment, which holds the OVSX_PAT token and only lets main use it. It has no reviewer: the
+# job only runs after the approved Marketplace job, so one approval covers the release.
+# Start it by hand from main (Actions > Publish to Marketplace and Open VSX > Run workflow) after the release PR has
+# merged. The `marketplace` environment makes the repo owner approve each run and only lets main use it.
+name: Publish to Marketplace and Open VSX
 
 on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: Only build the .vsix and the desktop installers and upload them as workflow artifacts. No publish, tag or GitHub release
+        description: Only build the .vsix and the desktop installers, upload them as workflow artifacts and check the Open VSX version and token. No publish, tag or GitHub release
         type: boolean
         default: false
 
@@ -26,17 +29,22 @@ concurrency:
 
 jobs:
   publish:
-    name: Publish
+    name: Build and publish to the Marketplace
     # Only from main, never from another branch or a tag.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: marketplace
-    outputs:
-      version: ${{ steps.version.outputs.version }}
     permissions:
       contents: write # create the vX.Y.Z tag and the GitHub release
       id-token: write # Trusted Publishing: vsce exchanges this OIDC token for a Marketplace token
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      vsix: ${{ steps.version.outputs.vsix }}
+      sha256: ${{ steps.package.outputs.sha256 }}
+      # 'published' once the Marketplace has this version. The Open VSX job waits for this rather than for the whole
+      # job to succeed, so a failed tag or GitHub release step doesn't keep the version off Open VSX.
+      marketplace: ${{ steps.marketplace.outputs.status }}
     env:
       DRY_RUN: ${{ inputs.dry_run }}
     steps:
@@ -75,15 +83,20 @@ jobs:
             exit 1
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "VSIX=argus-control-center-$version.vsix" >> "$GITHUB_ENV"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "vsix=argus-control-center-$version.vsix" >> "$GITHUB_OUTPUT"
 
       - run: npm ci
 
       - run: npm test
 
       - name: Package
-        run: npx vsce package --no-dependencies --out "$VSIX"
+        id: package
+        run: |
+          npx vsce package --no-dependencies --out "$VSIX"
+          # The Open VSX job checks it publishes these exact bytes.
+          echo "sha256=$(sha256sum "$VSIX" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
 
       - name: Check the package includes the plugin API
         run: |
@@ -92,19 +105,25 @@ jobs:
             echo "$files" | grep -Fxq "$f" || { echo "Missing from package: $f" >&2; exit 1; }
           done
 
-      - name: Upload the .vsix (dry run)
-        if: env.DRY_RUN == 'true'
+      # The Open VSX job publishes this file. Uploaded before the Marketplace publish, so re-running only the Open VSX
+      # job (Re-run failed jobs) still finds it.
+      - name: Upload the .vsix
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: argus-vsix
           path: ${{ env.VSIX }}
           if-no-files-found: error
+          overwrite: true # a re-run of this job uploads it again
 
       # The Marketplace can never take the same version twice, so publish before tagging: a failed publish leaves no
       # tag behind and the run can simply be retried.
       - name: Publish to the Marketplace
+        id: marketplace
         if: env.DRY_RUN != 'true'
-        run: npx vsce publish --packagePath "$VSIX" --oidc
+        run: |
+          npx vsce publish --packagePath "$VSIX" --oidc
+          echo "status=published" >> "$GITHUB_OUTPUT"
+          echo "- Marketplace: published $VERSION" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Tag vX.Y.Z and create the draft GitHub release
         if: env.DRY_RUN != 'true'
@@ -121,6 +140,20 @@ jobs:
           tag_sha="$(gh api "repos/$REPO/git/tags" -f tag="v$VERSION" -f message="Argus $VERSION" -f object="$SHA" -f type=commit --jq .sha)"
           gh api "repos/$REPO/git/refs" -f ref="refs/tags/v$VERSION" -f sha="$tag_sha" --silent
           # A draft: the desktop jobs add their files, then the last job publishes it.
+          echo "- GitHub: tagged v$VERSION and created its draft release" >> "$GITHUB_STEP_SUMMARY"
+
+      # Names the store in the run's annotations, so the summary page says what reached which store.
+      - name: Say what failed
+        if: failure()
+        env:
+          MARKETPLACE: ${{ steps.marketplace.outcome }}
+        run: |
+          if [ "$MARKETPLACE" = success ]; then
+            echo "::error title=Marketplace published, GitHub release failed::The Marketplace has $VERSION, but making the v$VERSION tag or the GitHub release failed. The Open VSX job still runs."
+          else
+            echo "::error title=Marketplace not published::Nothing was published to the Marketplace, so the Open VSX job is skipped and both stores stay on the last release."
+          fi
+
           gh release create "v$VERSION" "$VSIX" --repo "$REPO" --draft --verify-tag --title "Argus $VERSION" --notes-file notes.md
 
   desktop:
@@ -271,3 +304,100 @@ jobs:
         run: |
           gh release upload "v$VERSION" latest-mac.yml --repo "$REPO" --clobber
           gh release edit "v$VERSION" --repo "$REPO" --draft=false --latest
+
+  openvsx:
+    name: Publish to Open VSX
+    needs: publish
+    # Runs once the Marketplace has the version, even if the tag or GitHub release step after it failed, and after a
+    # successful dry run to check the version and the token. Skipped if the Marketplace publish didn't happen.
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' && (needs.publish.outputs.marketplace == 'published'
+      || (inputs.dry_run && needs.publish.result == 'success')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Holds the OVSX_PAT secret and only lets main use it (infra/github in the Import Star hub repo).
+    environment: openvsx
+    permissions:
+      contents: read # check out the repo for package.json and the ovsx version package-lock.json pins
+    env:
+      DRY_RUN: ${{ inputs.dry_run }}
+      VERSION: ${{ needs.publish.outputs.version }}
+      VSIX: ${{ needs.publish.outputs.vsix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      # Only ovsx is needed here. No install scripts: this job holds a publishing token and builds nothing.
+      - run: npm ci --ignore-scripts
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: argus-vsix
+
+      - name: Check this is the .vsix the Marketplace job built
+        env:
+          SHA256: ${{ needs.publish.outputs.sha256 }}
+        run: echo "$SHA256  $VSIX" | sha256sum --check
+
+      # Like the publish job's check against the last v* tag: refuse a version that isn't higher than the latest one
+      # on Open VSX.
+      - name: Check this is a new version on Open VSX
+        run: |
+          id="$(node -p "const p = require('./package.json'); p.publisher + '/' + p.name")"
+          url="https://open-vsx.org/api/$id"
+          code="$(curl -sS --retry 3 --max-time 30 -o latest.json -w '%{http_code}' "$url")"
+          case "$code" in
+            404)
+              echo "$id is not on Open VSX yet: $VERSION will be its first version."
+              ;;
+            200)
+              latest="$(node -p "require('./latest.json').version")"
+              echo "Open VSX latest: $latest, this release: $VERSION"
+              if [ "$latest" = "$VERSION" ]; then
+                echo "$VERSION is already on Open VSX." >&2
+                exit 1
+              fi
+              if [ "$(printf '%s\n%s\n' "$latest" "$VERSION" | sort -V | tail -n 1)" != "$VERSION" ]; then
+                echo "$VERSION is not higher than $latest, the latest version on Open VSX." >&2
+                exit 1
+              fi
+              ;;
+            *)
+              echo "Open VSX answered HTTP $code for $url" >&2
+              exit 1
+              ;;
+          esac
+
+      # Without a token ovsx would stop at a prompt, so say what is missing instead. verify-pat checks the token can
+      # publish to the namespace named by `publisher` in package.json, without publishing anything.
+      - name: Check the Open VSX token
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          if [ -z "$OVSX_PAT" ]; then
+            echo "The openvsx environment has no OVSX_PAT secret. See 'Publish your own build' in DEVELOPING.md." >&2
+            exit 1
+          fi
+          npx ovsx verify-pat
+
+      - name: Publish to Open VSX
+        if: env.DRY_RUN != 'true'
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          npx ovsx publish "$VSIX"
+          echo "- Open VSX: published $VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Say what failed
+        if: failure()
+        run: |
+          if [ "$DRY_RUN" = true ]; then
+            echo "::error title=Open VSX check failed::The dry run's Open VSX checks failed (see the step above). A real run would not publish $VERSION to Open VSX."
+          else
+            echo "::error title=Open VSX not published::Publishing $VERSION to Open VSX failed. This doesn't affect the Marketplace, the v$VERSION tag or the GitHub release. Fix the cause shown above, then use Re-run failed jobs: it publishes the same .vsix."
+          fi

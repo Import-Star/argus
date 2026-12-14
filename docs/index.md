@@ -15,6 +15,8 @@ glance, know which ones are waiting on you, and work with them in Argus's own ch
   **Scheduled**, **Idle**, **PR open** and **Archived**, updating live as Claude works.
 - **[Argus chat](features/chat.md)**: sessions open in Argus's own chat, with permission prompts, plan approvals,
   rewind, fork and review.
+- **[Chat widgets](features/chat.md#widgets)**: Claude can show a slider, calculator, form or chart as an
+  interactive card in the chat.
 - **[Diff review](features/review.md)**: review a worktree's or PR's changes, comment on lines, and send the
   comments to the session.
 - **[Agents](features/agents.md)**: several agents on one task, side by side.

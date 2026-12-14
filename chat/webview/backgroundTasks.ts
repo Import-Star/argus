@@ -1,4 +1,4 @@
-import type { SDKMessage } from "../../src/chat/protocol";
+import type { CardInfo, SDKMessage } from "../../src/chat/protocol";
 
 export type BackgroundState = "running" | "done" | "failed" | "stopped";
 
@@ -9,14 +9,21 @@ export interface BackgroundTask {
   description: string;
   agentType?: string;
   toolUseId?: string;
+  // The agent task that started this one, when it is a sub-agent's own command, monitor or agent.
+  parentId?: string;
   state: BackgroundState;
   startedAt: number;
   endedAt?: number;
+  // A background agent's worktree and branch, when it was started with isolation "worktree".
+  worktreePath?: string;
+  branch?: string;
+  model?: string;
 }
+
+type BackgroundAgent = NonNullable<CardInfo["agents"]>[number];
 
 interface Tracked extends BackgroundTask {
   runId?: string;
-  parentId?: string;
   background: boolean;
   ambient: boolean;
 }
@@ -116,6 +123,11 @@ function apply(message: System, tasks: Map<string, Tracked>): void {
       for (const entry of message.tasks) {
         const task = touch(tasks, entry.task_id, entry.run_id, at);
         if (task) {
+          // This list is what is running now; a notification before it may only have said an agent was waiting.
+          if (task.state !== "running") {
+            task.state = "running";
+            task.endedAt = undefined;
+          }
           setKind(task, task.kind || entry.task_type);
           Object.assign(task, {
             description: task.description || entry.description,
@@ -142,7 +154,52 @@ export function backgroundTasks(messages: SDKMessage[]): BackgroundTask[] {
       apply(message, tasks);
     }
   }
+  // Claude Code also sends a "completed" notification when a sub-agent stops to wait on commands of its own. It is
+  // still at work while any of them run.
+  for (const task of tasks.values()) {
+    if (task.kind === "local_agent" && task.state !== "running" && [...tasks.values()].some((child) => child.parentId === task.id && child.state === "running")) {
+      task.state = "running";
+      task.endedAt = undefined;
+    }
+  }
   return [...tasks.values()]
     .filter((task) => task.background && !task.ambient && !(task.kind === "local_agent" && tasks.get(task.parentId ?? "")?.kind === "local_workflow"))
-    .map(({ runId, parentId, background, ambient, ...task }) => task);
+    .map(({ runId, background, ambient, ...task }) => task);
+}
+
+// Adds what Claude Code's meta files say about background agents (see readBackgroundAgents): whether each is still
+// running, which the message stream can't tell once the chat is reloaded from its transcript, and its worktree and
+// branch. An agent the stream doesn't know, as after a reload, gets a row of its own.
+export function withAgents(tasks: BackgroundTask[], agents: readonly BackgroundAgent[] | undefined): BackgroundTask[] {
+  if (!agents?.length) {
+    return tasks;
+  }
+  const merged = tasks.map((task) => ({ ...task }));
+  for (const agent of agents) {
+    const extra = { worktreePath: agent.worktreePath, branch: agent.branch, model: agent.model, startedAt: agent.startedAt };
+    const task = merged.find((entry) => entry.kind === "local_agent" && (entry.id === agent.id || (agent.toolUseId !== undefined && entry.toolUseId === agent.toolUseId)));
+    if (!task) {
+      merged.push({
+        id: agent.id,
+        kind: "local_agent",
+        label: "agent",
+        description: agent.description,
+        agentType: agent.agentType,
+        toolUseId: agent.toolUseId,
+        state: agent.state,
+        endedAt: agent.endedAt,
+        ...extra
+      });
+      continue;
+    }
+    Object.assign(task, extra, { description: task.description || agent.description, agentType: task.agentType ?? agent.agentType });
+    if (agent.state === "running") {
+      task.state = "running";
+      task.endedAt = undefined;
+    } else if (agent.state === "done" && task.state === "running") {
+      task.state = "done";
+      task.endedAt = agent.endedAt;
+    }
+  }
+  return merged;
 }

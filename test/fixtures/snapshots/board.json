@@ -271,7 +271,13 @@
                 "syncedAt": "2026-10-21T09:58:00Z"
               }
             ],
-            "timers": [],
+            "timers": [
+              {
+                "kind": "agent",
+                "label": "Bring release branch up to date",
+                "since": "@now-1260000"
+              }
+            ],
             "chips": [],
             "worktree": "charts-ecs",
             "usage": {
@@ -279,7 +285,27 @@
               "usedTokens": 330000,
               "cacheReadTokens": 2100000,
               "compactions": 1
-            }
+            },
+            "agents": [
+              {
+                "id": "a8",
+                "description": "Audit fee rounding",
+                "agentType": "Explore",
+                "state": "done",
+                "startedAt": "@now-5400000",
+                "endedAt": "@now-3000000"
+              },
+              {
+                "id": "a1",
+                "description": "Bring release branch up to date",
+                "agentType": "general-purpose",
+                "model": "sonnet",
+                "worktreePath": "/work/platform/.claude/worktrees/agent-a9",
+                "branch": "worktree-agent-a9",
+                "state": "running",
+                "startedAt": "@now-1260000"
+              }
+            ]
           },
           {
             "record": {
@@ -462,7 +488,7 @@
               "g3"
             ],
             "column": "needs-you",
-            "summary": "1 needs you \u00b7 1 working \u00b7 1 idle"
+            "summary": "1 needs you · 1 working · 1 idle"
           }
         ]
       }

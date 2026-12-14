@@ -6,6 +6,7 @@ export type {
   PrReviewer,
   PrSummary,
   SessionCard,
+  BackgroundAgent,
   SessionUsage,
   SessionTimer,
   SessionChip,

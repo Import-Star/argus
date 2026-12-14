@@ -1,0 +1,1 @@
+- Show a session's background agents while they work, including while one waits on commands of its own and after a chat reloads. The chat's Details pane lists each with its worktree branch, run time and the commands it started, and **Report** shows the report a finished agent handed back. Board cards show a badge for each running background agent with how long it has run.

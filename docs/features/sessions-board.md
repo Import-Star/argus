@@ -20,7 +20,7 @@ example `Ubuntu`): Argus then runs `wsl.exe -d <distro> -- docker` and maps its 
 |---|---|
 | **Needs you** | A permission request, a question, a finished reply you haven't read, or a session stopped mid-turn (shown as **interrupted**). |
 | **Working** | Claude is running a turn. |
-| **Scheduled** | Waiting on a wakeup, a cron job, or a background command, Monitor or agent. Cards show timer badges. Only open sessions, and only timers set since their Claude process started. |
+| **Scheduled** | Waiting on a wakeup, a cron job, or a background command, Monitor or agent. Cards show timer badges. Only open sessions, and only timers set since their Claude process started. A background agent counts until Claude Code records it as finished, including while it waits on commands of its own. |
 | **Idle** | Nothing happening. |
 | **PR open** | The session opened a PR that's still open, or one merged or closed after its last prompt. |
 | **Archived** | Done: see [Archiving](#archiving). |
