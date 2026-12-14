@@ -278,7 +278,7 @@ It is released with the extension (same version and tag); see "Packaging Argus D
   `findFilePaths` (git's list in a repository, a walk elsewhere; `INDEX_EXCLUDE`, cap `INDEX_CAP` = 50,000, `FileIndex` caches it per
   window and rebuilds when it is older than 2 s). The page sends `files.request {seq}`; main answers `files.list` twice, the cached
   list at once (`building: true`) and the rebuilt one after, each with the recent files (workspace state key
-  `argus.desktop.recentFiles`, fed by `editor.open`, never by a restored placeholder tab). The page matches with `fuzzyMatch`/`rankFiles`
+  `argus.desktop.recentFiles`, fed by `editor.open`, by `editor.focus` (an already-open file shown again) and by a user tab activation (`editor.viewState` active, ignored for 3 s after `shell.ready` so restored tabs don't count), never by a restored or replayed tab). The page matches with `fuzzyMatch`/`rankFiles`
   (a DP over the letters: word starts and runs score, the file name outranks the path) and shows the best 200 in a shell-owned
   pick whose `ShellPick.search` makes the items for what is typed (so `openShellPick` does no filtering there). Accepting runs
   `argus.desktop.openInEditor` with the file and, for `file:line`, the 1-based line and column. The shortcut is a built-in keybinding

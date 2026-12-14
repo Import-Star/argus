@@ -265,22 +265,41 @@ await sandbox.run(async ({ work, work2 }) => {
   await first.keyboard.press("ArrowLeft");
   await first.keyboard.press("ArrowLeft");
   await wait("notes folded", async () => !(await rowNames(first)).includes("renamed.md"));
+  const activeTab2 = () => first.evaluate(() => document.querySelector(".tabs .tab.active")?.getAttribute("data-panel-tab") ?? "");
+  const activeLabel2 = () => first.evaluate(() => document.querySelector(".tabs .tab.active")?.textContent?.trim() ?? "");
+  const tabBeforeHold = await activeTab2();
   await first.keyboard.press("F2");
   await nameBox.waitFor({ timeout: 5000 });
   await nameBox.fill("notes2");
   await nameBox.press("Enter");
   await wait("folder notes2 on disk", async () => fs.existsSync(path.join(work, "notes2")) && !fs.existsSync(path.join(work, "notes")));
-  // A tab switched to during the hold is revealed once the hold ends.
-  await wait("tab reopened", async () => (await first.evaluate(() => document.querySelector(".tabs .tab.active")?.textContent?.trim() ?? "")).includes("renamed.md"));
+  // The tab reopens under the new folder (a new tab id, same label).
+  await wait("tab reopened", async () => (await activeTab2()) !== tabBeforeHold && (await activeLabel2()).includes("renamed.md"));
+  // P8-1: with no tab switch, once the hold is over the next key still moves from the folder (the active file is not revealed).
+  await new Promise((resolve) => setTimeout(resolve, 3800));
+  await first.keyboard.press("ArrowDown");
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  assert.notEqual(await first.evaluate(() => document.querySelector(".explorer-row.selected")?.getAttribute("data-explorer-name")), "renamed.md", "the active file was revealed after the hold");
+  assert.ok(!(await rowNames(first)).includes("renamed.md"), "the folder opened itself after the hold");
+  // A tab switched to during a hold is revealed once the hold ends.
+  await row(first, "notes2").click();
+  await wait("notes2 open", async () => (await rowNames(first)).includes("renamed.md"));
+  await first.keyboard.press("ArrowLeft");
+  await wait("notes2 folded", async () => !(await rowNames(first)).includes("renamed.md"));
+  await first.keyboard.press("F2");
+  await nameBox.waitFor({ timeout: 5000 });
+  await nameBox.fill("notes3");
+  await nameBox.press("Enter");
+  await wait("folder notes3 on disk", async () => fs.existsSync(path.join(work, "notes3")) && !fs.existsSync(path.join(work, "notes2")));
   await first.locator(".tabs .tab", { hasText: "README.md" }).first().click();
   await wait("README.md selected after the hold", async () => (await first.evaluate(() => document.querySelector(".explorer-row.selected")?.getAttribute("data-explorer-name"))) === "README.md");
   assert.ok(!(await rowNames(first)).includes("renamed.md"), "the renamed folder expanded by itself");
-  await row(first, "notes2").click();
+  await row(first, "notes3").click();
   await first.keyboard.press("F2");
   await nameBox.waitFor({ timeout: 5000 });
   await nameBox.fill("notes");
   await nameBox.press("Enter");
-  await wait("folder notes back on disk", async () => fs.existsSync(path.join(work, "notes")) && !fs.existsSync(path.join(work, "notes2")));
+  await wait("folder notes back on disk", async () => fs.existsSync(path.join(work, "notes")) && !fs.existsSync(path.join(work, "notes3")));
   await wait("notes open again", async () => (await rowNames(first)).includes("renamed.md") || ((await row(first, "notes").click(), false)));
   console.log("Rename... and F2 work, and Escape cancels");
 
