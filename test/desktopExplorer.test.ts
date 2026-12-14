@@ -193,6 +193,31 @@ describe("ExplorerModel", () => {
     assert.deepEqual(calls, ["/p", "/p/src", "/p/src"]);
   });
 
+  it("lists a folder again when a forced load arrives during a listing, so the stale result is not kept", async () => {
+    const files = [{ name: "todo.md", dir: false }];
+    const held: Array<() => void> = [];
+    let listings = 0;
+    const model = new ExplorerModel(async (dir): Promise<ListResult> => {
+      listings++;
+      const snapshot = [...files];
+      if (listings === 2) {
+        await new Promise<void>((resolve) => held.push(resolve));
+      }
+      return dir === "/n" ? snapshot : [];
+    }, () => undefined);
+    model.setRoots(["/n"]);
+    await model.load("/n");
+    // A change on disk starts a listing that is held; the file lands after it was read.
+    model.changedOnDisk("/n");
+    files.push({ name: "new.md", dir: false });
+    const reopened = model.load("/n", true);
+    held[0]();
+    await reopened;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.deepEqual(model.rows().map((row) => row.name), ["new.md", "todo.md"]);
+    assert.equal(listings, 3);
+  });
+
   it("gives each folder of a workspace a root row", async () => {
     const { model } = make();
     model.setRoots(["/p", "/q"]);

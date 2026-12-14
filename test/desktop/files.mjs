@@ -245,6 +245,31 @@ await sandbox.run(async ({ work, work2 }) => {
     assert.ok(await first.evaluate(() => Boolean(document.activeElement?.closest(".explorer-body"))), `focus left the tree after renaming the folder to ${to}`);
     assert.equal(await first.evaluate(() => document.querySelector(".explorer-row.selected")?.getAttribute("data-explorer-name")), to, "selection left the renamed folder");
   }
+  // A collapsed folder holding the active file, renamed: once the hold is over, the next key still moves from the folder (the
+  // active file is not revealed again, which would open the folder and move the selection).
+  await wait("notes open to rename", async () => (await rowNames(first)).includes("renamed.md") || ((await row(first, "notes").click(), false)));
+  await row(first, "renamed.md").click();
+  await wait("renamed.md active", async () => (await first.evaluate(() => document.querySelector(".tabs .tab.active")?.textContent?.trim() ?? "")).includes("renamed.md"));
+  // Left selects the folder, Left again folds it: the active file is under a folded, selected folder.
+  await first.keyboard.press("ArrowLeft");
+  await first.keyboard.press("ArrowLeft");
+  await wait("notes folded", async () => !(await rowNames(first)).includes("renamed.md"));
+  await first.keyboard.press("F2");
+  await nameBox.waitFor({ timeout: 5000 });
+  await nameBox.fill("notes2");
+  await nameBox.press("Enter");
+  await wait("folder notes2 on disk", async () => fs.existsSync(path.join(work, "notes2")) && !fs.existsSync(path.join(work, "notes")));
+  await new Promise((resolve) => setTimeout(resolve, 3800));
+  await first.keyboard.press("ArrowDown");
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  assert.notEqual(await first.evaluate(() => document.querySelector(".explorer-row.selected")?.getAttribute("data-explorer-name")), "renamed.md", "the active file was revealed after the hold");
+  assert.ok(!(await rowNames(first)).includes("renamed.md"), "the renamed folder expanded by itself");
+  await row(first, "notes2").click();
+  await first.keyboard.press("F2");
+  await nameBox.waitFor({ timeout: 5000 });
+  await nameBox.fill("notes");
+  await nameBox.press("Enter");
+  await wait("folder notes back on disk", async () => fs.existsSync(path.join(work, "notes")) && !fs.existsSync(path.join(work, "notes2")));
   await wait("notes open again", async () => (await rowNames(first)).includes("renamed.md") || ((await row(first, "notes").click(), false)));
   console.log("Rename... and F2 work, and Escape cancels");
 

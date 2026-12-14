@@ -76,6 +76,11 @@ export function handleExplorerEvent(name: string, params: any): boolean {
         return state.platform === "linux" ? slashed : slashed.toLowerCase();
       };
       const fromKey = fold(getModel().canonical(from));
+      // The active file under the renamed path is the same file under its new name, so the tab reopening there is no change of tab.
+      const activeKey = fold(lastActive);
+      if (lastActive && (activeKey === fromKey || activeKey.startsWith(`${fromKey}/`))) {
+        lastActive = to + lastActive.slice(from.length);
+      }
       const selectedKey = fold(selectedPath);
       if (selectedPath && (selectedKey === fromKey || selectedKey.startsWith(`${fromKey}/`))) {
         selectedPath = getModel().canonical(to) + selectedPath.slice(getModel().canonical(from).length);
@@ -160,11 +165,11 @@ function sync(): void {
     }
   }
   const active = state.panels.find((panel) => panel.id === state.active && panel.kind === "editor")?.uri ?? "";
-  // While a folder rename holds the selection, lastActive stays put so the next sync reveals the active file when the
-  // hold ends.
-  if (active !== lastActive && Date.now() >= keepSelection) {
+  // While a folder rename holds the selection, a tab switch is not revealed (the renamed folder keeps the selection).
+  if (active !== lastActive) {
+    const held = Date.now() < keepSelection;
     lastActive = active;
-    if (active && restored) {
+    if (active && restored && !held) {
       void revealAndSelect(active, false);
     }
   }

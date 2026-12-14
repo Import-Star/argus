@@ -72,6 +72,7 @@ export class ExplorerModel {
   readonly children = new Map<string, DirEntry[]>();
   readonly errors = new Map<string, string>();
   private readonly loading = new Set<string>();
+  private readonly stale = new Set<string>();
   edit: { mode: EditMode; path: string } | undefined;
 
   private readonly list: (dir: string) => Promise<ListResult>;
@@ -145,13 +146,24 @@ export class ExplorerModel {
 
   // Asks for a folder's entries (once; `force` asks again, after a change on disk).
   async load(dir: string, force = false): Promise<void> {
-    if (this.loading.has(dir) || (!force && this.children.has(dir))) {
+    if (this.loading.has(dir)) {
+      // A listing under way may have been read before the change: list again when it lands.
+      if (force) {
+        this.stale.add(dir);
+      }
+      return;
+    }
+    if (!force && this.children.has(dir)) {
       return;
     }
     this.loading.add(dir);
     this.onChange();
     const result = await this.list(dir);
     this.loading.delete(dir);
+    if (this.stale.delete(dir)) {
+      await this.load(dir, true);
+      return;
+    }
     this.apply(dir, result);
   }
 

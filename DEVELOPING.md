@@ -258,6 +258,11 @@ It is released with the extension (same version and tag); see "Packaging Argus D
     which the shim's `getConfiguration(section, scope)` layers on top for a resource inside that folder. The file is watched like the
     settings files (`syncWorkspaceFile()`). Save Workspace As / unsaved-workspace prompt: `saveWorkspaceAs()`, `confirmUntitled()`
     (part of `confirmUnsaved()`). Events from the page: `folders.pickWorkspace`, `folders.add`, `folders.remove`, `folders.saveAs`.
+    Recent folders are `recentFolders.json` (10, newest first); window bounds are saved per folder in `windowBounds.json` (a position no
+    screen shows any more is dropped). A new window with no saved bounds is offset from the focused one.
+  - Closing: with close to tray on, only the last visible window hides; closing one of several really closes it, and its host
+    saves the layout and stops. Quitting stops every host (3 s limit) after each has saved its layout.
+  - Tray: the "N need you" count is the sum over all windows.
 - **Explorer** (`shared/explorer.ts`, `main/explorer.ts`, `shell/explorer.tsx`). `ExplorerModel` (pure, lazy: `load`, `toggle`, `reveal`,
   `rows()`) is the page's tree. The page asks main for one directory at a time (`explorer.list {seq, dir}` answered by
   `explorer.listed`); `listDirectory` applies `argus.desktop.explorer.exclude` (picomatch on the path under the folder) and flags
@@ -279,11 +284,6 @@ It is released with the extension (same version and tag); see "Packaging Argus D
   `argus.desktop.openInEditor` with the file and, for `file:line`, the 1-based line and column. The shortcut is a built-in keybinding
   (`argus.desktop.quickOpen`, `ctrlcmd+p`); the File menu entry only shows it (`registerAccelerator: false`). Tests:
   `test/desktopFiles.test.ts`, `test/desktop/files.mjs`.
-    Recent folders are `recentFolders.json` (10, newest first); window bounds are saved per folder in `windowBounds.json` (a position no
-    screen shows any more is dropped). A new window with no saved bounds is offset from the focused one.
-  - Closing: with close to tray on, only the last visible window hides; closing one of several really closes it, and its host
-    saves the layout and stops. Quitting stops every host (3 s limit) after each has saved its layout.
-  - Tray: the "N need you" count is the sum over all windows.
 - **`argus://` links** (`shared/argusUri.ts`). `argus://new-agent?...` parses with authority `new-agent` and an empty path, but
   the extension's handler checks `uri.path === "/new-agent"`, so `rewriteArgusUri` moves the authority into the path
   (`argus:///new-agent?...`); the shim does the same on delivery. Links arrive from the command line (Windows/Linux, also in a
