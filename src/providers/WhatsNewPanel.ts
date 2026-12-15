@@ -16,6 +16,12 @@ export class WhatsNewPanel implements vscode.Disposable {
 
   public constructor(private readonly context: vscode.ExtensionContext) {}
 
+  // The version that last started on this machine, read before showOnUpdate stores this one. "unknown" for a version
+  // older than What's New (it only showed the welcome page); undefined on a first install.
+  public static previousVersion(context: vscode.ExtensionContext): string | undefined {
+    return context.globalState.get<string>(SEEN_KEY) ?? (context.globalState.get(WELCOME_SHOWN_KEY) ? "unknown" : undefined);
+  }
+
   // Call before the welcome page's first-run check: its flag tells an update from a first install.
   public showOnUpdate(): void {
     const version = this.context.extension.packageJSON.version as string;
