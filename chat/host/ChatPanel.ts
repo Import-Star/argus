@@ -16,6 +16,10 @@ import { SideQuestion } from "./sideQuestion";
 import { agentMessages, taskOutput } from "./tasks";
 import { shellTaskOutput } from "./usage";
 
+function showTurnUsage(): boolean {
+  return vscode.workspace.getConfiguration("argus.chat").get<boolean>("showTurnUsage", true);
+}
+
 export class ChatPanel implements vscode.Disposable {
   private readonly panel: vscode.WebviewPanel;
   private readonly subscriptions: vscode.Disposable[] = [];
@@ -54,7 +58,10 @@ export class ChatPanel implements vscode.Disposable {
       this.panel.webview.onDidReceiveMessage((message: WebviewMessage) => void this.handle(message)),
       this.panel.onDidDispose(() => this.dispose()),
       this.panel.onDidChangeViewState((event) => event.webviewPanel.active && this.focusEmitter.fire()),
-      vscode.workspace.onDidChangeConfiguration((event) => event.affectsConfiguration("argus.keepAwake") && this.post({ type: "keepAwake", mode: keepAwakeMode() }))
+      vscode.workspace.onDidChangeConfiguration((event) => {
+        if (event.affectsConfiguration("argus.keepAwake")) this.post({ type: "keepAwake", mode: keepAwakeMode() });
+        if (event.affectsConfiguration("argus.chat.showTurnUsage")) this.post({ type: "turnUsage", show: showTurnUsage() });
+      })
     );
     this.watchSessions();
   }
@@ -179,6 +186,7 @@ export class ChatPanel implements vscode.Disposable {
     this.sendLayout();
     this.post({ type: "groups", groups: this.manager.groups() });
     this.post({ type: "keepAwake", mode: keepAwakeMode() });
+    this.post({ type: "turnUsage", show: showTurnUsage() });
     this.post({ type: "rail", sessions: this.manager.rail() });
     for (const id of ids) {
       const session = this.manager.session(id);

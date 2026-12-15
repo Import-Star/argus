@@ -353,6 +353,11 @@
           "default": false,
           "markdownDescription": "Open chats in Text only view (your messages and Claude's replies, tool calls hidden). The Text only button in a chat still switches it, and each chat remembers its own choice."
         },
+        "argus.chat.showTurnUsage": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "End each Argus chat reply with its turn's token counts and cost (`18 in · 8.1k out · cache 3115.8k read, 10.2k written · $1.97`). Off hides that line in every chat. Changes apply to open chats straight away."
+        },
         "argus.chat.hiddenModels": {
           "type": "array",
           "items": {

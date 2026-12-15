@@ -164,9 +164,10 @@ processes and everything they started, such as background commands. Its log is `
 - In a chat: **Rewind to here** restores files and the conversation to a message, and **Fork from here** starts a
   new chat from it. Cmd/Ctrl+F searches the transcript, folded tool output included. **Ask aside** (Cmd/Ctrl+;)
   asks a side question without adding it to the transcript. Queued messages can be edited, reordered or sent now.
-  Each reply shows its turn's cost, and code blocks and replies have copy buttons. Type `/` for the session's
-  slash commands, and paste or drop files to attach them. Type `#` to pick another session on the board; it's
-  added as `#"<name>"`, the name Claude uses to message it when it's running, or its title when it isn't.
+  Each reply shows its turn's tokens and cost (turn `argus.chat.showTurnUsage` off to hide them), and code blocks
+  and replies have copy buttons. Type `/` for the session's slash commands, and paste or drop files to attach them.
+  Type `#` to pick another session on the board; it's added as `#"<name>"`, the name Claude uses to message it when
+  it's running, or its title when it isn't.
 - Start a message with `!` to run a shell command yourself, as in Claude Code's shell mode. It runs in the chat's
   folder with your shell (Git Bash on Windows, as in Claude Code), without a permission prompt, and its output streams into the transcript. **Stop** (or Esc)
   ends it; **Background** (or Ctrl+B) lets you keep chatting while it runs. When it finishes, the command and output
@@ -402,6 +403,7 @@ See [DEVELOPING.md](DEVELOPING.md#writing-a-plugin) for the API, the manifest an
 | `argus.docker.wslDistro` | `""` | Windows only: the WSL distro whose Docker Engine runs your Compose projects, when Docker isn't on the Windows PATH. |
 | `argus.chat.askForFolder` | `false` | In a window with several workspace folders, ask which folder each new chat starts in. Off: the first folder. |
 | `argus.chat.textOnlyDefault` | `false` | Open chats in Text only view (tool calls hidden). Each chat remembers its own toggle. |
+| `argus.chat.showTurnUsage` | `true` | End each chat reply with its turn's token counts and cost. Off hides that line in every chat. |
 | `argus.chat.hiddenModels` | `[]` | Models to leave out of the chat's model picker, by name (`Haiku 4.5`) or id. A chat's current model stays listed. |
 | `argus.chat.backgroundIdleMinutes` | `60` | How long a chat with no open tab keeps its Claude process after it goes idle. `0` stops it when its turn ends. |
 | `argus.plugins.marketplaceUrl` | `https://raw.githubusercontent.com/Import-Star/argus/main/plugins/marketplace.json` | The marketplace file the Plugins tab reads. |
