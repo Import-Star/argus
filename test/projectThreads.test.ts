@@ -52,10 +52,12 @@ describe("indexProjects", () => {
   it("shows a project on the board as its conversation, in its threads busiest column", () => {
     const card = (sessionId: string, column: string) => ({ record: { sessionId }, column }) as never;
     const index = { projects: [{ project: { conversationSessionId: "c1" }, threadIds: ["t1", "t2"] }, { project: {}, threadIds: ["t3"] }], membership: new Map() } as never;
-    const threads = (columns: string[]) => () => columns.map((column) => ({ column })) as never;
+    const threads = (columns: string[]) => () => columns.map((column) => (column === "unread" ? { column: "needs-you", record: { state: "done" } } : { column, record: { state: "permission" } })) as never;
     const board = (cards: never[], columns: string[]) => boardCards(cards, index, threads(columns)).map((entry: { record: { sessionId: string }; column: string }) => [entry.record.sessionId, entry.column]);
     assert.deepEqual(board([card("c1", "idle"), card("t1", "working"), card("t3", "idle"), card("x", "idle")], ["working", "idle"]), [["c1", "working"], ["t3", "idle"], ["x", "idle"]]);
     assert.deepEqual(board([card("c1", "working")], ["needs-you", "working"]), [["c1", "needs-you"]]);
+    assert.deepEqual(board([card("c1", "idle")], ["unread"]), [["c1", "idle"]]);
+    assert.deepEqual(board([card("c1", "idle")], ["unread", "working"]), [["c1", "working"]]);
     assert.deepEqual(board([card("c1", "archived")], ["working"]), [["c1", "archived"]]);
     assert.deepEqual(board([card("t1", "working")], ["working"]), [["t1", "working"]]);
   });

@@ -73,7 +73,8 @@ export function waitingReason(card: Pick<SessionCard, "interrupted" | "record">)
 type BoardCard = Pick<SessionCard, "column"> & { record: Pick<SessionCard["record"], "sessionId"> };
 
 // The board shows a project as its conversation alone, in the busiest column any of its threads is in.
-export function boardCards<T extends BoardCard>(cards: T[], index: ProjectIndex, threadsOf: (threadIds: string[]) => Pick<SessionCard, "column">[]): T[] {
+// A finished thread you haven't opened doesn't count as needing you: its report already went to the conversation.
+export function boardCards<T extends BoardCard>(cards: T[], index: ProjectIndex, threadsOf: (threadIds: string[]) => (Pick<SessionCard, "column"> & { record: Pick<SessionCard["record"], "state"> })[]): T[] {
   const shown = new Set(cards.map((card) => card.record.sessionId));
   const hidden = new Set<string>();
   const busiest = new Map<string, "needs-you" | "working" | undefined>();
@@ -83,7 +84,7 @@ export function boardCards<T extends BoardCard>(cards: T[], index: ProjectIndex,
       continue;
     }
     threadIds.forEach((id) => hidden.add(id));
-    const columns = threadsOf(threadIds).map((thread) => thread.column);
+    const columns = threadsOf(threadIds).map((thread) => (thread.column === "needs-you" && thread.record.state === "done" ? undefined : thread.column));
     busiest.set(conversation, columns.includes("needs-you") ? "needs-you" : columns.includes("working") ? "working" : undefined);
   }
   return cards

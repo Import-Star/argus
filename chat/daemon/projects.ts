@@ -1,6 +1,5 @@
 import { randomUUID } from "crypto";
 import * as fs from "fs";
-import * as path from "path";
 import { getSessionInfo, getSessionMessages, type SDKMessageOrigin } from "@anthropic-ai/claude-agent-sdk";
 import type { OpenOptions } from "../../src/chat/daemonProtocol.ts";
 import { threadReportText, type ChatMeta, type EffortLevel, type PermissionMode } from "../../src/chat/protocol.ts";
@@ -70,8 +69,10 @@ export function sessionOptions(base: OpenOptions, sessionId: string, cwd: string
 }
 
 // A thread reports when it ends or fails a turn the project conversation started, with nothing left running; a stopped one reports at once.
-export function shouldReport(state: { reportTurn: boolean; status: string; backgroundTasks: number; turnsOpen?: number }): boolean {
-  return state.reportTurn && (state.status === "ended" || ((state.status === "idle" || state.status === "error") && state.backgroundTasks === 0 && !state.turnsOpen));
+// Idle only counts when a turn ends: background tasks reach 0 before the CLI starts the turn that reads their result.
+export function shouldReport(state: { reportTurn: boolean; status: string; backgroundTasks: number; turnsOpen?: number; turnEnded?: boolean }): boolean {
+  const done = state.status === "error" || (state.status === "idle" && state.turnEnded === true);
+  return state.reportTurn && (state.status === "ended" || (done && state.backgroundTasks === 0 && !state.turnsOpen));
 }
 
 // What the report says: the thread's last message, or why it has none.
@@ -93,9 +94,6 @@ export function reportMessage(threadId: string, title: string, body: string, thr
   }
   return { text: threadReportText(title, body.trim()), origin: { kind: "peer", from: threadId, name: title, fromMode: bypass ? "bypass" : "prompting" } };
 }
-
-// A thread's worktree sits under one of the project's folders, so it stays resumable after the daemon closes it.
-const inWorktree = (folders: string[], cwd: string): boolean => folders.some((folder) => pathKey(path.dirname(cwd)) === pathKey(path.join(folder, ".claude", "worktrees")));
 
 // What the project conversation's tools do. Threads get the conversation's own claude path, env and idle time.
 export function projectThreads(base: OpenOptions, host: ThreadHost, project: () => ArgusProject | undefined, root?: string) {
@@ -185,7 +183,8 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
         return `${threadId} is not a thread of this project. Use list_threads for the ids.`;
       }
       const live = host.live(threadId);
-      const found = live ? undefined : projectFolder([...folders, ...(thread.cwd && inWorktree(folders, thread.cwd) ? [thread.cwd] : [])], thread.cwd ?? folders[0]);
+      // A thread resumes where it started, even after that folder left the project: its transcript and work are there.
+      const found = live ? undefined : projectFolder(thread.cwd ? [thread.cwd] : folders, thread.cwd ?? folders[0]);
       if (found && "error" in found) {
         return found.error;
       }

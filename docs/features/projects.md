@@ -41,7 +41,7 @@ It is a local copy of Claude Code's cloud Projects, so a chat on this machine ca
   in Argus's background process, so they keep going when you close the window, and use your usual permission mode: a
   thread that needs approval waits under **Waiting on you**. If you update Argus while a thread nobody has opened is
   waiting on an approval with no message queued and no background task, the update stops it; otherwise the update waits; `message_thread` or opening it from the Projects tab resumes it. A
-  thread's folder must be one of the project's folders. `message_thread` says when a message was only queued because
+  new thread's folder must be one of the project's folders; a thread you message later resumes in the folder it started in, even if that folder has since been removed from the project. `message_thread` says when a message was only queued because
   the thread is working or waiting on an approval.
 - A thread reports back only for a turn the project conversation started (with `start_thread` or `message_thread`).
   When that turn ends or fails with no background task still running, Argus sends the thread's last message (or a line saying it stopped) to the conversation
@@ -80,7 +80,7 @@ The **Projects** tab in the Control Center lists your projects as pills; pick on
 The tab shows a project's chats from every VS Code window, not only the folders of this one. A chat that has no
 session record yet isn't listed. A project's buttons start a chat, edit its instructions, open its notes folder,
 pause, archive and delete it. **Settings** edits the name, goal, models, effort, permission mode and folders. Each project chat's card on the Sessions board
-carries a label with the project's name; click it to open the project conversation. The Sessions board shows a project as its conversation only: the project's threads are left off the board while the conversation's card is on it, and that card sits under Needs you when any thread needs you, or Working when any thread is working. The threads are in the Overview pane and the Projects tab. On the Sessions board, **by project** (`p`) splits
+carries a label with the project's name; click it to open the project conversation. The Sessions board shows a project as its conversation only: the project's threads are left off the board while the conversation's card is on it, and that card sits under Needs you when any thread waits on a permission prompt, question or plan, or Working when any thread is working. A finished thread you haven't opened doesn't move it, because its report already went to the conversation. The threads are in the Overview pane and the Projects tab. On the Sessions board, **by project** (`p`) splits
 the columns into one row per project, with chats outside a project under "No project". 
 
 Projects live in `~/.claude/argus/projects/<id>/`: `project.json`, `instructions.md`, `memory/` and one file per
