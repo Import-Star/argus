@@ -290,8 +290,12 @@ function collectPrs(record: SessionRecord, ...sources: unknown[]): void {
   }
 }
 
+// The tools that run shell commands. Both report output as `tool_response.stdout`; keep in step with the
+// PostToolUse matcher in HookInstaller.ts.
+const SHELL_TOOLS = new Set(["Bash", "PowerShell"]);
+
 function createdPrs(input: HookInput): string {
-  return input.tool_name === "Bash" && /\bgh\s+pr\s+create\b/.test(String(input.tool_input?.command ?? "")) ? (input.tool_response?.stdout ?? "") : "";
+  return SHELL_TOOLS.has(input.tool_name ?? "") && /\bgh\s+pr\s+create\b/.test(String(input.tool_input?.command ?? "")) ? (input.tool_response?.stdout ?? "") : "";
 }
 
 // `gh pr create` whose output was cut (e.g. piped through `tail`): note its folder and branch, which the extension
@@ -299,7 +303,7 @@ function createdPrs(input: HookInput): string {
 function notePrBranch(input: HookInput): void {
   const command = String(input.tool_input?.command ?? "");
   const match = command.match(/\bgh\s+pr\s+create\b([^;&|]*)/);
-  if (input.tool_name !== "Bash" || !match || createdPrs(input).match(PR_URL) || !fs.existsSync(path.join(DIR, `${input.session_id}.json`))) {
+  if (!SHELL_TOOLS.has(input.tool_name ?? "") || !match || createdPrs(input).match(PR_URL) || !fs.existsSync(path.join(DIR, `${input.session_id}.json`))) {
     return;
   }
   const { cwd, word } = shellContext(command, match.index ?? 0, input.cwd ?? process.cwd());
@@ -380,7 +384,7 @@ function apply(record: SessionRecord, input: HookInput, now: number): void {
       }
       record.pending = undefined;
       record.lastTool = toolCall(input.tool_name ?? "tool", input.tool_input, input.cwd ?? record.cwd);
-      // Noted here and not on PostToolUse, which Argus only hooks for Bash.
+      // Noted here and not on PostToolUse, which Argus only hooks for Bash and PowerShell.
       if (PRODUCING_TOOLS.has(input.tool_name ?? "")) {
         record.producedAt = now;
       }

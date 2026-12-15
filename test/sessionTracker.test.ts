@@ -81,6 +81,11 @@ describe("session-tracker hook", () => {
     fire({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "gh pr create --fill" }, tool_response: { stdout: "https://github.com/acme/app/pull/2\n" } });
     assert.ok((saved().producedAt as number) >= edited);
   });
+  it("links a PR opened with gh pr create from the PowerShell tool", () => {
+    fire({ hook_event_name: "UserPromptSubmit", prompt: "hi" });
+    fire({ hook_event_name: "PostToolUse", tool_name: "PowerShell", tool_input: { command: "gh pr create --fill" }, tool_response: { stdout: "https://github.com/acme/app/pull/3\r\n", stderr: "" } });
+    assert.deepEqual(saved().prs, ["https://github.com/acme/app/pull/3"]);
+  });
   it("keeps a question a question when its permission request follows", () => {
     const question = { tool_name: "AskUserQuestion", tool_input: { questions: [{ question: "Blue or green?" }] } };
     fire({ hook_event_name: "UserPromptSubmit", prompt: "hi" });
