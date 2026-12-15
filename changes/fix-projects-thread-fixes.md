@@ -1,3 +1,0 @@
-- `message_thread` resumes a closed thread in the folder it started in, even after that folder is removed from the project.
-- A thread that starts a Workflow or other background task reports when the turn that reads its result ends, not the moment the task finishes with its earlier "started" message.
-- A project's card on the Sessions board no longer stays in Needs you because a finished thread is unread; only a thread waiting on a prompt, question or plan puts it there.
