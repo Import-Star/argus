@@ -5,7 +5,7 @@ description: Use right after you open a pull request any way other than running 
 
 # Argus: link PRs to this session
 
-Argus finds PRs a session opens by watching for a `gh pr create` command, run by the session or by one of its
+Argus finds PRs a session opens by watching for a `gh pr create` command, run from the Bash or PowerShell tool by the session or by one of its
 sub-agents or workflow agents. If a script or another tool opened the PRs instead, they don't show on the session's
 card. Link them by hand with the session tracker.
 
