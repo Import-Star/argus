@@ -41,6 +41,11 @@ running there warns you first, since two processes would write to one transcript
   if Claude Code's `respondToBashCommands` setting is `false`.
 - Type `@` to add files to a message.
 - Each reply shows its turn's cost, and code blocks and replies have copy buttons.
+- Code in the chat (code blocks, edit cards and the Review pane) takes its colours from your editor theme and your
+  `editor.tokenColorCustomizations`, and changes when you switch theme. Argus reads the theme's file and picks the
+  colour for each kind of code highlight.js marks, so a few kinds, such as function calls, can differ from the
+  editor. Themes in the old `.tmTheme` format, and semantic token colours, aren't read: those get VS Code's Dark+ or
+  Light+ colours.
 - Type `/` for the session's slash commands (see [Slash commands](slash-commands.md)), and paste or drop files to
   attach them.
 - Type `#` to pick another session on the board. It's added as `#"<name>"`. For a running session that's the name
