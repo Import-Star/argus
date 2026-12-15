@@ -17,6 +17,10 @@ import { agentMessages, taskOutput } from "./tasks";
 import { shellTaskOutput } from "./usage";
 import { affectsCodeColors, editorCodeColors } from "./editorTheme";
 
+function showTurnUsage(): boolean {
+  return vscode.workspace.getConfiguration("argus.chat").get<boolean>("showTurnUsage", true);
+}
+
 export class ChatPanel implements vscode.Disposable {
   private readonly panel: vscode.WebviewPanel;
   private readonly subscriptions: vscode.Disposable[] = [];
@@ -57,6 +61,7 @@ export class ChatPanel implements vscode.Disposable {
       this.panel.onDidChangeViewState((event) => event.webviewPanel.active && this.focusEmitter.fire()),
       vscode.workspace.onDidChangeConfiguration((event) => {
         if (event.affectsConfiguration("argus.keepAwake")) this.post({ type: "keepAwake", mode: keepAwakeMode() });
+        if (event.affectsConfiguration("argus.chat.showTurnUsage")) this.post({ type: "turnUsage", show: showTurnUsage() });
         if (affectsCodeColors(event)) this.post({ type: "codeColors", colors: editorCodeColors() });
       }),
       vscode.window.onDidChangeActiveColorTheme(() => this.post({ type: "codeColors", colors: editorCodeColors() }))
@@ -184,6 +189,7 @@ export class ChatPanel implements vscode.Disposable {
     this.sendLayout();
     this.post({ type: "groups", groups: this.manager.groups() });
     this.post({ type: "keepAwake", mode: keepAwakeMode() });
+    this.post({ type: "turnUsage", show: showTurnUsage() });
     this.post({ type: "codeColors", colors: editorCodeColors() });
     this.post({ type: "rail", sessions: this.manager.rail() });
     for (const id of ids) {

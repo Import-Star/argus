@@ -4,7 +4,7 @@ import { runReplyAction, useReplyActions } from "../extensions";
 import { highlightCode, languageFor } from "../highlight";
 import { renderMarkdown } from "../markdown";
 import type { ShellRun } from "../../../src/chat/protocol";
-import { post, setUi, useSession } from "../store";
+import { post, setUi, useSession, useStore, type State } from "../store";
 import { scenarioParts, severityOf, type Severity } from "../findings";
 import { buildItems, displayPath, MAX_OUTPUT, messageUuid, searchText, textOnlyRows, turnOutputTokens, type Finding, type Item, type Row as TranscriptRow } from "../transcript";
 import { clearMatches, fillComposer, findMatches, paintMatches, revealMatch } from "../transcriptSearch";
@@ -483,9 +483,15 @@ function findItem(scroller: HTMLElement, id: string): HTMLElement | null {
   return scroller.querySelector<HTMLElement>(`[data-item="${CSS.escape(id)}"]`);
 }
 
+const selectShowTurnUsage = (state: State) => state.showTurnUsage;
+
 export function Transcript({ sessionId, compact }: { sessionId: string; compact?: boolean }) {
   const session = useSession(sessionId);
-  const items = useMemo(() => buildItems(session.messages), [session.messages]);
+  const showTurnUsage = useStore(selectShowTurnUsage);
+  const items = useMemo(() => {
+    const built = buildItems(session.messages);
+    return showTurnUsage ? built : built.filter((item) => item.kind !== "usage");
+  }, [session.messages, showTurnUsage]);
   const textOnly = session.ui.textOnly ?? session.meta?.textOnly === true;
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");

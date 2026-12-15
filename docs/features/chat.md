@@ -40,7 +40,9 @@ running there warns you first, since two processes would write to one transcript
   stops it and Ctrl+B moves it to the background. Its output goes to Claude: straight away, or with your next message
   if Claude Code's `respondToBashCommands` setting is `false`.
 - Type `@` to add files to a message.
-- Each reply shows its turn's cost, and code blocks and replies have copy buttons.
+- Each reply ends with its turn's tokens and cost, e.g. `18 in · 8.1k out · cache 3115.8k read, 10.2k written ·
+  $1.97`. The tokens are the main agent's; the cost includes subagents. Turn `argus.chat.showTurnUsage` off to hide
+  that line in every chat; open chats update straight away. Code blocks and replies have copy buttons.
 - Code in the chat (code blocks, edit cards and the Review pane) takes its colours from your editor theme and your
   `editor.tokenColorCustomizations`, and changes when you switch theme. Argus reads the theme's file and picks the
   colour for each kind of code highlight.js marks, so a few kinds, such as function calls, can differ from the

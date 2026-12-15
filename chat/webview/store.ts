@@ -56,12 +56,14 @@ export interface State {
   sessionIds: string[];
   groupId?: string;
   keepAwake: "off" | "on" | "auto";
+  // argus.chat.showTurnUsage: whether each reply ends with its turn's tokens and cost.
+  showTurnUsage: boolean;
   groups: ChatGroup[];
   rail: RailSession[];
   sessions: Record<string, SessionState>;
 }
 
-let state: State = { view: "single", sessionIds: [], keepAwake: "off", groups: [], rail: [], sessions: {} };
+let state: State = { view: "single", sessionIds: [], keepAwake: "off", showTurnUsage: true, groups: [], rail: [], sessions: {} };
 const listeners = new Set<() => void>();
 
 const CODE_COLOR_KEYS = ["plain", "keyword", "control", "function", "type", "string", "number", "comment", "variable", "regexp"] as const;
@@ -108,6 +110,9 @@ export function dispatch(message: HostMessage): void {
       return;
     case "keepAwake":
       set({ ...state, keepAwake: message.mode });
+      return;
+    case "turnUsage":
+      set({ ...state, showTurnUsage: message.show });
       return;
     case "codeColors":
       applyCodeColors(message.colors);
