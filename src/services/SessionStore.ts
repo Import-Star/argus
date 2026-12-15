@@ -38,6 +38,7 @@ export class SessionStore implements vscode.Disposable {
   private groups: CardGroup<SessionCard>[] = [];
   private prByUrl = readPrCache();
   private readonly prsLookedUp = new Set<string>();
+  private readonly branchesLookedUp = new Set<string>();
   public prsRefreshedAt?: number;
   public prsRefreshing = false;
   private watchers: fs.FSWatcher[] = [];
@@ -168,6 +169,26 @@ export class SessionStore implements vscode.Disposable {
     this.emitter.fire(this.cards);
     this.scanUsage();
     this.lookUpNewPrs(records);
+    this.lookUpPrBranches(records);
+  }
+
+  // A `gh pr create` whose output had no URL leaves its branch in `<id>.pr-branches`; the PR found goes in `<id>.prs`.
+  private lookUpPrBranches(records: SessionRecord[]): void {
+    for (const record of records) {
+      for (const line of sessionLines(record.sessionId, "pr-branches")) {
+        const key = `${record.sessionId} ${line}`;
+        if (this.branchesLookedUp.has(key)) {
+          continue;
+        }
+        this.branchesLookedUp.add(key);
+        const note = JSON.parse(line) as { dir: string; branch: string; repo?: string };
+        void this.prSync.prForBranch(note.dir, note.branch, note.repo).then((url) => {
+          if (url && !record.prs.includes(url) && !sessionLines(record.sessionId, "prs").includes(url)) {
+            fs.appendFileSync(path.join(SESSIONS_DIR, `${record.sessionId}.prs`), `${url}\n`);
+          }
+        });
+      }
+    }
   }
 
   // A PR linked since the last timed refresh gets its chip now, not on the next tick.
@@ -393,7 +414,7 @@ export class SessionStore implements vscode.Disposable {
           record.links = { ...(record.links ?? {}), kanban: record.cardId };
         }
         delete record.cardId;
-        record.prs = [...new Set([...record.prs, ...subAgentPrs(record.sessionId)])];
+        record.prs = [...new Set([...record.prs, ...sessionLines(record.sessionId, "prs")])];
         return record;
       });
   }
@@ -425,6 +446,7 @@ export class SessionStore implements vscode.Disposable {
         if (record.updatedAt < cutoff) {
           fs.rmSync(full, { force: true });
           fs.rmSync(path.join(SESSIONS_DIR, `${sessionId}.prs`), { force: true });
+          fs.rmSync(path.join(SESSIONS_DIR, `${sessionId}.pr-branches`), { force: true });
           removed.add(sessionId);
         }
       } catch {
@@ -494,11 +516,11 @@ function transcriptRefs(cards: SessionCard[]): TranscriptRef[] {
   return cards.flatMap((card) => (card.record.transcriptPath ? [{ sessionId: card.record.sessionId, transcriptPath: card.record.transcriptPath }] : []));
 }
 
-// The PRs a session's sub-agents and workflow agents opened, which the hook appends to `<id>.prs`. The part after
-// the last newline is a line still being written.
-function subAgentPrs(sessionId: string): string[] {
+// Lines the hook appends to `<id>.<suffix>`: `prs` holds PRs a session's sub-agents and workflow agents opened,
+// `pr-branches` the branches of PRs to look up. The part after the last newline is a line still being written.
+function sessionLines(sessionId: string, suffix: "prs" | "pr-branches"): string[] {
   try {
-    return fs.readFileSync(path.join(SESSIONS_DIR, `${sessionId}.prs`), "utf8").split("\n").slice(0, -1);
+    return fs.readFileSync(path.join(SESSIONS_DIR, `${sessionId}.${suffix}`), "utf8").split("\n").slice(0, -1);
   } catch {
     return [];
   }

@@ -45,7 +45,8 @@ as a text reply.
 - Cards show open PRs with their checks, review decision and unresolved review comments (`💬 2`). A
   `+ 2 merged · 1 closed` chip shows the merged and closed ones too; click it again to hide them.
   A PR that was closed as a draft shows as closed, not draft. PRs that a session's sub-agents and workflow agents
-  open with `gh pr create` show on the parent session's card too. For a PR opened some other way, ask Claude to run
+  open with `gh pr create` show on the parent session's card too. When that command's output was cut before the URL
+  (e.g. piped through `tail -1`), Argus looks the PR up from its branch with `gh pr list`. For a PR opened some other way, ask Claude to run
   `node ~/.claude/argus/session-tracker.ts set --pr <url>` (add `--session <id>` outside the session).
 - Sessions that share one Argus chat group (a chat with other agents added to it) show as one card, with a summary like
   `1 needs you · 2 working`. Opening it shows them side by side.
