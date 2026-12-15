@@ -31,7 +31,11 @@ export function telemetryConfig(packageJson: unknown): TelemetryConfig | undefin
   if (typeof key !== "string" || !key.startsWith("phc_") || typeof host !== "string" || !host.startsWith("https://")) {
     return undefined;
   }
-  return { key, host: host.replace(/\/+$/, "") };
+  let end = host.length;
+  while (end > 0 && host[end - 1] === "/") {
+    end--;
+  }
+  return { key, host: host.slice(0, end) };
 }
 
 /** Today's UTC date when no active event was sent today, else undefined. */
