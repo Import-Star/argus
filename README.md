@@ -165,9 +165,9 @@ processes and everything they started, such as background commands. Its log is `
   new chat from it. Cmd/Ctrl+F searches the transcript, folded tool output included. **Ask aside** (Cmd/Ctrl+;)
   asks a side question without adding it to the transcript. Queued messages can be edited, reordered or sent now.
   Each reply shows its turn's tokens and cost (turn `argus.chat.showTurnUsage` off to hide them), and code blocks
-  and replies have copy buttons. Type `/` for the session's slash commands, and paste or drop files to attach them.
-  Type `#` to pick another session on the board; it's added as `#"<name>"`, the name Claude uses to message it when
-  it's running, or its title when it isn't.
+  and replies have copy buttons. Code in replies and diffs takes its colours from your editor theme. Type `/` for the
+  session's slash commands, and paste or drop files to attach them. Type `#` to pick another session on the board;
+  it's added as `#"<name>"`, the name Claude uses to message it when it's running, or its title when it isn't.
 - Start a message with `!` to run a shell command yourself, as in Claude Code's shell mode. It runs in the chat's
   folder with your shell (Git Bash on Windows, as in Claude Code), without a permission prompt, and its output streams into the transcript. **Stop** (or Esc)
   ends it; **Background** (or Ctrl+B) lets you keep chatting while it runs. When it finishes, the command and output

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "preact/hooks";
 import type { Panel } from "../../src/chat/panels";
 import type { CardInfo, ChangeScope, ChatGroup, ChatMeta, FileChange, FileDiff, HostMessage, PermissionRequest, PlanUsage, ProjectOverview, QueuedMessage, RailSession,SDKMessage, ShellRun, WebviewMessage } from "../../src/chat/protocol";
 
+import type { CodeColors } from "../../src/chat/themeColors";
 import { noteArrival } from "./backgroundTasks";
 import { EMPTY_REVIEW, type ReviewState } from "./review";
 import { rewindMessages } from "./rewind";
@@ -65,6 +66,17 @@ export interface State {
 let state: State = { view: "single", sessionIds: [], keepAwake: "off", showTurnUsage: true, groups: [], rail: [], sessions: {} };
 const listeners = new Set<() => void>();
 
+const CODE_COLOR_KEYS = ["plain", "keyword", "control", "function", "type", "string", "number", "comment", "variable", "regexp"] as const;
+
+// Overrides highlight.css's Dark+/Light+ colours with the editor theme's; null puts those back.
+function applyCodeColors(colors: CodeColors | null): void {
+  for (const key of CODE_COLOR_KEYS) {
+    const color = colors?.[key];
+    if (color) document.body.style.setProperty(`--hl-${key}`, color);
+    else document.body.style.removeProperty(`--hl-${key}`);
+  }
+}
+
 function emptySession(): SessionState {
   return { messages: [], permissions: [], diffs: {}, taskOutputs: {}, agentMessages: {}, queue: [], shells: [], shellHistory: [], review: EMPTY_REVIEW, ui: { side: "details", reviewScope: "base" } };
 }
@@ -101,6 +113,9 @@ export function dispatch(message: HostMessage): void {
       return;
     case "turnUsage":
       set({ ...state, showTurnUsage: message.show });
+      return;
+    case "codeColors":
+      applyCodeColors(message.colors);
       return;
     case "groups":
       set({ ...state, groups: message.groups });
