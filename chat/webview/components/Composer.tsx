@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { ComponentChildren } from "preact";
 import { EFFORT_LEVELS, PERMISSION_MODE_CHOICES as MODES, type EffortLevel, type PermissionMode } from "../../../src/chat/protocol";
+import { hasKeys } from "../keys";
 import { post, useSession, useStore, type State } from "../store";
 import { fenceFile, fileUris, filterByName, isTextLike, MAX_TEXT_BYTES } from "./composerLogic";
 import { uriToPath } from "../sessionFiles";
@@ -121,7 +122,7 @@ export function Composer({ sessionId, compact }: { sessionId: string; compact?: 
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const focused = !compact || root.current?.contains(document.activeElement);
+      const focused = hasKeys(root.current) && (!compact || root.current?.contains(document.activeElement));
       if (focused && (event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "e" && efforts.length) {
         event.preventDefault();
         setEffort(efforts[(efforts.indexOf(meta?.effort as EffortLevel) + 1) % efforts.length]);

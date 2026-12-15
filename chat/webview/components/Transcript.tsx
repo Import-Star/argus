@@ -4,6 +4,7 @@ import { runReplyAction, useReplyActions } from "../extensions";
 import { highlightCode, languageFor } from "../highlight";
 import { renderMarkdown } from "../markdown";
 import type { ShellRun } from "../../../src/chat/protocol";
+import { hasKeys } from "../keys";
 import { post, setUi, useSession } from "../store";
 import { scenarioParts, severityOf, type Severity } from "../findings";
 import { buildItems, displayPath, MAX_OUTPUT, messageUuid, searchText, textOnlyRows, turnOutputTokens, type Finding, type Item, type Row as TranscriptRow } from "../transcript";
@@ -585,7 +586,7 @@ export function Transcript({ sessionId, compact }: { sessionId: string; compact?
       if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.altKey || event.key.toLowerCase() !== "t") {
         return;
       }
-      if (compact && !root.current?.contains(document.activeElement)) {
+      if (!hasKeys(root.current) || (compact && !root.current?.contains(document.activeElement))) {
         return;
       }
       event.preventDefault();
@@ -600,7 +601,7 @@ export function Transcript({ sessionId, compact }: { sessionId: string; compact?
       if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== "f") {
         return;
       }
-      if (compact && !root.current?.contains(document.activeElement)) {
+      if (!hasKeys(root.current) || (compact && !root.current?.contains(document.activeElement))) {
         return;
       }
       event.preventDefault();

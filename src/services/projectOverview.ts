@@ -37,7 +37,8 @@ function listNotes(dir: string): ProjectOverview["notes"] {
   return names.map((name) => ({ name, path: path.join(dir, name) }));
 }
 
-export function buildOverview(project: ArgusProject, threadCards: SessionCard[], root = PROJECTS_DIR): ProjectOverview {
+export function buildOverview(project: ArgusProject, threadCards: SessionCard[], projects: ArgusProject[], root = PROJECTS_DIR): ProjectOverview {
+  const { conversationModel, threadModel, threadEffort, threadPermissionMode, worktrees, paused, archived } = project;
   return {
     projectId: project.id,
     name: project.name,
@@ -45,6 +46,8 @@ export function buildOverview(project: ArgusProject, threadCards: SessionCard[],
     folders: project.folders,
     groups: threadGroups(threadCards),
     instructions: { path: instructionsFile(project.id, root), chars: readInstructions(project.id, root).length, max: MAX_INSTRUCTIONS },
-    notes: listNotes(notesDir(project.id, root))
+    notes: listNotes(notesDir(project.id, root)),
+    settings: { conversationModel, threadModel, threadEffort, threadPermissionMode, worktrees, paused, archived },
+    projects: projects.map(({ id, name }) => ({ id, name }))
   };
 }
