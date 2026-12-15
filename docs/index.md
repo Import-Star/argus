@@ -24,7 +24,7 @@ glance, know which ones are waiting on you, and work with them in Argus's own ch
 - **[Notifications](features/sessions-board.md#notifications)**: when a session needs permission, asks a question
   or finishes, with a button straight to it.
 - **PRs and worktrees**: each card shows the PRs and git worktrees the session made, including PRs its sub-agents
-  and workflow agents open.
+  and workflow agents open, even when the `gh pr create` output was cut before the URL.
 - **[Plan usage](features/usage-and-keep-awake.md)**: your Claude plan usage in the status bar.
 - **[Plugins](plugins/index.md)**: install official plugins, such as Memory, from the Plugins tab, or add your own Control Center tabs, card chips, archive steps and chat extensions.
 

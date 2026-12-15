@@ -13,7 +13,8 @@ card. Link them by hand with the session tracker.
 
 Run it yourself, without being asked, as soon as you open a PR any other way — for example through a skill
 (like create-pr), a script, `gh api`, an MCP tool, or a PR the user opened for this session's work.
-If you or a sub-agent ran `gh pr create` directly, skip it; Argus already has that PR.
+If you or a sub-agent ran `gh pr create` directly and its output showed the PR URL, skip it; Argus already has that
+PR. If the output didn't show the URL (it went through `tail`, `head` or `grep`), link the PR.
 
 ## Command
 
