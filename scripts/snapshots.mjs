@@ -455,7 +455,7 @@ const SCREENS = [
   { name: "details-background", ...CHAT_PAGE, fixture: "details", steps: detailsSteps, whatsNew: { file: "0.27.0-background-agents.png", clip: (page) => [page.locator(".det-section", { hasText: "Background" })] }, expect: { background: ".det-bg" } },
   { name: "overview", ...CHAT_PAGE, fixture: "overview", messages: () => [...fixture("chat").messages, ...fixture("overview").messages], steps: overviewSteps, expect: { switcher: ".hdr-title .det-pick", tabs: ".ov-tabs [role=tab]", groups: ".ov-bar ~ .det .det-section", rows: ".ov-row", chips: ".ov-chips .det-chip", resolve: ".ov-row .det-diff" } },
   { name: "overview-light", ...CHAT_PAGE, theme: "light", messages: () => [...fixture("chat").messages, ...fixture("overview").messages], fixture: "overview", expect: { rows: ".ov-row" } },
-  { name: "overview-thread", ...CHAT_PAGE, width: 1700, fixture: "overview", messages: () => [...fixture("chat").messages, ...fixture("overview").messages, ...fixture("overview-thread").messages], expect: { thread: ".chat-beside", head: ".beside-head .hdr-pill", reply: ".chat-beside .tr-text", composer: ".chat-beside .chat-composer", shown: ".ov-row.ov-shown" } },
+  { name: "overview-thread", ...CHAT_PAGE, width: 1700, fixture: "overview", messages: () => [...fixture("chat").messages, ...fixture("overview").messages, ...fixture("overview-thread").messages], whatsNew: { file: "0.28.0-projects.png", clip: (page) => [page.locator("body")] }, expect: { thread: ".chat-beside", head: ".beside-head .hdr-pill", reply: ".chat-beside .tr-text", composer: ".chat-beside .chat-composer", shown: ".ov-row.ov-shown" } },
   { name: "history", ...CHAT_PAGE, steps: historySteps, expect: { actions: ".tr-actions", usage: ".tr-usage", user: ".tr-user" } },
   { name: "history-search", ...CHAT_PAGE, messages: () => fixture("history").messages, steps: searchSteps, expect: { search: ".tr-search", count: ".tr-search-count", output: ".tr-output", thinking: ".tr-thinking-body" } },
   { name: "working", ...CHAT_PAGE, expect: { working: ".tr-working", glyph: ".tr-working-glyph", meta: ".tr-working-meta" } },
@@ -497,7 +497,7 @@ const SCREENS = [
   { name: "search", ...CHAT_PAGE, fixture: "chat", steps: argusSearchSteps, whatsNew: { file: "0.20.0-search.png", clip: (page) => [page.locator(".argus-search-box")] }, expect: { box: ".argus-search-box", groups: ".argus-search-group", rows: ".argus-search-row", selected: ".argus-search-row.selected", marks: ".argus-search mark" } },
   { name: "search-center", ...CENTER_PAGE, tab: "sessions", messages: () => fixture("board").messages, steps: argusSearchSteps, expect: { box: ".argus-search-box", rows: ".argus-search-row" } },
   { name: "search-light", ...CHAT_PAGE, theme: "light", fixture: "chat", steps: argusSearchSteps, expect: { box: ".argus-search-box" } },
-  { name: "code-colors", ...CHAT_PAGE, fixture: "code-theme", messages: withCodeColors(MOCHA), expect: { block: ".code-block pre .hljs-keyword", diff: ".tr-diff" } },
+  { name: "code-colors", ...CHAT_PAGE, fixture: "code-theme", messages: withCodeColors(MOCHA), whatsNew: { file: "0.28.0-theme-colors.png", clip: (page) => [page.locator(".tr-diff"), page.locator(".code-block")] }, expect: { block: ".code-block pre .hljs-keyword", diff: ".tr-diff" } },
   { name: "code-colors-light-default", ...CHAT_PAGE, theme: "light", fixture: "code-theme", messages: withCodeColors(null), expect: { block: ".code-block pre .hljs-keyword", diff: ".tr-diff" } }
 ];
 

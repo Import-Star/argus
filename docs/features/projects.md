@@ -45,7 +45,8 @@ It is a local copy of Claude Code's cloud Projects, so a chat on this machine ca
   the thread is working or waiting on an approval.
 - A thread reports back only for a turn the project conversation started (with `start_thread` or `message_thread`).
   When that turn ends or fails with no background task still running, Argus sends the thread's last message (or a line saying it stopped) to the conversation
-  as a report, once, and the conversation tells you what it says. Typing into a thread yourself starts a turn that
+  as a report, once, and the conversation tells you what it says. If the turn leaves a background task running, such as a Workflow, the report waits
+  for the turn that reads the task's result. Typing into a thread yourself starts a turn that
   doesn't report, and doesn't cancel a report the conversation is owed. If the conversation has been closed, Argus reopens it in the background to receive the report, so it
   works with no window open. The transcript shows a report as one line, `Report from thread "<title>"`.
   The report carries the thread's own permission class. A conversation that bypasses permissions gets a short note instead when the thread doesn't, because the SDK would hold the report with no way to release it; use `list_threads` to read the thread's last message. A thread you stop reports that it was stopped.

@@ -1,1 +1,0 @@
-- Show a Skill row in the chat as `Skill (/skill-name)`, the way you would type it, instead of `Skill skill-name`.

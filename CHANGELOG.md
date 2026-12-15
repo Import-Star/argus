@@ -2,6 +2,35 @@
 
 First public release.
 
+## 0.28.0
+
+### Highlights
+
+- **Chat code in your editor theme's colours.** Code blocks, edit cards and the Review pane in Argus chat now use
+  your editor theme's syntax colours, including `editor.tokenColorCustomizations`, and change when you switch theme.
+
+  ![A diff and a code block in Argus chat in a dark theme's colours](media/whats-new/0.28.0-theme-colors.png)
+
+- **Projects open as their conversation (alpha).** The Overview pane beside a project's conversation now holds its
+  threads, context and settings. Press a thread to open it next to the conversation in the same tab and reply there.
+
+  ![A project conversation with a thread open beside it and the Overview pane's Threads tab](media/whats-new/0.28.0-projects.png)
+
+### Changes
+
+- Colour code in Argus chat with your editor theme's syntax colours, including `editor.tokenColorCustomizations`, instead of always using Dark+ or Light+.
+- Fix un-highlighted text in chat code blocks being almost invisible on light and high-contrast light themes.
+- Show a Skill row in the chat as `Skill (/skill-name)`, the way you would type it, instead of `Skill skill-name`.
+- Add `argus.chat.showTurnUsage` to hide the token and cost line at the end of each Argus chat reply. It's on by default.
+- A project opens as its conversation: the chat's header has a project picker, and the Overview pane beside it gains a **Settings** tab with the project's name, goal, models, folders, Pause, Archive and Delete.
+- A project thread opens beside its conversation in the same tab, with its own message box, so the conversation stays on screen. Press its row again to close it, or move it to its own tab.
+- The Control Center's Projects tab is now a short list of projects with a count of each one's threads by state; its thread lists and settings form moved to the conversation's Overview pane.
+- Link a PR to its session card when the `gh pr create` output was cut before the URL, e.g. piped through `tail -1`. Argus notes the branch and looks the PR up with `gh pr list`.
+- Link PRs opened with `gh pr create` from the PowerShell tool, not only from Bash. Argus asks you to run **Argus: Set Up Session Tracking** again, which changes the PostToolUse hook in `~/.claude/settings.json` to match `Bash|PowerShell`.
+- `message_thread` resumes a closed thread in the folder it started in, even after that folder is removed from the project.
+- A thread that starts a Workflow or other background task reports when the turn that reads its result ends, not the moment the task finishes with its earlier "started" message.
+- A project's card on the Sessions board no longer stays in Needs you because a finished thread is unread; only a thread waiting on a prompt, question or plan puts it there.
+
 ## 0.27.1
 
 - Show the skill name on a Skill tool card in the chat, e.g. **Skill** `review-pr`.
