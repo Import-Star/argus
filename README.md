@@ -404,6 +404,7 @@ See [DEVELOPING.md](DEVELOPING.md#writing-a-plugin) for the API, the manifest an
 | `argus.diffReview.contextLines` | `3` | Unchanged lines shown around each change. |
 | `argus.whatsNew.showOnUpdate` | `true` | Open **What's New** once after Argus updates. |
 | `argus.usage.enabled` | `true` | Show Claude plan usage in the status bar. Turn off to stop reading the Claude Code sign-in. |
+| `argus.telemetry.enabled` | `true` | Send anonymous usage counts (see [What Argus reads and writes](#what-argus-reads-and-writes)). Off, or VS Code's `telemetry.telemetryLevel` set to `off`, sends nothing. |
 | `argus.usage.refreshMinutes` | `5` | How often Claude plan usage refreshes in the background. |
 | `argus.chat.claudePath` | `""` | Path to the `claude` executable the chat runs. Empty: `claude` on your PATH, then `~/.local/bin`, then Homebrew's folders. On Windows, `claude.exe`: a `.cmd` can't be started. |
 | `argus.docker.wslDistro` | `""` | Windows only: the WSL distro whose Docker Engine runs your Compose projects, when Docker isn't on the Windows PATH. |
@@ -449,7 +450,7 @@ archive/unarchive, open worktree in a new window) on its icons and context menu.
 
 ## What Argus reads and writes
 
-Argus is local-only. It has no telemetry.
+Argus keeps your work on this machine. Release builds send anonymous usage counts to Import Star's PostHog (EU cloud), so we can see how many people use Argus and which commands they run: an event once a day that Argus is in use, one when it is installed or updated, and one each time you run an Argus command, with that command's name. Each event carries the Argus, editor and OS versions, whether you work locally or remotely, and VS Code's random machine ID; PostHog discards your IP address and keeps no profile for you. Never file names, paths, prompts, code or session content. Nothing is sent when VS Code's `telemetry.telemetryLevel` is `off` or `argus.telemetry.enabled` is off, and a build from source never sends anything.
 
 | Path | Purpose |
 | --- | --- |
@@ -469,7 +470,7 @@ Argus is local-only. It has no telemetry.
 | `~/.claude/projects/**/subagents/agent-*.meta.json` | Claude Code's note on each sub-agent (read only): its description, type, model, worktree and branch, and whether it has finished. Read for open sessions, to show their background agents. |
 | `~/.claude/.credentials.json` | Claude Code sign-in (read only, while `argus.usage.enabled` is on, which is the default). Sent only to the Anthropic usage endpoint. |
 
-Network use: `gh` calls to GitHub for PR state, PR diffs and the PR of a branch whose `gh pr create` output had no URL, using your existing `gh` login, and the Claude plan
+Network use: the usage counts above, sent to `eu.i.posthog.com` about once a minute while there are any; `gh` calls to GitHub for PR state, PR diffs and the PR of a branch whose `gh pr create` output had no URL, using your existing `gh` login, and the Claude plan
 usage call above, and a request to `downloads.claude.ai` for the newest Claude Code version at startup and every 4
 hours. **Install or Update Claude Code** runs Anthropic's installer (claude.ai) and `claude update` in a terminal you can see, when you ask. Argus chat talks to its background process over a local socket, which makes no network calls. Signing in to Claude opens claude.ai in your browser; Claude Code, not Argus, exchanges the result for a sign-in. A chat widget may load scripts from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com or cdn.tailwindcss.com. The **Plugins** tab fetches the marketplace file (`argus.plugins.marketplaceUrl`, raw.githubusercontent.com by default) when you open it or click **Check for updates**, and downloads a plugin's archive from the URL in that file (GitHub releases for ours) when you install or update it. A plugin may make its own network calls; see its README.
 

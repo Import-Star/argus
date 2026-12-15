@@ -30,6 +30,7 @@ import { UsageStatusBar } from "./providers/UsageStatusBar";
 import { WelcomePanel } from "./providers/WelcomePanel";
 import { WhatsNewPanel } from "./providers/WhatsNewPanel";
 import { UsageService } from "./services/UsageService";
+import { flushTelemetry, registerCommand, startTelemetry } from "./services/telemetry";
 import { ArgusApi, SessionCard, SessionRecord } from "./types";
 import * as os from "os";
 import * as path from "path";
@@ -48,6 +49,8 @@ function cardOf(arg: unknown): SessionCard | undefined {
 }
 
 export function activate(context: vscode.ExtensionContext): ArgusApi {
+  // First: What's New replaces the version it saw last when it opens, further down.
+  startTelemetry(context, WhatsNewPanel.previousVersion(context));
   const prSync = new GhPrSyncService();
   const sessions = new SessionStore(prSync);
   const search = new SearchRegistry(
@@ -143,7 +146,7 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   context.subscriptions.push(new KeepAwake(sessions));
 
   const register = (command: string, handler: (...args: unknown[]) => unknown) =>
-    context.subscriptions.push(vscode.commands.registerCommand(command, handler));
+    context.subscriptions.push(registerCommand(command, handler));
 
   const applyUsageSetting = () => {
     const config = vscode.workspace.getConfiguration("argus.usage");
@@ -360,4 +363,6 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   return api;
 }
 
-export function deactivate(): void {}
+export function deactivate(): Promise<void> {
+  return flushTelemetry();
+}

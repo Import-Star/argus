@@ -89,3 +89,9 @@ Every Argus setting, as it appears in VS Code's Settings and on the Control Cent
 | Setting | Default | Description |
 | --- | --- | --- |
 | `argus.whatsNew.showOnUpdate` | `true` | Open **What's New** once after Argus updates, with the new version's release notes. **Argus: What's New** opens it any time. |
+
+## Usage counts
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `argus.telemetry.enabled` | `true` | Send anonymous usage counts to Import Star's PostHog: once a day that Argus is in use, installs and updates, and the name of each Argus command you run, with the Argus, editor and OS versions. Never file names, paths, prompts or code. Follows VS Code's `telemetry.telemetryLevel` too: when that is `off`, nothing is sent. Builds from source never send anything. |

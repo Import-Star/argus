@@ -295,6 +295,11 @@
           "default": true,
           "markdownDescription": "Show Claude plan usage in the status bar. Reads the sign-in Claude Code stores on this machine (`~/.claude/.credentials.json`, or the macOS keychain) and sends it only to Anthropic's undocumented usage endpoint (`api.anthropic.com/api/oauth/usage`). On by default; turn off to stop reading the sign-in."
         },
+        "argus.telemetry.enabled": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Send anonymous usage counts to Import Star's PostHog: once a day that Argus is in use, installs and updates, and the name of each Argus command you run, with the Argus, editor and OS versions. Never file names, paths, prompts or code. Follows VS Code's `telemetry.telemetryLevel` too: when that is `off`, nothing is sent. Builds from source never send anything."
+        },
         "argus.usage.refreshMinutes": {
           "type": "number",
           "default": 5,

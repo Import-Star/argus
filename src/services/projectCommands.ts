@@ -1,6 +1,7 @@
 import * as fs from "fs";
 import * as vscode from "vscode";
 import type { ChatLoader } from "../chat/loader";
+import { registerCommand } from "./telemetry";
 import { createProject, instructionsFile, listProjects, readProject } from "./argusProjects";
 
 async function pickProject(arg: unknown): Promise<string | undefined> {
@@ -28,7 +29,7 @@ async function editInstructions(id: string): Promise<void> {
 }
 
 export function registerProjectCommands(context: vscode.ExtensionContext, chat: ChatLoader): void {
-  const register = (command: string, handler: (arg?: unknown) => unknown) => context.subscriptions.push(vscode.commands.registerCommand(command, handler));
+  const register = (command: string, handler: (arg?: unknown) => unknown) => context.subscriptions.push(registerCommand(command, handler));
   register("argus.projects.new", async () => {
     const name = (await vscode.window.showInputBox({ prompt: "Project name", validateInput: (value) => (value.trim() ? undefined : "Enter a name") }))?.trim();
     if (!name) {
