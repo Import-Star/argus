@@ -101,7 +101,7 @@ src/services/
   TranscriptIndex.ts              reads transcripts incrementally for per-card token use and transcript search
   backgroundAgents.ts             a session's background sub-agents from Claude Code's subagents/agent-<id>.meta.json files (running, finished or stopped, worktree and branch), for card timers and the chat's Details pane
   HookInstaller.ts                edits ~/.claude/settings.json, copies the hook script
-  GhPrSyncService.ts              PR state through the gh CLI, exposed to plugins as api.prs
+  GhPrSyncService.ts              PR state through the gh CLI, exposed to plugins as api.prs; also finds the PR of a branch
   openSession.ts                  opens sessions in Argus chat
   archiveSession.ts               archive (one session or a batch) plus plugin-supplied cleanup (registerArchiveCleanup)
   chatDetails.ts                  plugin sections for the chat Details pane (registerChatDetails)

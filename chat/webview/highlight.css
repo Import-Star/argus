@@ -12,7 +12,8 @@ body {
   --hl-plain: #d4d4d4;
 }
 
-body.vscode-light {
+body.vscode-light,
+body.vscode-high-contrast-light {
   --hl-keyword: #0000ff;
   --hl-control: #af00db;
   --hl-function: #795e26;
@@ -23,6 +24,7 @@ body.vscode-light {
   --hl-variable: #001080;
   --hl-regexp: #811f3f;
   --hl-code: #0451a5;
+  --hl-plain: #000000;
 }
 
 .hljs-keyword,

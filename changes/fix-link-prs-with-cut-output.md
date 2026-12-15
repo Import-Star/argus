@@ -1,0 +1,1 @@
+- Link a PR to its session card when the `gh pr create` output was cut before the URL, e.g. piped through `tail -1`. Argus notes the branch and looks the PR up with `gh pr list`.

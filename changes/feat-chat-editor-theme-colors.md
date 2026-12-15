@@ -1,0 +1,2 @@
+- Colour code in Argus chat with your editor theme's syntax colours, including `editor.tokenColorCustomizations`, instead of always using Dark+ or Light+.
+- Fix un-highlighted text in chat code blocks being almost invisible on light and high-contrast light themes.

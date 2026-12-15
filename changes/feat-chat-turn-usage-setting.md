@@ -1,0 +1,1 @@
+- Add `argus.chat.showTurnUsage` to hide the token and cost line at the end of each Argus chat reply. It's on by default.

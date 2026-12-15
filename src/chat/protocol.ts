@@ -2,6 +2,7 @@ import type { EffortLevel, PermissionMode, SDKMessage } from "@anthropic-ai/clau
 import type { Panel, PanelKind } from "./panels";
 import type { SearchResult } from "../services/search";
 import type { BackgroundAgent } from "../types";
+import type { CodeColors } from "./themeColors";
 
 export type { EffortLevel, PermissionMode, SDKMessage };
 
@@ -239,6 +240,8 @@ export type HostMessage =
   | { type: "layout"; view: "single" | "grid"; sessionIds: string[]; groupId?: string }
   | { type: "groups"; groups: ChatGroup[] }
   | { type: "keepAwake"; mode: "off" | "on" | "auto" }
+  | { type: "turnUsage"; show: boolean }
+  | { type: "codeColors"; colors: CodeColors | null }
   | { type: "meta"; meta: ChatMeta }
   | { type: "card"; card: CardInfo }
   | { type: "rail"; sessions: RailSession[] }

@@ -1,0 +1,1 @@
+- Link PRs opened with `gh pr create` from the PowerShell tool, not only from Bash. Argus asks you to run **Argus: Set Up Session Tracking** again, which changes the PostToolUse hook in `~/.claude/settings.json` to match `Bash|PowerShell`.

@@ -431,6 +431,8 @@ async function headerSteps(page) {
 }
 
 const CHAT_PAGE = { html: "chat.html" };
+const MOCHA = { plain: "#cdd6f4", keyword: "#cba6f7", control: "#cba6f7", function: "#89b4fa", type: "#f9e2af", string: "#a6e3a1", number: "#fab387", comment: "#9399b2", variable: "#cdd6f4", regexp: "#f5c2e7" };
+const withCodeColors = (colors) => () => [{ type: "codeColors", colors }, ...fixture("code-theme").messages];
 const CENTER_PAGE = { html: "center.html" };
 
 const SCREENS = [
@@ -494,7 +496,9 @@ const SCREENS = [
   { name: "settings", ...CENTER_PAGE, tab: "settings", messages: () => [settingsMessage()], expect: { groups: ".setting-group", settings: ".setting" } },
   { name: "search", ...CHAT_PAGE, fixture: "chat", steps: argusSearchSteps, whatsNew: { file: "0.20.0-search.png", clip: (page) => [page.locator(".argus-search-box")] }, expect: { box: ".argus-search-box", groups: ".argus-search-group", rows: ".argus-search-row", selected: ".argus-search-row.selected", marks: ".argus-search mark" } },
   { name: "search-center", ...CENTER_PAGE, tab: "sessions", messages: () => fixture("board").messages, steps: argusSearchSteps, expect: { box: ".argus-search-box", rows: ".argus-search-row" } },
-  { name: "search-light", ...CHAT_PAGE, theme: "light", fixture: "chat", steps: argusSearchSteps, expect: { box: ".argus-search-box" } }
+  { name: "search-light", ...CHAT_PAGE, theme: "light", fixture: "chat", steps: argusSearchSteps, expect: { box: ".argus-search-box" } },
+  { name: "code-colors", ...CHAT_PAGE, fixture: "code-theme", messages: withCodeColors(MOCHA), expect: { block: ".code-block pre .hljs-keyword", diff: ".tr-diff" } },
+  { name: "code-colors-light-default", ...CHAT_PAGE, theme: "light", fixture: "code-theme", messages: withCodeColors(null), expect: { block: ".code-block pre .hljs-keyword", diff: ".tr-diff" } }
 ];
 
 async function shoot(browser, screen, errors) {
@@ -513,7 +517,10 @@ async function shoot(browser, screen, errors) {
     const mark = readFileSync(path.join(root, "media", "logo-mono.svg"), "utf8").replace(/<title>.*?<\/title>/s, "").replace('width="24" height="24"', 'width="16" height="16"');
     await page.evaluate((svg) => (document.querySelector(".mark").innerHTML = `<span>${svg}</span>Argus`), mark);
   }
-  if (screen.theme === "light") await page.addStyleTag({ content: LIGHT_THEME });
+  if (screen.theme === "light") {
+    await page.addStyleTag({ content: LIGHT_THEME });
+    await page.evaluate(() => document.body.classList.replace("vscode-dark", "vscode-light"));
+  }
   await page.evaluate((messages) => window.__harness.play(messages), screen.messages ? screen.messages() : data.messages);
   await screen.steps?.(page, data);
   await page.mouse.move(0, 0);

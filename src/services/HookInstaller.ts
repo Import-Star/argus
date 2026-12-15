@@ -23,7 +23,8 @@ const EVENTS: Array<{ event: string; matcher?: string }> = [
   { event: "SessionStart" },
   { event: "UserPromptSubmit" },
   { event: "PreToolUse" },
-  { event: "PostToolUse", matcher: "Bash" },
+  // The shell tools whose output the hook reads: keep in step with SHELL_TOOLS in hooks/session-tracker.ts.
+  { event: "PostToolUse", matcher: "Bash|PowerShell" },
   { event: "PermissionRequest" },
   { event: "Notification" },
   { event: "Stop" },
@@ -320,11 +321,14 @@ export interface TrackingStatus {
   settingsPath: string;
 }
 
-// Which of our events have an Argus hook in a parsed settings.json.
+// Which of our events have an Argus hook with the current matcher in a parsed settings.json. An older matcher
+// (PostToolUse on "Bash" alone) counts as not hooked, so Argus asks the user to run Set Up Session Tracking again.
 export function hookedEvents(settings: { hooks?: Record<string, HookEntry[]> }): string[] {
-  return EVENTS.map(({ event }) => event).filter((event) =>
-    (settings.hooks?.[event] ?? []).some((entry) => entry.hooks?.some((hook) => typeof hook.command === "string" && isArgusCommand(hook.command)))
-  );
+  return EVENTS.filter(({ event, matcher }) =>
+    (settings.hooks?.[event] ?? []).some(
+      (entry) => entry.matcher === matcher && entry.hooks?.some((hook) => typeof hook.command === "string" && isArgusCommand(hook.command))
+    )
+  ).map(({ event }) => event);
 }
 
 export function trackingStatus(extensionPath: string): TrackingStatus {

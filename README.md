@@ -9,7 +9,7 @@ glance, know which ones are waiting on you, and work with them in Argus's own ch
 - **Projects**: start chats that share a goal, instructions, notes and folders, and see them grouped by state.
 - **Notifications**: when a session needs permission, asks a question or finishes, with a button straight to it.
 - **PRs and worktrees**: each card shows the PRs and git worktrees the session made, including PRs its sub-agents
-  and workflow agents open.
+  and workflow agents open, even when the `gh pr create` output was cut before the URL.
 - **Diff review**: review a worktree's or PR's changes in Argus chat, comment on lines, and send the comments to
   the session.
 - **Plan usage**: your Claude plan usage in the status bar.
@@ -164,9 +164,10 @@ processes and everything they started, such as background commands. Its log is `
 - In a chat: **Rewind to here** restores files and the conversation to a message, and **Fork from here** starts a
   new chat from it. Cmd/Ctrl+F searches the transcript, folded tool output included. **Ask aside** (Cmd/Ctrl+;)
   asks a side question without adding it to the transcript. Queued messages can be edited, reordered or sent now.
-  Each reply shows its turn's cost, and code blocks and replies have copy buttons. Type `/` for the session's
-  slash commands, and paste or drop files to attach them. Type `#` to pick another session on the board; it's
-  added as `#"<name>"`, the name Claude uses to message it when it's running, or its title when it isn't.
+  Each reply shows its turn's tokens and cost (turn `argus.chat.showTurnUsage` off to hide them), and code blocks
+  and replies have copy buttons. Code in replies and diffs takes its colours from your editor theme. Type `/` for the
+  session's slash commands, and paste or drop files to attach them. Type `#` to pick another session on the board;
+  it's added as `#"<name>"`, the name Claude uses to message it when it's running, or its title when it isn't.
 - Start a message with `!` to run a shell command yourself, as in Claude Code's shell mode. It runs in the chat's
   folder with your shell (Git Bash on Windows, as in Claude Code), without a permission prompt, and its output streams into the transcript. **Stop** (or Esc)
   ends it; **Background** (or Ctrl+B) lets you keep chatting while it runs. When it finishes, the command and output
@@ -408,6 +409,7 @@ See [DEVELOPING.md](DEVELOPING.md#writing-a-plugin) for the API, the manifest an
 | `argus.docker.wslDistro` | `""` | Windows only: the WSL distro whose Docker Engine runs your Compose projects, when Docker isn't on the Windows PATH. |
 | `argus.chat.askForFolder` | `false` | In a window with several workspace folders, ask which folder each new chat starts in. Off: the first folder. |
 | `argus.chat.textOnlyDefault` | `false` | Open chats in Text only view (tool calls hidden). Each chat remembers its own toggle. |
+| `argus.chat.showTurnUsage` | `true` | End each chat reply with its turn's token counts and cost. Off hides that line in every chat. |
 | `argus.chat.hiddenModels` | `[]` | Models to leave out of the chat's model picker, by name (`Haiku 4.5`) or id. A chat's current model stays listed. |
 | `argus.chat.backgroundIdleMinutes` | `60` | How long a chat with no open tab keeps its Claude process after it goes idle. `0` stops it when its turn ends. |
 | `argus.plugins.marketplaceUrl` | `https://raw.githubusercontent.com/Import-Star/argus/main/plugins/marketplace.json` | The marketplace file the Plugins tab reads. |
@@ -456,6 +458,7 @@ Argus is local-only. It has no telemetry.
 | `~/.claude/argus/plugins/` | Plugin folders, loaded on startup. Argus also writes `argus.d.ts` and `argus-webview.d.ts` here for plugin authors. |
 | `~/.claude/argus/sessions/<id>.json` | One record per session, written by the hook on SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PermissionRequest, Notification, Stop, SubagentStart, SubagentStop and SessionEnd. It holds prompt snippets, the last assistant message and any pending tool command in plain text. Deleted `argus.sessions.retentionDays` days after the session closes. |
 | `~/.claude/argus/sessions/<id>.prs` | The URLs of PRs that a session's sub-agents and workflow agents opened, one per line. The board shows them on the session's card. Deleted with the record. |
+| `~/.claude/argus/sessions/<id>.pr-branches` | The folder and branch of each `gh pr create` whose output had no PR URL (e.g. piped through `tail`), one JSON line each. Argus looks the PR up with `gh pr list` and adds it to `<id>.prs`. Deleted with the record. |
 | `~/.claude/argus/prs.json` | The last synced state of each linked PR, so cards show it on startup before the first `gh` lookup finishes. |
 | `~/.claude/argus/projects/<id>/` | One folder per project: `project.json` (name, goal, folders, models, effort, permission mode, paused), `instructions.md`, `memory/` (notes Claude writes for the project) and `threads/<sessionId>.json` (which chats belong to it, with each chat's title, folder, model, effort and whether the project conversation started it). Instructions and notes are sent to Claude in the system prompt of the project's chats. |
 | `~/.claude/argus/chat.sock` | Local socket the chat background process listens on (macOS and Linux). Windows uses a named pipe instead. |
@@ -466,7 +469,7 @@ Argus is local-only. It has no telemetry.
 | `~/.claude/projects/**/subagents/agent-*.meta.json` | Claude Code's note on each sub-agent (read only): its description, type, model, worktree and branch, and whether it has finished. Read for open sessions, to show their background agents. |
 | `~/.claude/.credentials.json` | Claude Code sign-in (read only, while `argus.usage.enabled` is on, which is the default). Sent only to the Anthropic usage endpoint. |
 
-Network use: `gh` calls to GitHub for PR state and PR diffs, using your existing `gh` login, and the Claude plan
+Network use: `gh` calls to GitHub for PR state, PR diffs and the PR of a branch whose `gh pr create` output had no URL, using your existing `gh` login, and the Claude plan
 usage call above, and a request to `downloads.claude.ai` for the newest Claude Code version at startup and every 4
 hours. **Install or Update Claude Code** runs Anthropic's installer (claude.ai) and `claude update` in a terminal you can see, when you ask. Argus chat talks to its background process over a local socket, which makes no network calls. Signing in to Claude opens claude.ai in your browser; Claude Code, not Argus, exchanges the result for a sign-in. A chat widget may load scripts from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com or cdn.tailwindcss.com. The **Plugins** tab fetches the marketplace file (`argus.plugins.marketplaceUrl`, raw.githubusercontent.com by default) when you open it or click **Check for updates**, and downloads a plugin's archive from the URL in that file (GitHub releases for ours) when you install or update it. A plugin may make its own network calls; see its README.
 

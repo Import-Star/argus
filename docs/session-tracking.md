@@ -7,7 +7,7 @@ nav_order: 3
 
 Argus learns about sessions through [Claude Code hooks](https://code.claude.com/docs/en/hooks). **Argus: Set Up
 Session Tracking** adds a hook for each of these events to `~/.claude/settings.json`: SessionStart,
-UserPromptSubmit, PreToolUse, PostToolUse (Bash), PermissionRequest, Notification, Stop, SubagentStart,
+UserPromptSubmit, PreToolUse, PostToolUse (Bash and PowerShell), PermissionRequest, Notification, Stop, SubagentStart,
 SubagentStop and SessionEnd. A `.bak` copy of the settings file is written first.
 
 Each hook runs `~/.claude/argus/session-tracker.ts` with Node 24, which writes the session's state to
