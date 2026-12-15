@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as vscode from "vscode";
 import type { ChatLoader } from "../chat/loader";
-import { EFFORT_LEVELS, PERMISSION_MODE_CHOICES, type ProjectOverview } from "../chat/protocol";
+import { EFFORT_LEVELS, PERMISSION_MODE_CHOICES, type ProjectAction, type ProjectOverview } from "../chat/protocol";
 import { ArgusTab, SessionCard, SessionChip, TabHandle } from "../types";
 import { SessionChipsRegistry } from "../api";
 import { ArchiveCleanupRegistry, archiveManyWithCleanup } from "../services/archiveSession";
@@ -10,27 +10,12 @@ import { buildOverview, threadGroups } from "../services/projectOverview";
 import { boardCards, indexProjects, ProjectIndex } from "../services/projectThreads";
 import { SessionStore } from "../services/SessionStore";
 
-type FromWebview =
-  | { type: "ready" }
-  | { type: "newProject" }
-  | { type: "openConversation"; id: string }
-  | { type: "newChat"; id: string }
-  | { type: "editInstructions"; id: string }
-  | { type: "openNotes"; id: string }
-  | { type: "archiveProject"; id: string; archived: boolean }
-  | { type: "saveProject"; id: string; fields: Record<string, unknown> }
-  | { type: "setWorktrees"; id: string; on: boolean }
-  | { type: "setPaused"; id: string; paused: boolean }
-  | { type: "deleteProject"; id: string }
-  | { type: "addFolder"; id: string }
-  | { type: "removeFolder"; id: string; folder: string }
-  | { type: "archiveThread"; sessionId: string }
-  | { type: "unarchiveThread"; sessionId: string };
+type FromWebview = { type: "ready" } | ProjectAction;
 
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 
-// Lists every project on this machine with its threads grouped by state. Threads come from the project's own files,
-// not the board, so they show whichever VS Code window they belong to.
+// Lists every project on this machine with a count of its threads by state. Threads come from the project's own
+// files, not the board, so they count whichever VS Code window they belong to.
 export function createProjectsTab(
   extensionUri: vscode.Uri,
   sessions: SessionStore,
@@ -45,14 +30,13 @@ export function createProjectsTab(
   overviewFor(sessionId: string): ProjectOverview | undefined;
   onDidChangeOverview: vscode.Event<void>;
   setThreadArchived(sessionId: string, archived: boolean): Promise<void>;
-  openSettings(projectId: string): Promise<void>;
+  act(action: ProjectAction): Promise<void>;
   disposables: vscode.Disposable[];
 } {
   let handle: TabHandle | undefined;
   const enabled = () => vscode.workspace.getConfiguration("argus").get("projects.enabled", false);
   const load = (): ProjectIndex => (enabled() ? indexProjects() : { projects: [], membership: new Map() });
   let index = load();
-  let pendingSelect: { id: string; at: number } | undefined;
   const overviewChanged = new vscode.EventEmitter<void>();
 
   const overviewFor = (sessionId: string): ProjectOverview | undefined => {
@@ -60,7 +44,8 @@ export function createProjectsTab(
     if (member?.role !== "conversation") {
       return undefined;
     }
-    return buildOverview(member.project, sessions.cardsFor(index.projects.find((entry) => entry.project.id === member.project.id)?.threadIds ?? []));
+    const others = index.projects.map((entry) => entry.project).filter((project) => !project.archived || project.id === member.project.id);
+    return buildOverview(member.project, sessions.cardsFor(index.projects.find((entry) => entry.project.id === member.project.id)?.threadIds ?? []), others);
   };
 
   const setThreadArchived = async (sessionId: string, archived: boolean) => {
@@ -77,28 +62,15 @@ export function createProjectsTab(
   };
 
   const push = () => {
-    const cards = new Map(sessions.cardsFor(index.membership.keys()).map((card) => [card.record.sessionId, card]));
-    const projects = index.projects.map(({ project, threadIds }) => {
-      const conversation = project.conversationSessionId ? cards.get(project.conversationSessionId) : undefined;
-      const threads = threadIds.flatMap((id) => cards.get(id) ?? []);
-      return {
-        id: project.id,
-        name: project.name,
-        goal: project.goal,
-        folders: project.folders,
-        conversationModel: project.conversationModel,
-        threadModel: project.threadModel,
-        threadEffort: project.threadEffort,
-        threadPermissionMode: project.threadPermissionMode,
-        conversationSessionId: conversation?.record.sessionId,
-        worktrees: project.worktrees,
-        paused: project.paused,
-        archived: project.archived,
-        notes: notesDir(project.id),
-        groups: threadGroups(threads)
-      };
-    });
-    handle?.post({ type: "projects", projects, efforts: EFFORT_LEVELS, modes: PERMISSION_MODE_CHOICES });
+    const projects = index.projects.map(({ project, threadIds }) => ({
+      id: project.id,
+      name: project.name,
+      goal: project.goal,
+      paused: project.paused,
+      archived: project.archived,
+      counts: threadGroups(sessions.cardsFor(threadIds)).map((group) => ({ id: group.id, label: group.label, count: group.threads.length }))
+    }));
+    handle?.post({ type: "projects", projects });
   };
 
   const chipHandle = chips.register((card): SessionChip[] | undefined => {
@@ -138,6 +110,80 @@ export function createProjectsTab(
     return known && readProject(known.project.id);
   };
 
+  const act = async (msg: ProjectAction): Promise<void> => {
+    if (msg.type === "newProject") {
+      await vscode.commands.executeCommand("argus.projects.new");
+      return;
+    }
+    const project = projectOf(msg.id);
+    if (!project) {
+      return;
+    }
+    switch (msg.type) {
+      case "openConversation":
+        await vscode.commands.executeCommand("argus.projects.openConversation", project.id);
+        return;
+      case "newChat":
+        await vscode.commands.executeCommand("argus.projects.newChat", project.id);
+        return;
+      case "editInstructions":
+        await vscode.commands.executeCommand("argus.projects.editInstructions", project.id);
+        return;
+      case "openNotes":
+        await vscode.env.openExternal(vscode.Uri.file(notesDir(project.id)));
+        return;
+      case "archiveProject":
+        writeProject({ ...project, archived: msg.archived === true });
+        return;
+      case "setWorktrees":
+        writeProject({ ...project, worktrees: msg.on === true });
+        return;
+      case "setPaused": {
+        const paused = msg.paused === true;
+        writeProject({ ...project, paused });
+        if (paused) {
+          const working = sessions.cardsFor(index.projects.find((entry) => entry.project.id === project.id)?.threadIds ?? []).filter((card) => card.column === "working");
+          await Promise.all(working.map((card) => chat.host?.interruptSession(card.record.sessionId)));
+        }
+        return;
+      }
+      case "deleteProject": {
+        const choice = await vscode.window.showWarningMessage(`Delete project ${project.name}?`, { modal: true, detail: "This removes its instructions, notes and thread list from this machine. Its chats stay as ordinary chats." }, "Delete");
+        if (choice === "Delete") {
+          fs.rmSync(projectDir(project.id), { recursive: true, force: true });
+          reload();
+        }
+        return;
+      }
+      case "saveProject": {
+        const { name, goal, conversationModel, threadModel, threadEffort, threadPermissionMode } = msg.fields ?? {};
+        writeProject({
+          ...project,
+          name: text(name) || project.name,
+          goal: text(goal),
+          conversationModel: text(conversationModel) || undefined,
+          threadModel: text(threadModel) || undefined,
+          threadEffort: EFFORT_LEVELS.find((level) => level === text(threadEffort)),
+          threadPermissionMode: PERMISSION_MODE_CHOICES.find((mode) => mode.value === text(threadPermissionMode))?.value
+        });
+        return;
+      }
+      case "addFolder": {
+        const picked = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: true, openLabel: "Add Project Folders" });
+        const added = (picked ?? []).map((folder) => folder.fsPath).filter((folder) => !project.folders.includes(folder));
+        if (added.length > 0) {
+          writeProject({ ...project, folders: [...project.folders, ...added] });
+        }
+        return;
+      }
+      case "removeFolder":
+        writeProject({ ...project, folders: project.folders.filter((folder) => folder !== msg.folder) });
+        return;
+      default:
+        return;
+    }
+  };
+
   const tab: ArgusTab = {
     id: "projects",
     title: "Projects",
@@ -148,87 +194,9 @@ export function createProjectsTab(
       const msg = message as FromWebview;
       if (msg.type === "ready") {
         reload();
-        if (pendingSelect && Date.now() - pendingSelect.at < 10_000) {
-          handle?.post({ type: "select", id: pendingSelect.id });
-        }
-        pendingSelect = undefined;
         return;
       }
-      if (msg.type === "newProject") {
-        await vscode.commands.executeCommand("argus.projects.new");
-        return;
-      }
-      if (msg.type === "archiveThread" || msg.type === "unarchiveThread") {
-        await setThreadArchived(msg.sessionId, msg.type === "archiveThread");
-        return;
-      }
-      const project = projectOf((msg as { id?: unknown }).id);
-      if (!project) {
-        return;
-      }
-      switch (msg.type) {
-        case "openConversation":
-          await vscode.commands.executeCommand("argus.projects.openConversation", project.id);
-          return;
-        case "newChat":
-          await vscode.commands.executeCommand("argus.projects.newChat", project.id);
-          return;
-        case "editInstructions":
-          await vscode.commands.executeCommand("argus.projects.editInstructions", project.id);
-          return;
-        case "openNotes":
-          await vscode.env.openExternal(vscode.Uri.file(notesDir(project.id)));
-          return;
-        case "archiveProject":
-          writeProject({ ...project, archived: msg.archived === true });
-          return;
-        case "setWorktrees":
-          writeProject({ ...project, worktrees: msg.on === true });
-          return;
-        case "setPaused": {
-          const paused = msg.paused === true;
-          writeProject({ ...project, paused });
-          if (paused) {
-            const working = sessions.cardsFor(index.projects.find((entry) => entry.project.id === project.id)?.threadIds ?? []).filter((card) => card.column === "working");
-            await Promise.all(working.map((card) => chat.host?.interruptSession(card.record.sessionId)));
-          }
-          return;
-        }
-        case "deleteProject": {
-          const choice = await vscode.window.showWarningMessage(`Delete project ${project.name}?`, { modal: true, detail: "This removes its instructions, notes and thread list from this machine. Its chats stay as ordinary chats." }, "Delete");
-          if (choice === "Delete") {
-            fs.rmSync(projectDir(project.id), { recursive: true, force: true });
-            reload();
-          }
-          return;
-        }
-        case "saveProject": {
-          const { name, goal, conversationModel, threadModel, threadEffort, threadPermissionMode } = msg.fields ?? {};
-          writeProject({
-            ...project,
-            name: text(name) || project.name,
-            goal: text(goal),
-            conversationModel: text(conversationModel) || undefined,
-            threadModel: text(threadModel) || undefined,
-            threadEffort: EFFORT_LEVELS.find((level) => level === text(threadEffort)),
-            threadPermissionMode: PERMISSION_MODE_CHOICES.find((mode) => mode.value === text(threadPermissionMode))?.value
-          });
-          return;
-        }
-        case "addFolder": {
-          const picked = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: true, openLabel: "Add Project Folders" });
-          const added = (picked ?? []).map((folder) => folder.fsPath).filter((folder) => !project.folders.includes(folder));
-          if (added.length > 0) {
-            writeProject({ ...project, folders: [...project.folders, ...added] });
-          }
-          return;
-        }
-        case "removeFolder":
-          writeProject({ ...project, folders: project.folders.filter((folder) => folder !== msg.folder) });
-          return;
-        default:
-          return;
-      }
+      await act(msg);
     }
   };
 
@@ -242,11 +210,7 @@ export function createProjectsTab(
     overviewFor,
     onDidChangeOverview: overviewChanged.event,
     setThreadArchived,
-    openSettings: async (projectId) => {
-      pendingSelect = { id: projectId, at: Date.now() };
-      await vscode.commands.executeCommand("argus.openControlCenter", "projects");
-      handle?.post({ type: "select", id: projectId });
-    },
+    act,
     disposables
   };
 }

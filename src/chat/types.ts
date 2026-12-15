@@ -4,7 +4,7 @@ import type { ArgusChatExtension, SessionCard, SessionRecord } from "../types";
 import type { ComposeProject } from "../services/composeStacks";
 import type { LiveChat } from "../services/sessionColumn";
 import type { ChatPluginSection } from "../services/chatDetails";
-import type { PermissionDecision, PermissionRequest, PlanUsage, ProjectOverview } from "./protocol";
+import type { PermissionDecision, PermissionRequest, PlanUsage, ProjectAction, ProjectOverview } from "./protocol";
 import type { SearchRegistry } from "../services/search";
 
 export interface ChatDeps {
@@ -27,7 +27,7 @@ export interface ChatDeps {
   projectOverview(sessionId: string): ProjectOverview | undefined;
   onDidChangeProjectOverview: vscode.Event<unknown>;
   setThreadArchived(sessionId: string, archived: boolean): Promise<void>;
-  openProjectSettings(projectId: string): Promise<void>;
+  projectAction(action: ProjectAction): Promise<void>;
   composeProjects(record: SessionRecord): ComposeProject[];
   onDidChangeCompose: vscode.Event<unknown>;
   // Plugin scripts for the chat webview (ArgusApi.registerChatExtension).

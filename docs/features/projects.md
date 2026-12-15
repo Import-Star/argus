@@ -21,7 +21,7 @@ It is a local copy of Claude Code's cloud Projects, so a chat on this machine ca
   chat in the project should know as a note in the project's `memory` folder. Writing there doesn't ask for
   approval. Claude Code's own `CLAUDE.md` and memory still apply as usual.
 - Changing the instructions changes new chats only. A chat that has already started may pick the changes up when its process restarts or the chat compacts.
-- A project's thread model, effort and permission mode can be set in the Projects tab's **Settings** or in
+- A project's thread model, effort and permission mode can be set in the conversation's **Settings** tab or in
   `project.json` as `threadModel`, `threadEffort` (`low`, `medium`, `high`, `xhigh` or `max`) and
   `threadPermissionMode` (`default`, `acceptEdits`, `plan` or `auto`, the modes the chat's permission picker offers).
   New chats in the project and the threads its conversation starts use them. Unset ones follow your usual
@@ -40,7 +40,7 @@ It is a local copy of Claude Code's cloud Projects, so a chat on this machine ca
   take a task and it starts a thread for it. These tools run without asking, and only this chat has them. Threads run
   in Argus's background process, so they keep going when you close the window, and use your usual permission mode: a
   thread that needs approval waits under **Waiting on you**. If you update Argus while a thread nobody has opened is
-  waiting on an approval with no message queued and no background task, the update stops it; otherwise the update waits; `message_thread` or opening it from the Projects tab resumes it. A
+  waiting on an approval with no message queued and no background task, the update stops it; otherwise the update waits; `message_thread` or opening it from the Overview pane resumes it. A
   new thread's folder must be one of the project's folders; a thread you message later resumes in the folder it started in, even if that folder has since been removed from the project. `message_thread` says when a message was only queued because
   the thread is working or waiting on an approval.
 - A thread reports back only for a turn the project conversation started (with `start_thread` or `message_thread`).
@@ -49,19 +49,19 @@ It is a local copy of Claude Code's cloud Projects, so a chat on this machine ca
   doesn't report, and doesn't cancel a report the conversation is owed. If the conversation has been closed, Argus reopens it in the background to receive the report, so it
   works with no window open. The transcript shows a report as one line, `Report from thread "<title>"`.
   The report carries the thread's own permission class. A conversation that bypasses permissions gets a short note instead when the thread doesn't, because the SDK would hold the report with no way to release it; use `list_threads` to read the thread's last message. A thread you stop reports that it was stopped.
-- **Worktree per thread** (a switch in the Projects tab's **Settings**, `worktrees` in `project.json`, off by default):
+- **Worktree per thread** (a switch in the conversation's **Settings** tab, `worktrees` in `project.json`, off by default):
   `start_thread` first runs `git worktree add` in the thread's folder, on a new `argus/<title>` branch from its current
   commit at `<folder>/.claude/worktrees/<title>`, and starts the thread there. A repeated title, or two threads started at once with the same title, gets a number. Argus
   adds `.claude/worktrees/` to the repo's `.git/info/exclude`, so the main checkout stays clean. If the folder isn't the
   top level of a git repo, or git fails, the tool returns an error and starts no thread; if the thread then fails to
   open, its worktree and branch are removed. Archiving the chat offers to
   remove the worktree as for any session. Setup a fresh checkout needs (installs, env files) belongs in the project's instructions.
-- **Pause** (a button in the Projects tab, `paused` in `project.json`) stops the project's threads without losing
-  anything. While paused, `start_thread` and `message_thread` return an error, **New Chat in Project** and the tab's
+- **Pause** (a button in the conversation's **Settings** tab, `paused` in `project.json`) stops the project's threads without losing
+  anything. While paused, `start_thread` and `message_thread` return an error, **New Chat in Project** and the Settings tab's
   **New chat** refuse with a message, working threads are interrupted, and reports are not sent: a report a thread
   owes stays owed and goes out when the thread's next turn ends after you **Resume**, while the report of a thread
-  that was stopped is dropped. The tab shows **Paused** beside the project's name.
-- **Delete** in the Projects tab asks first, then removes the project's folder under `~/.claude/argus/projects`:
+  that was stopped is dropped. The conversation's header and the Projects tab show it as paused.
+- **Delete** in the conversation's **Settings** tab asks first, then removes the project's folder under `~/.claude/argus/projects`:
   its instructions, notes and thread list. Its chats stay as ordinary chats. **Archive** hides a project instead.
 - A thread in **Idle** for more than a week shows under **Resolved**. Nothing is written: it moves back to Idle on its
   next activity.
@@ -69,18 +69,19 @@ It is a local copy of Claude Code's cloud Projects, so a chat on this machine ca
   notification as any session, with a button that opens it, when the thread's folder is in the window's session scope.
 - A fork of a project chat stays in the project. A chat that isn't in a project behaves as before.
 
-## Projects tab
+## The project's page
 
-The **Projects** tab in the Control Center lists your projects as pills; pick one to open its project conversation and see its chats grouped by state:
+A project opens as its conversation: the chat is the project's page, and the **Overview** pane beside it holds the
+threads, the context and the settings. The chat's header shows the project's name as a picker. Pick another project
+there to open its conversation, or **New project…** to create one.
 
-- **Ready for review**: an open PR is linked and nothing else needs you.
-- **Waiting on you**: a permission, a question, an unread finished reply or an interrupted chat. The row says which.
-- **Working**, **Idle**, and **Resolved** (archived on the board, or idle for more than a week; **resolve** archives a chat, **unarchive** brings it back).
+The **Projects** tab in the Control Center is a short list: one row per project with its goal and a count of its
+threads by state, and **paused** or **archived** when it is. Press a row to open that project's conversation. A row
+is marked when a thread is waiting on you. **New project** creates one, and **Show archived** lists the archived
+ones. The counts cover a project's chats from every VS Code window, not only the folders of this one.
 
-The tab shows a project's chats from every VS Code window, not only the folders of this one. A chat that has no
-session record yet isn't listed. A project's buttons start a chat, edit its instructions, open its notes folder,
-pause, archive and delete it. **Settings** edits the name, goal, models, effort, permission mode and folders. Each project chat's card on the Sessions board
-carries a label with the project's name; click it to open the project conversation. The Sessions board shows a project as its conversation only: the project's threads are left off the board while the conversation's card is on it, and that card sits under Needs you when any thread waits on a permission prompt, question or plan, or Working when any thread is working. A finished thread you haven't opened doesn't move it, because its report already went to the conversation. The threads are in the Overview pane and the Projects tab. On the Sessions board, **by project** (`p`) splits
+Each project chat's card on the Sessions board
+carries a label with the project's name; click it to open the project conversation. The Sessions board shows a project as its conversation only: the project's threads are left off the board while the conversation's card is on it, and that card sits under Needs you when any thread waits on a permission prompt, question or plan, or Working when any thread is working. A finished thread you haven't opened doesn't move it, because its report already went to the conversation. The threads are in the Overview pane. On the Sessions board, **by project** (`p`) splits
 the columns into one row per project, with chats outside a project under "No project". 
 
 Projects live in `~/.claude/argus/projects/<id>/`: `project.json`, `instructions.md`, `memory/` and one file per
@@ -88,10 +89,25 @@ chat in `threads/`. The goal, instructions and notes index are sent to Claude in
 
 ## Overview pane
 
-The project conversation's side pane is an **Overview** with three tabs; **Threads** is the default. Other chats keep the usual Details pane.
+The project conversation's side pane is an **Overview** with four tabs; **Threads** is the default. Other chats keep the usual Details pane.
 
-- **Threads**: every thread under the same groups as the Projects tab (including the week-idle rule), with a count per group. A row shows the title, what it is waiting on or its last message, the folder or worktree, its PRs with their state, and its age. Press a row to open the thread; **resolve** archives it and **unarchive** brings it back. With no threads it says Claude starts them when you hand it work.
-- **Context**: the goal, the project's folders, `instructions.md` with its length out of the 16,000 characters that reach Claude, and the notes in the project's `memory` folder (`MEMORY.md` first). Press the instructions or a note to open it in the editor. **Project settings** opens the Projects tab on this project with Settings open.
+- **Threads**: every thread grouped by state, with a count per group:
+  - **Ready for review**: an open PR is linked and nothing else needs you.
+  - **Waiting on you**: a permission, a question, an unread finished reply or an interrupted chat. The row says which.
+  - **Working**, **Idle**, and **Resolved** (archived on the board, or idle for more than a week; **resolve** archives a chat, **unarchive** brings it back).
+
+  A row shows the title, what it is waiting on or its last message, the folder or worktree, its PRs with their state, and its age. A chat that has no session record yet isn't listed. With no threads it says Claude starts them when you hand it work.
+- **Context**: the goal, the project's folders, `instructions.md` with its length out of the 16,000 characters that reach Claude, and the notes in the project's `memory` folder (`MEMORY.md` first). Press the instructions or a note to open it in the editor.
+- **Settings**: the name, goal, conversation model, and the model, effort and permission mode threads start with; **Save** writes them. Below are the folders (**Add folder**, **remove**), **Worktree per thread**, **Edit instructions**, **Open notes**, and the project's **New chat**, **Pause**, **Archive** and **Delete**.
 - **Details**: the usual [Details pane](chat.md#details-pane).
+
+### A thread opens beside the conversation
+
+Press a thread's row and it opens in the same tab, between the conversation and the Overview pane, so the
+conversation stays on screen. It has its own message box, permission prompts and **Stop**. Press another row to
+swap threads, the same row or **Close thread** to close it, or **Open in its own tab** to move it to a tab of its
+own. Keyboard shortcuts (search, Text only, effort) go to whichever of the two chats holds the focus. In a window
+under 1100px wide the Overview pane hides while a thread is open. When the conversation is one tile of a chat grid,
+a thread opens in its own tab instead.
 
 The pane updates when a thread changes state and when the project, its instructions or its notes change on disk.

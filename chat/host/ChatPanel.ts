@@ -110,9 +110,10 @@ export class ChatPanel implements vscode.Disposable {
     return this.ready ? this.sendAll(added) : this.whenReady;
   }
 
-  public postOverview(sessionId: string): void {
+  // `clear` also tells a chat whose project was deleted that it has no overview any more.
+  public postOverview(sessionId: string, clear = false): void {
     const overview = this.manager.overview(sessionId);
-    if (overview) {
+    if (overview || clear) {
       this.post({ type: "overview", sessionId, overview });
     }
   }
@@ -264,8 +265,17 @@ export class ChatPanel implements vscode.Disposable {
       await this.manager.setThreadArchived(message.threadId, message.archived);
       return;
     }
-    if (message.type === "openProjectSettings") {
-      await this.manager.openProjectSettings(message.projectId);
+    if (message.type === "projectAction") {
+      await this.manager.projectAction(message.action);
+      return;
+    }
+    if (message.type === "showBeside") {
+      // Only a conversation in its own tab has room beside it; in a grid the thread opens in its own tab.
+      if (this.view === "single" && message.sessionId === this.ids[0]) {
+        await this.manager.showBeside(this, message.threadId);
+      } else if (message.threadId) {
+        await this.manager.open(message.threadId);
+      }
       return;
     }
     if (message.type === "grid") {

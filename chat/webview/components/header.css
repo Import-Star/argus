@@ -212,3 +212,8 @@ button.hdr-icon:not(.hdr-rename):hover,
 button.ghost.grid-icon:hover {
   border-color: var(--accent);
 }
+
+.hdr-title .det-pick {
+  max-width: 100%;
+  height: 26px;
+}

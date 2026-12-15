@@ -104,7 +104,7 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
     }
     return found;
   };
-  const PAUSED = "This project is paused, so no thread can be started or messaged. Tell the user; they resume it in the Projects tab.";
+  const PAUSED = "This project is paused, so no thread can be started or messaged. Tell the user; they resume it in the conversation's Settings tab.";
 
   const open = (sessionId: string, cwd: string, resume: boolean, fields: Pick<OpenOptions, "title" | "model" | "effort" | "permissionMode">): ThreadSession => host.open(sessionOptions(base, sessionId, cwd, resume, fields));
 

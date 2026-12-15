@@ -28,7 +28,7 @@ export interface SessionUi {
   agentConversation?: string;
   textOnly?: boolean;
   draft?: string;
-  overviewTab?: "threads" | "context" | "details";
+  overviewTab?: "threads" | "context" | "settings" | "details";
 }
 
 export interface SessionState {

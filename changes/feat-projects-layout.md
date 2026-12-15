@@ -1,0 +1,3 @@
+- A project opens as its conversation: the chat's header has a project picker, and the Overview pane beside it gains a **Settings** tab with the project's name, goal, models, folders, Pause, Archive and Delete.
+- A project thread opens beside its conversation in the same tab, with its own message box, so the conversation stays on screen. Press its row again to close it, or move it to its own tab.
+- The Control Center's Projects tab is now a short list of projects with a count of each one's threads by state; its thread lists and settings form moved to the conversation's Overview pane.

@@ -9,7 +9,7 @@ import type { NewChatOptions } from "../../src/types";
 import type { LiveChat } from "../../src/services/sessionColumn";
 import { membersOf } from "../../src/services/sessionGroups";
 import type { NewAgentRequest } from "../../src/chat/daemonProtocol";
-import type { CardInfo, ChatGroup, ChatStatus, EffortLevel, PermissionDecision, PermissionMode, PermissionRequest, PlanUsage, ProjectOverview, RailSession } from "../../src/chat/protocol";
+import type { CardInfo, ChatGroup, ChatStatus, EffortLevel, PermissionDecision, PermissionMode, PermissionRequest, PlanUsage, ProjectAction, ProjectOverview, RailSession } from "../../src/chat/protocol";
 import { findClaude } from "../../src/services/claudeCli";
 import { configuredClaude, promptMissingClaude } from "../../src/services/claudeSetup";
 import { readClaudeSettings } from "../../src/services/claudeSettings";
@@ -105,6 +105,8 @@ export class ChatManager implements vscode.Disposable {
     for (const panel of [...this.panels]) {
       if (panel.view === "single" && panel.sessionIds[0] === sessionId) {
         panel.dispose();
+      } else if (panel.view === "single" && panel.sessionIds.includes(sessionId)) {
+        void this.showBeside(panel);
       } else if (panel.sessionIds.includes(sessionId)) {
         void this.leaveGrid(panel, sessionId);
       }
@@ -356,7 +358,7 @@ export class ChatManager implements vscode.Disposable {
       return;
     }
     if (project.paused) {
-      void vscode.window.showWarningMessage(`Argus: project ${project.name} is paused. Resume it in the Projects tab to start a chat.`);
+      void vscode.window.showWarningMessage(`Argus: project ${project.name} is paused. Resume it in its conversation's Settings tab to start a chat.`);
       return;
     }
     const cwd = project.folders[0] ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? os.homedir();
@@ -665,8 +667,21 @@ export class ChatManager implements vscode.Disposable {
     return this.deps.setThreadArchived(threadId, archived);
   }
 
-  public openProjectSettings(projectId: string): Promise<void> {
-    return this.deps.openProjectSettings(projectId);
+  public projectAction(action: ProjectAction): Promise<void> {
+    return this.deps.projectAction(action);
+  }
+
+  // A project thread opens beside its conversation, in the conversation's tab; no thread closes the one shown.
+  public async showBeside(panel: ChatPanel, threadId?: string): Promise<void> {
+    const thread = threadId ? await this.resume(threadId) : undefined;
+    if (threadId && !thread) {
+      return;
+    }
+    if (thread) {
+      this.deps.markRead(thread.sessionId);
+    }
+    await panel.setSessions([panel.sessionIds[0], ...(thread ? [thread.sessionId] : [])], panel.groupId);
+    this.closeUnused();
   }
 
   public async findFiles(cwd: string, query: string): Promise<string[]> {
@@ -874,7 +889,7 @@ export class ChatManager implements vscode.Disposable {
 
   private broadcastOverview(): void {
     for (const panel of this.panels) {
-      panel.sessionIds.forEach((sessionId) => panel.postOverview(sessionId));
+      panel.sessionIds.forEach((sessionId) => panel.postOverview(sessionId, true));
     }
   }
 

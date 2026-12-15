@@ -176,17 +176,29 @@ async function detailsSteps(page) {
 }
 
 async function projectsSteps(page) {
-  await page.locator(".pj-settings summary").click();
+  await page.locator(".pj-row", { hasText: "Acme Docs" }).click();
+  const posted = await page.evaluate(() => window.__posted.filter((message) => message.type === "tab").map((message) => message.message));
+  if (JSON.stringify(posted) !== JSON.stringify([{ type: "ready" }, { type: "openConversation", id: "acme-docs" }])) throw new Error(`unexpected open: ${JSON.stringify(posted)}`);
 }
 
 async function overviewSteps(page) {
   await page.getByRole("tab", { name: "Context" }).click();
   await page.locator(".det-section", { hasText: "Instructions" }).waitFor();
   await page.screenshot({ path: path.join(outDir, "overview-context.png"), animations: "disabled", caret: "hide" });
+  await page.getByRole("tab", { name: "Settings" }).click();
+  await page.getByLabel("Goal").fill("Ship the checkout flow");
+  await page.screenshot({ path: path.join(outDir, "overview-settings.png"), animations: "disabled", caret: "hide" });
+  await page.getByRole("button", { name: "Save" }).click();
   await page.getByRole("tab", { name: "Threads" }).click();
   await page.getByRole("button", { name: "Resolve Fix rounding in order totals" }).click();
-  const posted = await page.evaluate(() => window.__posted.filter((message) => message.type === "threadArchived"));
-  if (JSON.stringify(posted) !== JSON.stringify([{ type: "threadArchived", threadId: "t3", archived: true }])) throw new Error(`unexpected resolve: ${JSON.stringify(posted)}`);
+  await page.locator(".ov-row", { hasText: "Audit unused feature flags" }).click();
+  const posted = await page.evaluate(() => window.__posted.filter((message) => ["threadArchived", "showBeside", "projectAction"].includes(message.type)));
+  const wanted = [
+    { type: "projectAction", action: { type: "saveProject", id: "acme-web", fields: { name: "Acme Web", goal: "Ship the checkout flow", conversationModel: "", threadModel: "sonnet", threadEffort: "high", threadPermissionMode: "acceptEdits" } } },
+    { type: "threadArchived", threadId: "t3", archived: true },
+    { type: "showBeside", sessionId: SESSION_ID, threadId: "t4" }
+  ];
+  if (JSON.stringify(posted) !== JSON.stringify(wanted)) throw new Error(`unexpected messages: ${JSON.stringify(posted)}`);
 }
 
 async function slashSteps(page) {
@@ -441,8 +453,9 @@ const SCREENS = [
   { name: "text-only", ...CHAT_PAGE, steps: textOnlySteps, expect: { pill: '.tr-pill[aria-pressed="true"]', divider: ".tr-hidden", text: ".tr-text" } },
   { name: "details", ...CHAT_PAGE, steps: detailsSteps, whatsNew: { file: "0.20.0-compose.png", clip: (page) => [page.locator(".det-section", { hasText: "Docker Compose" })] }, expect: { limits: ".det-limit", warn: ".det-meter.warn", background: ".det-bg", output: ".det-bg-output", stop: ".det-bg-actions button[aria-label^=Stop]", finished: '.det-bg svg[aria-label="done"]', branch: ".det-bg-branch", report: '.det-bg-actions button[aria-label^="Show report"]' } },
   { name: "details-background", ...CHAT_PAGE, fixture: "details", steps: detailsSteps, whatsNew: { file: "0.27.0-background-agents.png", clip: (page) => [page.locator(".det-section", { hasText: "Background" })] }, expect: { background: ".det-bg" } },
-  { name: "overview", ...CHAT_PAGE, fixture: "overview", messages: () => [...fixture("chat").messages, ...fixture("overview").messages], steps: overviewSteps, expect: { tabs: ".ov-tabs [role=tab]", groups: ".ov-bar ~ .det .det-section", rows: ".ov-row", chips: ".ov-chips .det-chip", resolve: ".ov-row .det-diff" } },
+  { name: "overview", ...CHAT_PAGE, fixture: "overview", messages: () => [...fixture("chat").messages, ...fixture("overview").messages], steps: overviewSteps, expect: { switcher: ".hdr-title .det-pick", tabs: ".ov-tabs [role=tab]", groups: ".ov-bar ~ .det .det-section", rows: ".ov-row", chips: ".ov-chips .det-chip", resolve: ".ov-row .det-diff" } },
   { name: "overview-light", ...CHAT_PAGE, theme: "light", messages: () => [...fixture("chat").messages, ...fixture("overview").messages], fixture: "overview", expect: { rows: ".ov-row" } },
+  { name: "overview-thread", ...CHAT_PAGE, width: 1700, fixture: "overview", messages: () => [...fixture("chat").messages, ...fixture("overview").messages, ...fixture("overview-thread").messages], expect: { thread: ".chat-beside", head: ".beside-head .hdr-pill", reply: ".chat-beside .tr-text", composer: ".chat-beside .chat-composer", shown: ".ov-row.ov-shown" } },
   { name: "history", ...CHAT_PAGE, steps: historySteps, expect: { actions: ".tr-actions", usage: ".tr-usage", user: ".tr-user" } },
   { name: "history-search", ...CHAT_PAGE, messages: () => fixture("history").messages, steps: searchSteps, expect: { search: ".tr-search", count: ".tr-search-count", output: ".tr-output", thinking: ".tr-thinking-body" } },
   { name: "working", ...CHAT_PAGE, expect: { working: ".tr-working", glyph: ".tr-working-glyph", meta: ".tr-working-meta" } },
@@ -478,7 +491,7 @@ const SCREENS = [
   { name: "widget", html: "mermaid.html", steps: widgetSteps, cspBlocks: true, whatsNew: { file: "0.21.0-widget.png", clip: (page) => [page.locator(".tr-user").last(), page.locator(".html-widget")] }, expect: { card: ".html-widget", frame: ".html-widget iframe" } },
   { name: "mermaid", html: "mermaid.html", steps: mermaidSteps, expect: { diagrams: ".mermaid-diagram:not([hidden]) svg", toggle: ".mermaid-toggle:not([hidden])", error: ".mermaid-error:not([hidden])", fallback: ".mermaid-block[data-state=error] .code-block" } },
   { name: "plugins", ...CENTER_PAGE, tab: "plugins", whatsNew: { file: "0.24.0-plugins.png", clip: (page) => [page.locator(".plugin").first(), page.locator(".plugin").nth(1)] }, messages: () => [{ type: "tab", tab: "plugins", message: fixture("plugins").plugins }], expect: { cards: ".plugin", install: "[data-install]", uninstall: "[data-uninstall]" } },
-  { name: "projects", ...CENTER_PAGE, height: 1500, tab: "projects", whatsNew: { file: "0.26.0-projects.png", clip: (page) => [page.locator(".pj-pill"), page.locator(".pj-group")] }, messages: () => [{ type: "tab", tab: "projects", message: fixture("projects").projects }], steps: projectsSteps, expect: { pills: ".pj-pill", groups: ".pj-group", threads: ".pj-group .row", review: ".chip.pr-open", settings: ".pj-settings[open]", effort: "select[data-field=threadEffort]", mode: "select[data-field=threadPermissionMode]", pause: "#pj-pause", delete: "#pj-delete" } },
+  { name: "projects", ...CENTER_PAGE, tab: "projects", messages: () => [{ type: "tab", tab: "projects", message: fixture("projects").projects }], steps: projectsSteps, expect: { rows: ".pj-row", waiting: ".pj-row.col-needs-you", create: "#pj-new" } },
   { name: "memory", ...CENTER_PAGE, tab: "memory", messages: () => [{ type: "tab", tab: "memory", message: fixture("plugins").memory }], expect: { rows: ".memory", problems: ".sync-error", unlink: "[data-unlink]" } },
   { name: "settings", ...CENTER_PAGE, tab: "settings", messages: () => [settingsMessage()], expect: { groups: ".setting-group", settings: ".setting" } },
   { name: "search", ...CHAT_PAGE, fixture: "chat", steps: argusSearchSteps, whatsNew: { file: "0.20.0-search.png", clip: (page) => [page.locator(".argus-search-box")] }, expect: { box: ".argus-search-box", groups: ".argus-search-group", rows: ".argus-search-row", selected: ".argus-search-row.selected", marks: ".argus-search mark" } },

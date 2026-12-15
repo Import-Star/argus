@@ -128,6 +128,24 @@
             "name": "release-checklist.md",
             "path": "/Users/jane/.claude/argus/projects/acme-web/memory/release-checklist.md"
           }
+        ],
+        "settings": {
+          "threadModel": "sonnet",
+          "threadEffort": "high",
+          "threadPermissionMode": "acceptEdits",
+          "worktrees": true,
+          "paused": false,
+          "archived": false
+        },
+        "projects": [
+          {
+            "id": "acme-web",
+            "name": "Acme Web"
+          },
+          {
+            "id": "acme-docs",
+            "name": "Acme Docs"
+          }
         ]
       }
     }

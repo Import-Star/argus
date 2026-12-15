@@ -93,7 +93,7 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
     projectOverview: (sessionId) => projectsTab.overviewFor(sessionId),
     onDidChangeProjectOverview: (listener) => projectsTab.onDidChangeOverview(listener),
     setThreadArchived: (sessionId, archived) => projectsTab.setThreadArchived(sessionId, archived),
-    openProjectSettings: (projectId) => projectsTab.openSettings(projectId),
+    projectAction: (action) => projectsTab.act(action),
     composeProjects: (record) => compose.forSession(record),
     onDidChangeCompose: compose.onDidChange,
     chatExtensions,
