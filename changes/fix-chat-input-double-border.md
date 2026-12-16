@@ -1,0 +1,1 @@
+- Fix a second line showing inside the chat input box while it has focus.
