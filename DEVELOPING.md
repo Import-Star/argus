@@ -111,7 +111,7 @@ src/services/
   claudeSettings.ts               model, effort, permission mode and Remote Control read from Claude Code's settings files; shared by the host and the daemon
   threadWorktree.ts               `createThreadWorktree` (git worktree add through `execFile`, for `start_thread` when a project's `worktrees` is on) and `worktreeSlug`; no vscode import
   projectOverview.ts              `threadGroups` (the rows the Overview pane draws and the Projects tab counts) and `buildOverview` (goal, folders, instructions length, notes, settings, the other projects); no vscode import
-  projectThreads.ts               thread state groups for the Projects tab (`threadGroup` shows a thread idle over a week as Resolved, computed at render) and the in-memory session-to-project index; no vscode import
+  projectThreads.ts               thread state groups for the Projects tab (`threadGroup` shows a thread idle over a week as Resolved, computed at render), the in-memory session-to-project index and `moveIntoProject` (makes existing chats threads); no vscode import
   importChats.ts                  builds session records from existing Claude Code transcripts (Import Existing Claude Chats)
   PrLinkParser.ts                 PR URL parsing, exposed as api.prs.parse
   UsageService.ts                 Claude plan usage, reads from Anthropic's OAuth endpoint
@@ -336,8 +336,10 @@ these classes, so use them instead of redefining them: `.mono`, `kbd`, `button`,
 `button.link`, `.statusline` (`.n`, `.right`), `.row` (`.l1`, `.l2`, `.title`, `.t`, `.actions`, `.activity`),
 `.glyph` (`.spin`, `.ok`, `.bad`, `.dot`), `.chips`, `.chip` (`.pr-open`, `.pr-merged`, `.pr-closed`),
 `.empty-line`, `.sync-error`, `.muted`, `.badge`. Anything else goes in your own `style` stylesheet, scoped under
-`[data-tab-root="<your-id>"]`. An element with class `t` and `data-since="<epoch ms>"` is re-rendered every
-second as elapsed time; add `data-precise="true"` for seconds.
+`[data-tab-root="<your-id>"]`. To follow the user's accessibility settings, check the `body` classes
+VS Code sets: `vscode-high-contrast` (use `--vscode-contrastBorder`) and `vscode-reduce-motion` (no animations).
+The core turns off animations itself under `vscode-reduce-motion`. An element with class `t` and
+`data-since="<epoch ms>"` is re-rendered every second as elapsed time; add `data-precise="true"` for seconds.
 
 **The rule**: `handle.post()` is dropped while the Control Center panel is closed, so a tab script must post
 `{ type: "ready" }` on mount and the extension side must answer with full state — never assume your first `post`
@@ -354,6 +356,15 @@ from the extension arrives.
 - Plugins must only use the API, never import core code.
 - Every Control Center webview has a strict CSP: no inline scripts, no remote scripts. Escape all interpolated
   text with `ctx.esc()`.
+- Webview accessibility (check new UI in the `*-hc` screens of `npm run snapshots`):
+  - New CSS takes colours from variables, never a bare hex or `rgba()`: `--accent` for borders, `--accent-text` for
+    text, `--accent-fill` with `--on-accent` for filled buttons, `--accent-soft` for tints, or `--vscode-*`.
+  - A selected state needs a border or fill, not only `--accent-soft`: it is transparent in high contrast.
+  - JS-driven motion (timers that swap glyphs, smooth scrolling) checks `body.vscode-reduce-motion`; CSS motion is
+    already off under it. Don't use `prefers-reduced-motion`: it ignores VS Code's `workbench.reduceMotion`.
+  - Don't set `outline: 0` without a visible `--accent` border on the element or its container.
+  - New status bar items set `name` and `accessibilityInformation`. A state change the user should hear without
+    looking goes in an `aria-live` region.
 - Nothing may be specific to one company or repo. Use settings instead of constants.
 - Never send or log the Claude OAuth token (relevant to `UsageService.ts`).
 - Keep public behaviour in the relevant README and add a `changes/` entry (see

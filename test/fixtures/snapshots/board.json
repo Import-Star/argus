@@ -184,7 +184,7 @@
           {
             "record": {
               "sessionId": "b11",
-              "cwd": "/work/supportal",
+              "cwd": "/work/billing-api",
               "startedAt": "@now-86400000",
               "updatedAt": "@now-60000",
               "stateSince": "@now-360000",
@@ -195,7 +195,7 @@
             },
             "column": "needs-you",
             "needsYouRank": 4,
-            "repo": "supportal",
+            "repo": "billing-api",
             "open": true,
             "read": false,
             "interrupted": false,
@@ -404,17 +404,17 @@
           {
             "record": {
               "sessionId": "b8",
-              "cwd": "/work/supportal",
+              "cwd": "/work/billing-api",
               "startedAt": "@now-86400000",
               "updatedAt": "@now-60000",
               "stateSince": "@now-90000000",
               "state": "ended",
               "prs": [],
-              "title": "Supportal error triage",
+              "title": "Billing error triage",
               "lastMessage": "Found the Intercom burst; one ECS task was handling all of it."
             },
             "column": "idle",
-            "repo": "supportal",
+            "repo": "billing-api",
             "open": false,
             "read": true,
             "interrupted": false,

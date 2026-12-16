@@ -174,7 +174,7 @@
 }
 
 .review-file-comments {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
@@ -244,7 +244,7 @@
   border: 0;
   line-height: inherit;
   text-align: center;
-  color: var(--accent);
+  color: var(--accent-text);
   opacity: 0;
 }
 
@@ -390,7 +390,7 @@
 }
 
 .review-claude-name {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
@@ -424,7 +424,7 @@
 
 .review-claude summary {
   cursor: pointer;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .review-md {

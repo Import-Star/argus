@@ -348,7 +348,7 @@ export class ChatSession implements vscode.Disposable {
       void refreshPanel(this, frame.kind);
     } else if (frame.event === "newAgent") {
       this.newAgentEmitter.fire(frame.request);
-    } else {
+    } else if (frame.event === "closed") {
       this.state = { ...this.state, meta: { ...this.meta, status: "ended", statusSince: Date.now() } };
       this.emitter.fire({ type: "meta", meta: this.meta });
     }

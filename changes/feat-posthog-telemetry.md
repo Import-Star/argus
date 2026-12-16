@@ -1,1 +1,0 @@
-- Release builds now send anonymous usage counts to PostHog: once a day that Argus is in use, installs and updates, and the name of each Argus command you run. Never file names, paths, prompts or code. Turn it off with `argus.telemetry.enabled` or VS Code's `telemetry.telemetryLevel`; a build from source sends nothing.

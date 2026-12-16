@@ -257,8 +257,8 @@ export class AgentSession {
         additionalDirectories,
         resume: resume ? this.sessionId : undefined,
         resumeSessionAt: resumeAt,
-        // The project conversation passes snapshot: false so edits to its instructions reach it on resume.
-        systemPrompt: append ? { type: "preset", preset: "claude_code", append, snapshot: membership?.role === "conversation" ? false : undefined } : undefined,
+        // Without snapshot: false a resume keeps the prompt recorded at first use: the conversation would miss edits, a moved thread the project.
+        systemPrompt: append ? { type: "preset", preset: "claude_code", append, snapshot: membership?.role === "conversation" || (membership?.role === "thread" && readThread(membership.project.id, this.sessionId)?.moved) ? false : undefined } : undefined,
         enableFileCheckpointing: true,
         sessionId: resume ? undefined : this.sessionId,
         model,

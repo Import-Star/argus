@@ -33,6 +33,7 @@ nav_order: 6
 | **Argus: New Chat in Project** | `argus.projects.newChat` |
 | **Argus: Open Project Conversation** | `argus.projects.openConversation` |
 | **Argus: Edit Project Instructions** | `argus.projects.editInstructions` |
+| **Argus: Move Chats to Project…** | `argus.projects.moveToProject` |
 | **Argus: Sign In to Claude** | `argus.chat.signIn` |
 | **Argus: Open Chats Side by Side** | `argus.chat.openGrid` |
 | **Argus: Install or Update Claude Code** | `argus.chat.installClaude` |

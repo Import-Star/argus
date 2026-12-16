@@ -1,7 +1,7 @@
 .perm-card {
   border: 1px solid var(--accent);
   border-radius: 10px;
-  background: var(--coral-soft);
+  background: var(--accent-soft);
   overflow: hidden;
 }
 
@@ -21,7 +21,7 @@
 }
 
 .perm-title svg {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .perm-code {
@@ -109,7 +109,7 @@
 }
 
 .q-head svg {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .q-title {
@@ -181,7 +181,7 @@
 
 .q-tick {
   flex: none;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .q-dot {
@@ -251,7 +251,7 @@
 
 .q-option.on {
   border-color: var(--accent);
-  background: var(--coral-soft);
+  background: var(--accent-soft);
 }
 
 .q-option:focus-within {
@@ -283,9 +283,9 @@
 }
 
 .q-option.on .q-key {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: #ffffff;
+  border-color: var(--accent-fill);
+  background: var(--accent-fill);
+  color: var(--on-accent);
   font-weight: 600;
 }
 
@@ -309,8 +309,8 @@
 .q-badge {
   padding: 1px 7px;
   border-radius: 999px;
-  background: rgba(143, 194, 142, 0.16);
-  color: #8fc28e;
+  background: color-mix(in srgb, var(--green) 16%, transparent);
+  color: var(--green);
   font-size: 11px;
   font-weight: 400;
 }

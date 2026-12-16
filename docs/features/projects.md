@@ -11,7 +11,8 @@ nav_order: 8
 A project gives every chat you start in it the same setup: a goal, instructions, shared notes, folders and a model.
 It is a local copy of Claude Code's cloud Projects, so a chat on this machine can follow it.
 
-- **Argus: New Project** asks for a name, an optional goal and optional folders, and saves the project. The
+- **Argus: New Project** asks for a name, an optional goal and folders, and saves the project. The folder step lists the
+  window's workspace folders, all ticked, plus **Choose other folders…**. The
   notification it shows offers **Edit Instructions** and **New Chat**.
 - **Argus: New Chat in Project** starts a chat in the project's first folder, which must exist. Its other folders are added to the
   chat, so Claude can read and edit them. A project with no folders starts in your workspace folder.
@@ -28,8 +29,9 @@ It is a local copy of Claude Code's cloud Projects, so a chat on this machine ca
   defaults. **Your default** permission mode is whatever Claude Code's settings give, which lets threads edit files and run
   commands without asking unless you have set it otherwise; pick **Ask before edits** to make them ask.
 - **Argus: Open Project Conversation** opens the project's one conversation, creating it the first time; its message
-  box then holds a draft asking Claude to look over the project and propose the first threads, which is sent only if you
-  send it. The conversation is told to coordinate: answer quick questions itself, start one thread per unrelated task
+  box then holds a draft, sent only if you send it. It asks Claude to recommend folders to add and what the
+  project instructions should say, for you to confirm, then to start one thread that explores the code and proposes
+  next steps. This follows Claude Code's Setup recommendations, which also suggest scheduled tasks; Argus has none. The conversation is told to coordinate: answer quick questions itself, start one thread per unrelated task
   with a prompt that holds the whole task, send a follow-up to the thread that owns the work, say which thread got
   what, wait for a go-ahead when you ask for proposals first, keep to limits you give it, and save your preferences and
   decisions to the project notes. A thread is told to end each turn with a short report (what it did, how it checked,
@@ -73,6 +75,7 @@ It is a local copy of Claude Code's cloud Projects, so a chat on this machine ca
   next activity.
 - Notifications: a project thread that starts waiting on you uses the same `argus.notifications` setting and
   notification as any session, with a button that opens it, when the thread's folder is in the window's session scope.
+- **Argus: Move Chats to Project…** makes chats that started before the project its threads. Run it from the command palette, a session's right-click menu in the sidebar, or **Move to project…** on the Sessions board's bulk bar when cards are selected. A moved chat gets the project setup the next time its process starts: an idle Argus chat restarts at once; a busy one, or one open in another window, when its Claude process next starts or you type `/restart` in it. A chat in another project leaves that project. Argus refuses project conversations and chats running in another Claude Code process, such as a terminal, until you close them there. The notification offers **Ask for Summaries**, which has the project conversation ask each moved chat with `message_thread` what it was working on, what's done and what's left.
 - A fork of a project chat stays in the project. A chat that isn't in a project behaves as before.
 
 ## The project's page
