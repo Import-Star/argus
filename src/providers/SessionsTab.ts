@@ -30,6 +30,7 @@ type FromWebview =
   | { type: "unarchiveSession"; sessionId: string }
   | { type: "archiveSessions"; sessionIds: string[] }
   | { type: "unarchiveSessions"; sessionIds: string[] }
+  | { type: "moveToProject"; sessionIds: string[] }
   | { type: "chipClick"; sessionId: string; index: number }
   | { type: "search"; query: string }
   | { type: "chatRespond"; sessionId: string; id: string; decision: "allow" | "always" | "deny"; answers?: unknown }
@@ -72,7 +73,7 @@ export function createSessionsTab(
       column: group.column,
       summary: group.summary
     }));
-    handle.post({ type: "sessions", cards: wire, groups, refreshedAt: sessions.prsRefreshedAt, refreshing: sessions.prsRefreshing, archiving: [...archiveCleanup.archiving], chat: Boolean(host), tracking: tracking.message, handover: host?.handover() });
+    handle.post({ type: "sessions", cards: wire, groups, refreshedAt: sessions.prsRefreshedAt, refreshing: sessions.prsRefreshing, archiving: [...archiveCleanup.archiving], chat: Boolean(host), tracking: tracking.message, handover: host?.handover(), projects: vscode.workspace.getConfiguration("argus").get("projects.enabled", false) });
     handle.setBadge(sessions.needsYou().length || undefined);
   };
 
@@ -80,6 +81,7 @@ export function createSessionsTab(
   let hostListeners = listen(chat.host);
   const disposables: vscode.Disposable[] = [
     sessions.onDidChange(() => push()),
+    vscode.workspace.onDidChangeConfiguration((event) => event.affectsConfiguration("argus.projects.enabled") && push()),
     archiveCleanup.onDidChangeArchiving(() => push()),
     tracking.onDidChange(() => push()),
     chips.onDidRefresh(() => push()),
@@ -130,6 +132,9 @@ export function createSessionsTab(
         }
         case "unarchiveSessions":
           sessions.setArchivedMany(Array.isArray(msg.sessionIds) ? msg.sessionIds.filter((id) => typeof id === "string") : [], false);
+          return;
+        case "moveToProject":
+          await vscode.commands.executeCommand("argus.projects.moveToProject", Array.isArray(msg.sessionIds) ? msg.sessionIds : []);
           return;
         case "unarchiveSession":
           sessions.setArchived(msg.sessionId, false);

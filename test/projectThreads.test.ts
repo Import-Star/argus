@@ -4,8 +4,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { describe, it } from "node:test";
 import type { PrSummary, SessionColumn } from "../src/types.ts";
-import { addThread, createProject, writeProject } from "../src/services/argusProjects.ts";
-import { boardCards, groupThreads, indexProjects, threadGroup } from "../src/services/projectThreads.ts";
+import { addThread, createProject, listThreads, readThread, writeProject } from "../src/services/argusProjects.ts";
+import { boardCards, groupThreads, indexProjects, moveIntoProject, threadGroup } from "../src/services/projectThreads.ts";
 
 const NOW = Date.UTC(2026, 0, 20);
 const DAY = 24 * 60 * 60 * 1000;
@@ -60,5 +60,25 @@ describe("indexProjects", () => {
     assert.deepEqual(board([card("c1", "idle")], ["unread", "working"]), [["c1", "working"]]);
     assert.deepEqual(board([card("c1", "archived")], ["working"]), [["c1", "archived"]]);
     assert.deepEqual(board([card("t1", "working")], ["working"]), [["t1", "working"]]);
+  });
+});
+
+describe("moveIntoProject", () => {
+  it("makes chats threads with the moved flag, moves a thread between projects, and skips conversations and chats running elsewhere", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "argus-move-"));
+    const acme = createProject({ name: "Acme", goal: "", folders: [] }, root);
+    const docs = createProject({ name: "Docs", goal: "", folders: [] }, root);
+    writeProject({ ...acme, conversationSessionId: "c1" }, root);
+    addThread(docs.id, "t1", { model: "opus", effort: "high" }, root);
+    const card = (sessionId: string) => ({ record: { sessionId, cwd: "/work/acme", title: `Chat ${sessionId}` } });
+    const { moved, skipped } = moveIntoProject(acme.id, ["s1", "t1", "c1", "term"].map(card), indexProjects(root), (id) => id === "term", root);
+    assert.deepEqual(moved, ["s1", "t1"]);
+    assert.equal(skipped.length, 2);
+    const thread = readThread(acme.id, "s1", root);
+    assert.deepEqual([thread?.title, thread?.cwd, thread?.moved], ["Chat s1", "/work/acme", true]);
+    assert.deepEqual(listThreads(docs.id, root), []);
+    assert.deepEqual([readThread(acme.id, "t1", root)?.model, readThread(acme.id, "t1", root)?.effort], ["opus", "high"]);
+    assert.match(moveIntoProject(acme.id, [card("s1")], indexProjects(root), () => false, root).skipped[0], /already in the project/);
+    fs.rmSync(root, { recursive: true });
   });
 });

@@ -117,7 +117,7 @@ installed plugin, and a Settings tab. On top of the sidebar, the Sessions tab ha
 - The sub-agents running in each session, by type. Each background agent also gets a badge with what it is doing and
   how long it has run; hover it for the agent type, model and worktree branch.
 - Multi-select for bulk archiving: ctrl/⌘-click cards, shift-click for a range, or press `x` on the selected card.
-  A bar shows how many are picked with **Archive** (or `e`), **Unarchive**, **Select all shown** and **Clear**
+  A bar shows how many are picked with **Archive** (or `e`), **Unarchive**, **Move to project…** (when `argus.projects.enabled` is on), **Select all shown** and **Clear**
   (`Esc`). Worktree and plugin cleanup for the whole batch is offered in one prompt.
 
 ### Settings tab
@@ -270,7 +270,7 @@ per release, says when it's out of date; **Update** (or the same command) runs `
 A project gives every chat you start in it the same setup, like Claude Code's cloud Projects but for sessions on this
 machine. Full page: [Projects](docs/features/projects.md).
 
-- **Argus: New Project** asks for a name, an optional goal and optional folders. **Argus: New Chat in Project** starts
+- **Argus: New Project** asks for a name, an optional goal and folders (the window's folders are ticked to start with). **Argus: New Chat in Project** starts
   a chat in the project's first folder, with its other folders added. **Argus: Edit Project Instructions** opens the
   project's `instructions.md` in the editor; the first 16,000 characters reach Claude.
 - New chats are told the goal, the instructions and the notes index, and save shared notes to the project's `memory`
@@ -284,6 +284,7 @@ machine. Full page: [Projects](docs/features/projects.md).
 - Press a thread's row and it opens beside the conversation in the same tab, with its own message box, so the conversation stays on screen. Press the row again to close it, or move it to its own tab from its header.
 - The **Projects** tab in the Control Center is a short list of projects, each with its goal and a count of its threads by state; press one to open its conversation. Project chats carry a project label on their Sessions board card; click it to open the project conversation. The Sessions board shows a project as its conversation only: the project's threads are left off the board while the conversation's card is on it, and that card sits under Needs you when any thread waits on a permission prompt, question or plan, or Working when any thread is working.
 - **Worktree per thread** in a project's Settings tab (`worktrees` in `project.json`, off by default): `start_thread` runs `git worktree add` on a new `argus/<title>` branch at `<folder>/.claude/worktrees/<title>` and starts the thread there; it adds `.claude/worktrees/` to the repo's `info/exclude`, removes the worktree again if the thread fails to open, and returns an error when the folder isn't the top level of a git repo. Put installs and env-file setup in the project's instructions.
+- **Argus: Move Chats to Project…** (command palette, sidebar right-click, or the Sessions board's bulk bar) makes existing chats threads of a project; they get its setup when their process next starts, and **Ask for Summaries** has the conversation ask each one where it's up to. Chats running in a terminal are refused until closed there.
 - The first time you open a project's conversation, its message box holds a draft asking Claude to recommend folders and instructions for you to confirm, and to start one thread that explores the code and proposes next steps, as Claude Code's Setup recommendations do. It is only a draft: nothing is sent until you send it.
 - Projects are stored in `~/.claude/argus/projects/<id>/` (`project.json`, `instructions.md`, `memory/`, `threads/`).
 
@@ -440,6 +441,7 @@ See [DEVELOPING.md](DEVELOPING.md#writing-a-plugin) for the API, the manifest an
 - **Argus: New Chat in Project** (`argus.projects.newChat`)
 - **Argus: Open Project Conversation** (`argus.projects.openConversation`)
 - **Argus: Edit Project Instructions** (`argus.projects.editInstructions`)
+- **Argus: Move Chats to Project…** (`argus.projects.moveToProject`)
 - **Argus: Install or Update Claude Code** (`argus.chat.installClaude`)
 - **Argus: Sign In to Claude** (`argus.chat.signIn`)
 - **Argus: Keep Machine Awake…** (`argus.keepAwake.choose`)
@@ -468,7 +470,7 @@ Argus keeps your work on this machine. Release builds send anonymous usage count
 | `~/.claude/argus/sessions/<id>.prs` | The URLs of PRs that a session's sub-agents and workflow agents opened, one per line. The board shows them on the session's card. Deleted with the record. |
 | `~/.claude/argus/sessions/<id>.pr-branches` | The folder and branch of each `gh pr create` whose output had no PR URL (e.g. piped through `tail`), one JSON line each. Argus looks the PR up with `gh pr list` and adds it to `<id>.prs`. Deleted with the record. |
 | `~/.claude/argus/prs.json` | The last synced state of each linked PR, so cards show it on startup before the first `gh` lookup finishes. |
-| `~/.claude/argus/projects/<id>/` | One folder per project: `project.json` (name, goal, folders, models, effort, permission mode, paused), `instructions.md`, `memory/` (notes Claude writes for the project) and `threads/<sessionId>.json` (which chats belong to it, with each chat's title, folder, model, effort and whether the project conversation started it). Instructions and notes are sent to Claude in the system prompt of the project's chats. |
+| `~/.claude/argus/projects/<id>/` | One folder per project: `project.json` (name, goal, folders, models, effort, permission mode, paused), `instructions.md`, `memory/` (notes Claude writes for the project) and `threads/<sessionId>.json` (which chats belong to it, with each chat's title, folder, model, effort, whether the project conversation started it and whether it was moved in). Instructions and notes are sent to Claude in the system prompt of the project's chats. |
 | `~/.claude/argus/chat.sock` | Local socket the chat background process listens on (macOS and Linux). Windows uses a named pipe instead. |
 | `~/.claude/argus/chat-daemon.json` | Random token that windows send to connect to the chat background process. Readable only by your user. |
 | `~/.claude/argus/chat-daemon.log` | Log of the chat background process. |

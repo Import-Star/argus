@@ -28,7 +28,7 @@ Everything the [sidebar](sessions-board.md) has, plus:
 - Every card shows **archive**, and **mark read** when it has a finished reply you haven't read. Click anywhere
   else on a card to open its chat.
 - Multi-select for bulk archiving: ctrl/⌘-click cards, shift-click for a range, or press `x` on the selected card.
-  A bar shows how many are picked with **Archive** (or `e`), **Unarchive**, **Select all shown** and **Clear**
+  A bar shows how many are picked with **Archive** (or `e`), **Unarchive**, **Move to project…** (when `argus.projects.enabled` is on), **Select all shown** and **Clear**
   (`Esc`). Worktree and plugin cleanup for the whole batch is offered in one prompt.
 
 ## Search
