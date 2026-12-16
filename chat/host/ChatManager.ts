@@ -383,6 +383,15 @@ export class ChatManager implements vscode.Disposable {
     return true;
   }
 
+  public async daemonSessions(): Promise<string[]> {
+    try {
+      return await this.client.request<string[]>({ op: "list" });
+    } catch (error) {
+      this.log.appendLine(`daemon list: ${error}`);
+      return [];
+    }
+  }
+
   public async openConversation(projectId: string, prompt?: string): Promise<void> {
     const project = readProject(projectId);
     if (!project || !this.claudeReady()) {

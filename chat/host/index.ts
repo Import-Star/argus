@@ -8,6 +8,7 @@ export const activateChat: ActivateChat = (context, deps) => {
     openInProject: (projectId) => manager.openInProject(projectId),
     openConversation: (projectId, prompt) => manager.openConversation(projectId, prompt),
     restartIfIdle: (sessionId) => manager.restartIfIdle(sessionId),
+    daemonSessions: () => manager.daemonSessions(),
     interruptSession: (sessionId) => manager.interruptSession(sessionId),
     openGrid: (sessionIds, groupId) => manager.openGrid(sessionIds, groupId),
     review: (sessionId, target) => manager.review(sessionId, target),

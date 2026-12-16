@@ -7,7 +7,8 @@ import { indexProjects, moveIntoProject } from "./projectThreads";
 import type { SessionStore } from "./SessionStore";
 import type { SessionCard } from "../types";
 
-const SUMMARY_PROMPT = "I moved these existing chats into the project as threads. Ask each one with message_thread for a short summary of its state: what it was working on, what's done, its branch and pull request if any, and what's left. Then tell me what each said.";
+const summaryPrompt = (chats: string[]): string =>
+  `I moved these existing chats into the project as threads:\n${chats.join("\n")}\n\nAsk each of them with message_thread for a short summary of its state: what it was working on, what's done, its branch and pull request if any, and what's left. Then tell me what each said.`;
 
 // The window's folders, ticked; other folders come from a folder dialog.
 async function pickFolders(): Promise<string[] | undefined> {
@@ -102,16 +103,18 @@ export function registerProjectCommands(context: vscode.ExtensionContext, chat: 
     if (!project) {
       return;
     }
-    const { moved, skipped } = moveIntoProject(project.id, chosen, indexProjects(), (sessionId) => Boolean(cards.find((card) => card.record.sessionId === sessionId)?.open) && !chat.host?.isChatSession(sessionId));
-    const waiting = moved.filter((sessionId) => chat.host?.isChatSession(sessionId) && !chat.host.restartIfIdle(sessionId));
+    // Argus's own chat processes are in Claude Code's registry too, so `open` alone doesn't mean a terminal.
+    const argus = new Set([...((await chat.host?.daemonSessions()) ?? []), ...chosen.map((card) => card.record.sessionId).filter((sessionId) => chat.host?.isChatSession(sessionId))]);
+    const { moved, skipped } = moveIntoProject(project.id, chosen, indexProjects(), (sessionId) => Boolean(chosen.find((card) => card.record.sessionId === sessionId)?.open) && !argus.has(sessionId));
+    const waiting = moved.filter((sessionId) => argus.has(sessionId) && !chat.host?.restartIfIdle(sessionId));
     const lines = [
       moved.length ? `Moved ${moved.length} chat${moved.length === 1 ? "" : "s"} into ${project.name}.` : `Nothing moved into ${project.name}.`,
-      waiting.length ? `${waiting.length} still working: ${waiting.length === 1 ? "it gets" : "they get"} the project setup when restarted.` : "",
+      waiting.length ? `${waiting.length} busy or open in another window: ${waiting.length === 1 ? "it gets" : "they get"} the project setup when ${waiting.length === 1 ? "its" : "their"} Claude process next starts, or type /restart in ${waiting.length === 1 ? "it" : "them"} once the turn ends.` : "",
       ...skipped.map((reason) => `Skipped ${reason}.`)
     ].filter(Boolean);
     const ask = moved.length ? await vscode.window.showInformationMessage(lines.join(" "), "Ask for Summaries", "Open Conversation") : void vscode.window.showWarningMessage(lines.join(" "));
     if (ask) {
-      await chat.host?.openConversation(project.id, ask === "Ask for Summaries" ? SUMMARY_PROMPT : undefined);
+      await chat.host?.openConversation(project.id, ask === "Ask for Summaries" ? summaryPrompt(chosen.filter((card) => moved.includes(card.record.sessionId)).map((card) => `- ${card.record.sessionId} "${card.record.title || "New chat"}"`)) : undefined);
     }
   });
   register("argus.projects.editInstructions", async (arg) => {

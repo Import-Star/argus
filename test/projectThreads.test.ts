@@ -69,7 +69,7 @@ describe("moveIntoProject", () => {
     const acme = createProject({ name: "Acme", goal: "", folders: [] }, root);
     const docs = createProject({ name: "Docs", goal: "", folders: [] }, root);
     writeProject({ ...acme, conversationSessionId: "c1" }, root);
-    addThread(docs.id, "t1", {}, root);
+    addThread(docs.id, "t1", { model: "opus", effort: "high" }, root);
     const card = (sessionId: string) => ({ record: { sessionId, cwd: "/work/acme", title: `Chat ${sessionId}` } });
     const { moved, skipped } = moveIntoProject(acme.id, ["s1", "t1", "c1", "term"].map(card), indexProjects(root), (id) => id === "term", root);
     assert.deepEqual(moved, ["s1", "t1"]);
@@ -77,6 +77,7 @@ describe("moveIntoProject", () => {
     const thread = readThread(acme.id, "s1", root);
     assert.deepEqual([thread?.title, thread?.cwd, thread?.moved], ["Chat s1", "/work/acme", true]);
     assert.deepEqual(listThreads(docs.id, root), []);
+    assert.deepEqual([readThread(acme.id, "t1", root)?.model, readThread(acme.id, "t1", root)?.effort], ["opus", "high"]);
     assert.match(moveIntoProject(acme.id, [card("s1")], indexProjects(root), () => false, root).skipped[0], /already in the project/);
     fs.rmSync(root, { recursive: true });
   });

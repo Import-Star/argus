@@ -1,5 +1,5 @@
 import type { SessionCard } from "../types";
-import { addThread, listProjects, listThreads, PROJECTS_DIR, removeThread, type ArgusProject, type ProjectRole } from "./argusProjects.ts";
+import { addThread, listProjects, listThreads, PROJECTS_DIR, readThread, removeThread, type ArgusProject, type ProjectRole } from "./argusProjects.ts";
 
 export type ThreadGroupId = "review" | "waiting" | "working" | "idle" | "resolved";
 
@@ -111,10 +111,11 @@ export function moveIntoProject(projectId: string, cards: MovableCard[], index: 
     } else if (elsewhere(record.sessionId)) {
       skipped.push(`${name}: it is running in another Claude Code process, such as a terminal; close it there first`);
     } else {
+      const old = member && readThread(member.project.id, record.sessionId, root);
       if (member) {
         removeThread(member.project.id, record.sessionId, root);
       }
-      addThread(projectId, record.sessionId, { title: record.title, cwd: record.cwd, moved: true }, root);
+      addThread(projectId, record.sessionId, { title: record.title, cwd: record.cwd, model: old?.model, effort: old?.effort, moved: true }, root);
       moved.push(record.sessionId);
     }
   }

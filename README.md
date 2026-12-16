@@ -114,7 +114,7 @@ installed plugin, and a Settings tab. On top of the sidebar, the Sessions tab ha
 - The sub-agents running in each session, by type. Each background agent also gets a badge with what it is doing and
   how long it has run; hover it for the agent type, model and worktree branch.
 - Multi-select for bulk archiving: ctrl/⌘-click cards, shift-click for a range, or press `x` on the selected card.
-  A bar shows how many are picked with **Archive** (or `e`), **Unarchive**, **Select all shown** and **Clear**
+  A bar shows how many are picked with **Archive** (or `e`), **Unarchive**, **Move to project…** (when `argus.projects.enabled` is on), **Select all shown** and **Clear**
   (`Esc`). Worktree and plugin cleanup for the whole batch is offered in one prompt.
 
 ### Settings tab
