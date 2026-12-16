@@ -101,6 +101,8 @@
       pick(selected);
     } else if (event.key === "Escape") {
       close();
+    } else if (event.key === "Tab") {
+      // The input is the dialog's only focusable element, so Tab stays on it.
     } else {
       return;
     }

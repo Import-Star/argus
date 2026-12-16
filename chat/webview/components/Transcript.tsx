@@ -374,13 +374,21 @@ function useTick(intervalMs: number): number {
 }
 
 function replyAnnouncement(items: Item[]): string {
-  for (let index = items.length - 1; index >= 0 && items[index].kind !== "user"; index--) {
-    const item = items[index];
-    if (item.kind === "text") {
-      return `Claude replied: ${item.text.replace(/[`*_#>]/g, "").slice(0, 150)}`;
-    }
+  let start = items.length - 1;
+  while (start >= 0 && items[start].kind !== "user") {
+    start--;
   }
-  return "Claude finished";
+  const first = items.slice(start + 1).find((item) => item.kind === "text");
+  if (first?.kind !== "text") {
+    return "Claude finished";
+  }
+  const plain = first.text
+    .replace(/[`*]/g, "")
+    .replace(/^[#>\s]+/gm, "")
+    .replace(/(^|\W)_+|_+(?=\W|$)/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+  return `Claude replied: ${plain.slice(0, 150)}`;
 }
 
 function WorkingLine({ since, tokens, generic, compact }: { since: number; tokens: number; generic: boolean; compact?: boolean }) {
@@ -531,14 +539,21 @@ export function Transcript({ sessionId, compact }: { sessionId: string; compact?
   const [away, setAway] = useState(false);
   const [announcement, setAnnouncement] = useState({ text: "", count: 0 });
   const wasWorking = useRef(working);
+  const announcedFor = useRef(sessionId);
 
   useEffect(() => {
+    if (announcedFor.current !== sessionId) {
+      announcedFor.current = sessionId;
+      wasWorking.current = working;
+      setAnnouncement({ text: "", count: 0 });
+      return;
+    }
     if (wasWorking.current && !working) {
       const text = session.permissions.length > 0 ? "Claude needs your permission" : replyAnnouncement(items);
       setAnnouncement((last) => ({ text, count: last.count + 1 }));
     }
     wasWorking.current = working;
-  }, [working]);
+  }, [working, sessionId]);
 
   const scrollToEnd = () => {
     const el = scroller.current;
