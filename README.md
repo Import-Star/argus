@@ -61,6 +61,9 @@ glance, know which ones are waiting on you, and work with them in Argus's own ch
 
 ## Features
 
+Argus webviews take their colours from your VS Code theme, add borders in high contrast themes, and stop
+animating when VS Code's `workbench.reduceMotion` is on (or `auto` with reduced motion set in your OS).
+
 ### Sessions board
 
 A sidebar view (the Argus icon in the activity bar) groups your Claude Code sessions into **Needs you**,

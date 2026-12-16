@@ -8,6 +8,11 @@
   --vscode-foreground: #cccccc;
   --vscode-button-background: #0078d4;
   --vscode-button-foreground: #ffffff;
+  --vscode-button-hoverBackground: #026ec1;
+  --vscode-focusBorder: #0078d4;
+  --vscode-textLink-foreground: #4daafc;
+  --vscode-badge-background: #616161;
+  --vscode-badge-foreground: #f8f8f8;
   --vscode-descriptionForeground: #9d9d9d;
   --vscode-disabledForeground: #6e6e6e;
   --vscode-errorForeground: #f85149;

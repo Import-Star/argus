@@ -23,7 +23,6 @@ const GLYPHS = ["·", "✢", "✳", "✶", "✻", "✽", "✻", "✶", "✳", "�
 const VERBS = ["Thinking", "Pondering", "Cogitating", "Working", "Brewing", "Noodling", "Mulling", "Churning", "Ruminating", "Simmering"];
 const VERB_MS = 4000;
 const GLYPH_MS = 140;
-const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
 const CHEVRON = "M9 6l6 6-6 6";
 const CHECK = "M5 12l5 5L20 7";
@@ -374,7 +373,7 @@ function useTick(intervalMs: number): number {
 }
 
 function WorkingLine({ since, tokens, generic, compact }: { since: number; tokens: number; generic: boolean; compact?: boolean }) {
-  const still = useMemo(() => window.matchMedia(REDUCED_MOTION).matches, []);
+  const still = document.body.classList.contains("vscode-reduce-motion");
   const now = useTick(still ? 1000 : GLYPH_MS);
   const elapsed = now - since;
   const verb = generic ? "Working" : VERBS[(Math.floor(elapsed / VERB_MS) + (since % VERBS.length)) % VERBS.length];

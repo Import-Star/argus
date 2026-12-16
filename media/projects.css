@@ -4,4 +4,4 @@
 [data-tab-root="projects"] .pj-row .l2 { margin-left: 0; }
 [data-tab-root="projects"] .pj-goal { margin-top: 2px; color: var(--muted); }
 [data-tab-root="projects"] .toggle { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; cursor: pointer; }
-[data-tab-root="projects"] input[type="checkbox"] { accent-color: var(--coral); margin: 0; }
+[data-tab-root="projects"] input[type="checkbox"] { accent-color: var(--accent); margin: 0; }

@@ -575,7 +575,7 @@
 }
 
 .tr-pill[aria-pressed="true"] {
-  background: linear-gradient(var(--coral-soft), var(--coral-soft)), var(--vscode-editor-background);
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--vscode-editor-background);
   border-color: var(--accent);
   color: var(--strong);
 }
@@ -617,12 +617,12 @@
   flex: none;
   width: 1.2em;
   text-align: center;
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 16px;
 }
 
 .tr-working-verb {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .tr-working-meta {
@@ -771,7 +771,7 @@
 }
 
 ::highlight(tr-hit) {
-  background-color: rgba(224, 179, 90, 0.35);
+  background-color: var(--vscode-editor-findMatchHighlightBackground, rgba(224, 179, 90, 0.35));
   color: inherit;
 }
 
