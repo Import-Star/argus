@@ -453,7 +453,7 @@ const SCREENS = [
   { name: "chat", ...CHAT_PAGE, expect: { todos: ".tr-todos", diffCard: ".tr-diff", agent: ".tr-row strong", streaming: ".tr-cursor", cache: ".det-row[title=\"Prompt cache expires if idle\"]", effort: ".cmp-effort .on", details: ".det-section", agentsChip: ".hdr-agents", agentDots: ".hdr-agent-dots .hdr-dot" } },
   { name: "chat-narrow", ...CHAT_PAGE, width: 900, fixture: "chat", expect: { agentsChip: ".hdr-agents", header: ".chat-header" } },
   { name: "permission", ...CHAT_PAGE, steps: permissionSteps, expect: { permission: ".perm-card", command: ".perm-code", actions: ".perm-actions button" } },
-  { name: "setup", ...CHAT_PAGE, steps: setupSteps, expect: { card: '.perm-card[aria-label="Setup recommendations"]', items: ".setup-item", text: ".perm-code" } },
+  { name: "setup", ...CHAT_PAGE, steps: setupSteps, whatsNew: { file: "0.30.0-setup-recommendations.png", clip: (page) => [page.locator('.perm-card[aria-label="Setup recommendations"]')] }, expect: { card: '.perm-card[aria-label="Setup recommendations"]', items: ".setup-item", text: ".perm-code" } },
   { name: "chat-hc", ...CHAT_PAGE, theme: "hc", fixture: "chat", expect: { effort: ".cmp-effort .on", details: ".det-section" } },
   { name: "permission-hc", ...CHAT_PAGE, theme: "hc", fixture: "permission", steps: permissionSteps, expect: { permission: ".perm-card" } },
   { name: "question", ...CHAT_PAGE, steps: questionSteps, expect: { card: ".perm-card.question", answered: ".q-row", options: ".q-option", recommended: ".q-badge", receipt: ".tr-answer-list dd" } },
