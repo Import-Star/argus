@@ -37,7 +37,12 @@ It is a local copy of Claude Code's cloud Projects, so a chat on this machine ca
   new branch rather than the default one unless the project instructions say otherwise. It is a normal chat
   with three extra tools: `start_thread` starts a chat in one of the project's folders with a first message,
   `list_threads` shows each thread's state and last message, and `message_thread` sends a thread a message. Ask it to
-  take a task and it starts a thread for it. These tools run without asking, and only this chat has them. Threads run
+  take a task and it starts a thread for it. These tools run without asking, and only this chat has them.
+- The conversation also has `update_setup`, to add folders to the project and replace its instructions. Every call
+  shows a **Setup recommendations** card in the chat, whatever the chat's permission mode: each change is ticked, untick
+  the ones you don't want, then **Update setup** applies the rest, or **Dismiss** applies none. A folder that doesn't
+  exist or is already in the project is skipped. New threads get the change; this conversation gets the new
+  instructions on its next turn, and threads already running keep what they started with. Threads run
   in Argus's background process, so they keep going when you close the window, and use your usual permission mode: a
   thread that needs approval waits under **Waiting on you**. If you update Argus while a thread nobody has opened is
   waiting on an approval with no message queued and no background task, the update stops it; otherwise the update waits; `message_thread` or opening it from the Overview pane resumes it. A

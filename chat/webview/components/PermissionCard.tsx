@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { PermissionDecision, PermissionMode, PermissionRequest } from "../../../src/chat/protocol";
+import { UPDATE_SETUP_TOOL, type PermissionDecision, type PermissionMode, type PermissionRequest } from "../../../src/chat/protocol";
 import { RECOMMENDED, questionsOf, type AskQuestion } from "../plan";
 import { post, setUi } from "../store";
 import "./permission.css";
@@ -375,7 +375,59 @@ function PlanCard({ sessionId, request, compact }: { sessionId: string; request:
   );
 }
 
+// Claude's recommended setup changes, each ticked by default; Update setup applies the ticked ones.
+function SetupCard({ sessionId, request, compact }: { sessionId: string; request: PermissionRequest; compact?: boolean }) {
+  const folders = Array.isArray(request.input.folders) ? request.input.folders.filter((folder): folder is string => typeof folder === "string") : [];
+  const instructions = text(request.input.instructions) ?? (request.input.instructions === "" ? "" : undefined);
+  const [off, setOff] = useState<Set<string>>(new Set());
+  const toggle = (key: string) => setOff((current) => new Set(current.has(key) ? [...current].filter((item) => item !== key) : [...current, key]));
+  const apply = () =>
+    decide(sessionId, request.id, {
+      behavior: "allow",
+      updatedInput: { folders: folders.filter((folder) => !off.has(`folder:${folder}`)), ...(instructions !== undefined && !off.has("instructions") ? { instructions } : {}) }
+    });
+  return (
+    <Shell
+      title="Setup recommendations"
+      icon="plan"
+      compact={compact}
+      actions={
+        <>
+          <button type="button" class="primary" onClick={apply}>
+            Update setup
+          </button>
+          <button type="button" onClick={() => decide(sessionId, request.id, { behavior: "deny", message: "The user dismissed the setup recommendations, so nothing changed." })}>
+            Dismiss
+          </button>
+        </>
+      }
+    >
+      <div class="perm-note">Untick what you don't want, then Update setup.</div>
+      {folders.map((folder) => (
+        <label class="setup-item" key={folder}>
+          <input type="checkbox" checked={!off.has(`folder:${folder}`)} onChange={() => toggle(`folder:${folder}`)} />
+          <span>
+            Add folder <code class="perm-path">{folder}</code>
+          </span>
+        </label>
+      ))}
+      {instructions !== undefined && (
+        <>
+          <label class="setup-item">
+            <input type="checkbox" checked={!off.has("instructions")} onChange={() => toggle("instructions")} />
+            <span>Replace the project instructions ({instructions.length.toLocaleString()} characters)</span>
+          </label>
+          {compact ? null : <pre class="perm-code">{instructions || "(empty)"}</pre>}
+        </>
+      )}
+    </Shell>
+  );
+}
+
 export function PermissionCard({ sessionId, request, compact }: { sessionId: string; request: PermissionRequest; compact?: boolean }) {
+  if (request.toolName === UPDATE_SETUP_TOOL) {
+    return <SetupCard sessionId={sessionId} request={request} compact={compact} />;
+  }
   if (request.toolName === "AskUserQuestion") {
     return <QuestionCard sessionId={sessionId} request={request} compact={compact} />;
   }

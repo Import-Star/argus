@@ -110,6 +110,13 @@ export function createProject(fields: Pick<ArgusProject, "name" | "goal" | "fold
   return project;
 }
 
+export function writeInstructions(id: string, text: string, root = PROJECTS_DIR): void {
+  const file = instructionsFile(id, root);
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, text);
+  replaceFileSync(tmp, file);
+}
+
 export function readInstructions(id: string, root = PROJECTS_DIR): string {
   try {
     return fs.readFileSync(instructionsFile(id, root), "utf8");

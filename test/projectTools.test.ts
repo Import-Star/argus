@@ -3,9 +3,9 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { describe, it } from "node:test";
-import { projectThreads, reportBody, reportMessage, shouldReport, type ThreadHost, type ThreadSession } from "../chat/daemon/projects.ts";
+import { applySetup, projectThreads, reportBody, reportMessage, shouldReport, type ThreadHost, type ThreadSession } from "../chat/daemon/projects.ts";
 import type { OpenOptions } from "../src/chat/daemonProtocol.ts";
-import { addThread, createProject, listThreads, readThread } from "../src/services/argusProjects.ts";
+import { addThread, createProject, listThreads, readInstructions, readProject, readThread } from "../src/services/argusProjects.ts";
 
 function setup() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "argus-tools-"));
@@ -146,5 +146,21 @@ describe("thread reports", () => {
     assert.equal((origin("default", "bypassPermissions") as unknown as { kind: string }).kind, "task-notification");
     assert.doesNotMatch(reportMessage("t1", "Fix it", "Done.", "default", "bypassPermissions").text, /Done\./);
     assert.equal(reportMessage("t1", "Fix it", "Done.\n", "default", "default").text, 'Report from thread "Fix it":\n\nDone.');
+  });
+});
+
+describe("update_setup", () => {
+  it("adds only new folders that exist, replaces the instructions, and says when nothing was picked", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "argus-setup-"));
+    const have = fs.mkdtempSync(path.join(os.tmpdir(), "argus-have-"));
+    const add = fs.mkdtempSync(path.join(os.tmpdir(), "argus-add-"));
+    const project = createProject({ name: "Acme", goal: "", folders: [have] }, root);
+    const result = applySetup(project.id, { folders: [have, add, path.join(add, "missing")], instructions: "Use branches." }, root);
+    assert.deepEqual(readProject(project.id, root)?.folders, [have, add]);
+    assert.equal(readInstructions(project.id, root), "Use branches.");
+    assert.match(result, /Skipped .*missing: no folder there/);
+    assert.match(applySetup(project.id, { folders: [] }, root), /nothing changed/);
+    assert.match(applySetup("gone", { folders: [add] }, root), /no longer exists/);
+    for (const dir of [root, have, add]) fs.rmSync(dir, { recursive: true });
   });
 });

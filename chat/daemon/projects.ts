@@ -3,7 +3,7 @@ import * as fs from "fs";
 import { getSessionInfo, getSessionMessages, type SDKMessageOrigin } from "@anthropic-ai/claude-agent-sdk";
 import type { OpenOptions } from "../../src/chat/daemonProtocol.ts";
 import { threadReportText, type ChatMeta, type EffortLevel, type PermissionMode } from "../../src/chat/protocol.ts";
-import { addThread, listThreads, readThread, removeThread, threadSetup, type ArgusProject } from "../../src/services/argusProjects.ts";
+import { addThread, listThreads, readProject, readThread, removeThread, threadSetup, writeInstructions, writeProject, type ArgusProject } from "../../src/services/argusProjects.ts";
 import { textOf } from "../../src/chat/conversationText.ts";
 import { readClaudeSettings } from "../../src/services/claudeSettings.ts";
 import { pathKey } from "../../src/services/paths.ts";
@@ -32,7 +32,7 @@ export interface ThreadHost {
 }
 
 // The tools only exist in the project conversation, so they run without asking.
-export const PROJECT_TOOLS = new Set(["start_thread", "list_threads", "message_thread"].map((name) => `mcp__argus__${name}`));
+export const PROJECT_TOOLS = new Set(["start_thread", "list_threads", "message_thread", "update_setup"].map((name) => `mcp__argus__${name}`));
 
 const STATES: Record<string, string> = { working: "working", "needs-you": "waiting on you", idle: "idle", starting: "working", ended: "stopped", error: "stopped" };
 
@@ -96,6 +96,34 @@ export function reportMessage(threadId: string, title: string, body: string, thr
 }
 
 // What the project conversation's tools do. Threads get the conversation's own claude path, env and idle time.
+export interface SetupChange {
+  folders?: string[];
+  instructions?: string;
+}
+
+// Applies what the user ticked in the setup card, to the project as it is on disk now.
+export function applySetup(projectId: string, change: SetupChange, root?: string): string {
+  const project = readProject(projectId, root);
+  if (!project) {
+    return "This project no longer exists.";
+  }
+  const done: string[] = [];
+  const missing = (change.folders ?? []).filter((folder) => !fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory());
+  const added = (change.folders ?? []).filter((folder) => !missing.includes(folder) && !project.folders.some((known) => pathKey(known) === pathKey(folder)));
+  if (added.length > 0) {
+    writeProject({ ...project, folders: [...project.folders, ...added] }, root);
+    done.push(`Added ${added.join(", ")} to the project's folders. New threads can run there; a thread already running keeps its folders.`);
+  }
+  if (missing.length > 0) {
+    done.push(`Skipped ${missing.join(", ")}: no folder there.`);
+  }
+  if (change.instructions !== undefined) {
+    writeInstructions(projectId, change.instructions, root);
+    done.push("Replaced the project instructions. New threads start with them, and this conversation gets them on its next turn.");
+  }
+  return done.length > 0 ? done.join("\n") : "The user didn't pick any of the changes, so nothing changed.";
+}
+
 export function projectThreads(base: OpenOptions, host: ThreadHost, project: () => ArgusProject | undefined, root?: string) {
   const current = (): ArgusProject => {
     const found = project();
