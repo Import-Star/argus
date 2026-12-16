@@ -18,6 +18,7 @@ export class KeepAwake implements vscode.Disposable {
   private failedWarned = false;
 
   public constructor(private readonly store: SessionStore) {
+    this.item.name = "Argus keep awake";
     this.item.command = "argus.keepAwake.choose";
     this.disposables.push(
       store.onDidChange(() => this.update()),
@@ -125,6 +126,7 @@ export class KeepAwake implements vscode.Disposable {
       return;
     }
     this.item.text = "$(coffee) Awake";
+    this.item.accessibilityInformation = { label: "Argus is keeping this machine awake" };
     this.item.tooltip = keepAwakeMode() === "on"
       ? `Argus is keeping this machine awake until you turn it off (${this.current.label}). Closing the lid still sleeps it.`
       : this.releaseTimer

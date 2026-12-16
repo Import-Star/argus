@@ -18,7 +18,8 @@ const TABS = [
   { id: "settings", title: "Settings" }
 ];
 
-const LIGHT_THEME = `:root { color-scheme: light; --vscode-editor-background: #ffffff; --vscode-editor-foreground: #3b3b3b; --vscode-foreground: #3b3b3b; --vscode-descriptionForeground: #717171; --vscode-disabledForeground: #a0a0a0; --vscode-errorForeground: #cd3131; --vscode-sideBar-background: #f8f8f8; --vscode-editorWidget-background: #f3f3f3; --vscode-widget-border: #c8c8c8; --vscode-panel-border: #e5e5e5; --vscode-input-background: #ffffff; --vscode-dropdown-background: #ffffff; --vscode-dropdown-foreground: #3b3b3b; --vscode-list-hoverBackground: #e8e8e8; --vscode-quickInput-background: #f8f8f8; --vscode-quickInput-foreground: #3b3b3b; --vscode-quickInputList-focusBackground: #0060c0; --vscode-quickInputList-focusForeground: #ffffff; --vscode-charts-green: #388a34; --vscode-charts-blue: #1a85ff; --vscode-charts-yellow: #bf8803; }`;
+const LIGHT_THEME = `:root { color-scheme: light; --vscode-button-background: #005fb8; --vscode-button-foreground: #ffffff; --vscode-button-hoverBackground: #0258a8; --vscode-focusBorder: #005fb8; --vscode-textLink-foreground: #005fb8; --vscode-badge-background: #cccccc; --vscode-badge-foreground: #3b3b3b; --vscode-editor-background: #ffffff; --vscode-editor-foreground: #3b3b3b; --vscode-foreground: #3b3b3b; --vscode-descriptionForeground: #717171; --vscode-disabledForeground: #a0a0a0; --vscode-errorForeground: #cd3131; --vscode-sideBar-background: #f8f8f8; --vscode-editorWidget-background: #f3f3f3; --vscode-widget-border: #c8c8c8; --vscode-panel-border: #e5e5e5; --vscode-input-background: #ffffff; --vscode-dropdown-background: #ffffff; --vscode-dropdown-foreground: #3b3b3b; --vscode-list-hoverBackground: #e8e8e8; --vscode-quickInput-background: #f8f8f8; --vscode-quickInput-foreground: #3b3b3b; --vscode-quickInputList-focusBackground: #0060c0; --vscode-quickInputList-focusForeground: #ffffff; --vscode-charts-green: #388a34; --vscode-charts-blue: #1a85ff; --vscode-charts-yellow: #bf8803; }`;
+const HC_THEME = `:root { --vscode-editor-background: #000000; --vscode-editor-foreground: #ffffff; --vscode-foreground: #ffffff; --vscode-sideBar-background: #000000; --vscode-editorWidget-background: #0c141f; --vscode-widget-border: #6fc3df; --vscode-input-background: #000000; --vscode-list-hoverBackground: transparent; --vscode-button-background: #000000; --vscode-focusBorder: #f38518; --vscode-contrastBorder: #6fc3df; --vscode-contrastActiveBorder: #f38518; --vscode-textLink-foreground: #21a6ff; --vscode-badge-background: #000000; --vscode-badge-foreground: #ffffff; }`;
 
 const fixture = (name) => resolveTimes(JSON.parse(readFileSync(path.join(root, "test", "fixtures", "snapshots", `${name}.json`), "utf8")));
 
@@ -439,6 +440,8 @@ const SCREENS = [
   { name: "chat", ...CHAT_PAGE, expect: { todos: ".tr-todos", diffCard: ".tr-diff", agent: ".tr-row strong", streaming: ".tr-cursor", cache: ".det-row[title=\"Prompt cache expires if idle\"]", effort: ".cmp-effort .on", details: ".det-section", agentsChip: ".hdr-agents", agentDots: ".hdr-agent-dots .hdr-dot" } },
   { name: "chat-narrow", ...CHAT_PAGE, width: 900, fixture: "chat", expect: { agentsChip: ".hdr-agents", header: ".chat-header" } },
   { name: "permission", ...CHAT_PAGE, steps: permissionSteps, expect: { permission: ".perm-card", command: ".perm-code", actions: ".perm-actions button" } },
+  { name: "chat-hc", ...CHAT_PAGE, theme: "hc", fixture: "chat", expect: { effort: ".cmp-effort .on", details: ".det-section" } },
+  { name: "permission-hc", ...CHAT_PAGE, theme: "hc", fixture: "permission", steps: permissionSteps, expect: { permission: ".perm-card" } },
   { name: "question", ...CHAT_PAGE, steps: questionSteps, expect: { card: ".perm-card.question", answered: ".q-row", options: ".q-option", recommended: ".q-badge", receipt: ".tr-answer-list dd" } },
   { name: "plan-details", ...CHAT_PAGE, fixture: "plan", expect: { openPlan: '.det-file[title="Open plan"]' } },
   { name: "plan", ...CHAT_PAGE, steps: planSteps, whatsNew: { file: "0.16.0-plan-comment.png", clip: (page) => [page.locator(".plan-block li", { hasText: "Totals can shift" }), page.locator(".plan-comment")] }, expect: { planPane: ".plan-pane", planBlocks: ".plan-block", comment: ".plan-comment", approve: ".plan-foot button" } },
@@ -447,6 +450,7 @@ const SCREENS = [
   { name: "review-pr", ...CHAT_PAGE, messages: () => [...fixture("review").messages, ...fixture("review-pr").messages], steps: reviewPrSteps, expect: { overlay: ".review", prTab: '.review-tabs [aria-selected="true"]', files: ".review-file", deleted: ".review-k-del", gapCollapsed: ".review-gap", gapExpanded: ".review-line.review-k-ctx" } },
   { name: "grid", ...CHAT_PAGE, whatsNew: { file: "0.17.0-agents.png", clip: (page) => [page.locator(".grid-bar"), page.locator(".grid-tiles")] }, expect: { tiles: ".grid-tile", needsYou: ".grid-tile.needs", summary: ".grid-needs", groupName: ".grid-group", addAgent: ".add-agent.split" } },
   { name: "board", ...CENTER_PAGE, height: 1200, tab: "sessions", messages: () => fixture("board").messages, steps: boardSteps, whatsNew: { file: "0.25.0-needs-you.png", clip: (page) => [page.locator(".scol").first()] }, expect: { cards: ".row", permission: ".pending-code", question: ".pending-q", columns: ".scol", group: ".row.group", agents: ".row.group .agent", groupPending: ".row.group .agent-pending .pending-code", agentTimer: '.chip.timer[title*="branch worktree-agent-a9"]' } },
+  { name: "board-hc", ...CENTER_PAGE, height: 1200, tab: "sessions", theme: "hc", messages: () => fixture("board").messages, steps: boardSteps, expect: { cards: ".row", permission: ".pending-code" } },
   { name: "workflow", ...CHAT_PAGE, steps: workflowSteps, expect: { card: ".wf-card", pane: ".wf-pane", phases: ".wf-column", failed: ".wf-agent-failed", detail: ".wf-detail" } },
   { name: "workflow-conversation", ...CHAT_PAGE, fixture: "workflow", steps: workflowConversationSteps, expect: { conversation: ".wf-conversation", user: ".wf-conversation .tr-user", bash: ".wf-conversation .tr-bash-cmd" } },
   { name: "findings", ...CHAT_PAGE, steps: findingsSteps, expect: { card: ".tr-finding", file: ".tr-finding-file", severity: ".tr-sev", rows: ".tr-finding-rows dt", actions: ".tr-finding-actions button" } },
@@ -520,6 +524,10 @@ async function shoot(browser, screen, errors) {
   if (screen.theme === "light") {
     await page.addStyleTag({ content: LIGHT_THEME });
     await page.evaluate(() => document.body.classList.replace("vscode-dark", "vscode-light"));
+  }
+  if (screen.theme === "hc") {
+    await page.addStyleTag({ content: HC_THEME });
+    await page.evaluate(() => document.body.classList.replace("vscode-dark", "vscode-high-contrast"));
   }
   await page.evaluate((messages) => window.__harness.play(messages), screen.messages ? screen.messages() : data.messages);
   await screen.steps?.(page, data);

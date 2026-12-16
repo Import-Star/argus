@@ -37,7 +37,7 @@
     root = document.createElement("div");
     root.className = "argus-search";
     root.hidden = true;
-    root.innerHTML = `<div class="argus-search-box" role="dialog" aria-label="Search"><input type="text" placeholder="Search chats and plugins…" spellcheck="false" /><div class="argus-search-results" role="listbox"></div></div>`;
+    root.innerHTML = `<div class="argus-search-box" role="dialog" aria-modal="true" aria-label="Search"><input type="text" placeholder="Search chats and plugins…" spellcheck="false" /><div class="argus-search-results" role="listbox"></div></div>`;
     document.body.appendChild(root);
     input = root.querySelector("input");
     list = root.querySelector(".argus-search-results");
@@ -101,6 +101,8 @@
       pick(selected);
     } else if (event.key === "Escape") {
       close();
+    } else if (event.key === "Tab") {
+      // The input is the dialog's only focusable element, so Tab stays on it.
     } else {
       return;
     }

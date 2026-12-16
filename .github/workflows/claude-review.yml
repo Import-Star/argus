@@ -63,6 +63,7 @@ jobs:
             - No hardcoded company, repo, user or path values.
             - Windows, macOS and Linux all work (path, os.homedir(), execFile with argument arrays).
             - Webview code keeps the strict CSP and escapes interpolated text with ctx.esc().
+            - Webview UI follows the accessibility rules in CLAUDE.md.
             - hooks/session-tracker.ts stays fast, synchronous, dependency-free, silent on stdout and never throws.
             - The Claude OAuth token is never logged, stored or sent anywhere.
             - README.md is updated and a changes/*.md entry added when behaviour changes. CHANGELOG.md is only edited by release PRs.

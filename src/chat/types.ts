@@ -49,6 +49,10 @@ export interface ChatExtensionHub {
   receive(id: string, message: unknown, reply: (message: unknown) => void): Promise<void>;
 }
 
+// Set while a window waits on an older chat background process. blocked: the window can't use it. waiting: it can,
+// and the newer build takes over once every chat is idle.
+export type Handover = "blocked" | "waiting";
+
 // What the core sees of the chat bundle (out/chat/host.js).
 export interface ChatHost extends vscode.Disposable {
   open(sessionId?: string, prompt?: string, column?: vscode.ViewColumn, options?: NewChatOptions, draft?: string): Promise<void>;
@@ -74,6 +78,10 @@ export interface ChatHost extends vscode.Disposable {
   // Signs Claude Code in with a Claude subscription. True once signed in.
   signIn(): Promise<boolean>;
   onDidChangePending: vscode.Event<void>;
+  handover(): Handover | undefined;
+  onDidChangeHandover: vscode.Event<void>;
+  // Asks first, then ends the older process with its running chats so this build's process starts.
+  restartChats(): Promise<void>;
 }
 
 export type ActivateChat = (context: vscode.ExtensionContext, deps: ChatDeps) => ChatHost;
