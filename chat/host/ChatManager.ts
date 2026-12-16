@@ -4,7 +4,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
-import type { ChatDeps, ChatExtensionHub } from "../../src/chat/types";
+import type { ChatDeps, ChatExtensionHub, Handover } from "../../src/chat/types";
 import type { NewChatOptions } from "../../src/types";
 import type { LiveChat } from "../../src/services/sessionColumn";
 import { membersOf } from "../../src/services/sessionGroups";
@@ -49,7 +49,7 @@ function gitBranch(folder: string): string | undefined {
 }
 
 // Put in the project conversation's composer the first time it is created, not sent.
-const FIRST_TURN_DRAFT = "Look over this project's folders and goal, then propose the first threads and anything the project instructions should say. Don't start any thread until I say go.";
+const FIRST_TURN_DRAFT = "Look over this project's goal and folders. Recommend folders to add and anything the project instructions should say, for me to confirm. Then start one thread that explores the code and proposes next steps.";
 
 export class ChatManager implements vscode.Disposable {
   private readonly branches = new BranchCache(gitBranch);
@@ -63,6 +63,26 @@ export class ChatManager implements vscode.Disposable {
   private readonly log: vscode.OutputChannel;
   private readonly client: DaemonClient;
   private reloadTimer: ReturnType<typeof setTimeout> | undefined;
+
+  public get handover(): Handover | undefined {
+    return this.client.handover;
+  }
+
+  public get onDidChangeHandover(): vscode.Event<void> {
+    return this.client.onDidChangeHandover;
+  }
+
+  public async restartChats(): Promise<void> {
+    const restart = "Restart Chats";
+    const choice = await vscode.window.showWarningMessage(
+      "Restart Argus chat now?",
+      { modal: true, detail: "Replies that are still running and background tasks, such as dev servers, stop in every window. Your chats then reopen on the new version." },
+      restart
+    );
+    if (choice === restart) {
+      await this.client.restartOlder().catch((error: unknown) => this.log.appendLine(`restart chats: ${error instanceof Error ? error.message : String(error)}`));
+    }
+  }
 
   public get extensions(): ChatExtensionHub {
     return this.deps.chatExtensions;

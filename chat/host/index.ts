@@ -19,6 +19,9 @@ export const activateChat: ActivateChat = (context, deps) => {
     showSearch: () => manager.showSearch(),
     signIn: () => manager.signIn(),
     onDidChangePending: manager.onDidChangePending,
+    handover: () => manager.handover,
+    onDidChangeHandover: manager.onDidChangeHandover,
+    restartChats: () => manager.restartChats(),
     dispose: () => manager.dispose()
   };
 };

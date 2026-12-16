@@ -43,7 +43,7 @@
 }
 
 .grid-needs {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
@@ -92,7 +92,7 @@
 }
 
 .grid-tile.needs .grid-tile-head {
-  background: var(--coral-soft);
+  background: var(--accent-soft);
 }
 
 .grid-tile-title {
@@ -111,7 +111,7 @@
 }
 
 .grid-tile-status.needs-you {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .grid-tile-status.error {
@@ -188,7 +188,7 @@
 
 .grid-side-tab[aria-pressed="true"] {
   border-color: var(--accent);
-  background: var(--coral-soft);
+  background: var(--accent-soft);
 }
 
 @media (max-width: 760px) {

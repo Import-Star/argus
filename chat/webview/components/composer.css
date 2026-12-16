@@ -35,7 +35,7 @@
 
 .cmp-box[data-shell],
 .cmp-box[data-shell]:focus-within {
-  border-color: var(--coral);
+  border-color: var(--accent);
 }
 
 .cmp-box[data-shell] .cmp-input {
@@ -198,8 +198,8 @@
 }
 
 .cmp-effort button.on {
-  background: var(--accent);
-  color: #fff;
+  background: var(--accent-fill);
+  color: var(--on-accent);
   font-weight: 600;
 }
 
@@ -263,7 +263,7 @@
 }
 
 .cmp-option.active {
-  background: var(--coral-soft);
+  background: var(--accent-soft);
   color: var(--strong);
 }
 

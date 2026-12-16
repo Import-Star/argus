@@ -3,7 +3,8 @@ import type { SessionCronSummary } from "@anthropic-ai/claude-agent-sdk";
 import type { PanelKind } from "./panels";
 import type { ChatMeta, EffortLevel, HostMessage, PermissionMode, PermissionRequest, QueuedMessage, ShellRun } from "./protocol";
 
-// Bump when a frame's shape changes; a client and daemon with different numbers can't talk.
+// A client and daemon with different numbers can't talk, so a bump locks windows out until every chat is idle.
+// Bump when a frame changes meaning, gains a required field or a new event is added; not for other additions (see CLAUDE.md).
 export const DAEMON_PROTOCOL = 3;
 
 export interface OpenOptions {

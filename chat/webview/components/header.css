@@ -123,7 +123,7 @@
 
 .hdr-end button[aria-pressed="true"] {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .hdr-context {
@@ -193,8 +193,8 @@
 }
 
 .hdr-icon[aria-pressed="true"] {
-  color: var(--accent);
-  background: var(--coral-soft);
+  color: var(--accent-text);
+  background: var(--accent-soft);
 }
 
 .hdr-rename {
