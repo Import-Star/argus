@@ -33,6 +33,7 @@ export class UsageStatusBar implements vscode.Disposable {
   private refreshMinutes: number;
 
   public constructor(private readonly usage: UsageService) {
+    this.item.name = "Claude plan usage";
     this.item.command = "argus.usage.show";
     this.refreshMinutes = vscode.workspace.getConfiguration("argus.usage").get<number>("refreshMinutes", 5);
     this.disposables.push(usage.onDidChange(() => this.render()));
@@ -138,10 +139,12 @@ export class UsageStatusBar implements vscode.Disposable {
       this.item.text = state.error ? "$(warning) Claude usage" : "$(sync~spin) Claude usage";
       this.item.backgroundColor = undefined;
       this.item.tooltip = state.error ?? "Loading Claude plan usage…";
+      this.item.accessibilityInformation = { label: state.error ? "Claude plan usage unavailable" : "Loading Claude plan usage" };
       return;
     }
     const spinner = state.loading ? " $(sync~spin)" : "";
     this.item.text = `$(pulse) ${Math.round(session.utilization)}%${session.resetsAt ? ` · resets ${timeLeft(session.resetsAt)}` : ""}${spinner}`;
+    this.item.accessibilityInformation = { label: `Claude plan usage ${Math.round(session.utilization)} percent${session.resetsAt ? `, resets in ${timeLeft(session.resetsAt)}` : ""}` };
     const worst = Math.max(...state.windows.map((window) => window.utilization));
     this.item.backgroundColor = worst >= 90 ? new vscode.ThemeColor("statusBarItem.errorBackground") : worst >= 75 ? new vscode.ThemeColor("statusBarItem.warningBackground") : undefined;
     this.item.tooltip = `Claude plan usage — click for breakdown\n${state.windows.map((window) => `${window.label}: ${Math.round(window.utilization)}% ${untilReset(window.resetsAt)}`).join("\n")}`;

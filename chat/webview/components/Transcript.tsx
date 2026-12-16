@@ -373,6 +373,16 @@ function useTick(intervalMs: number): number {
   return Date.now();
 }
 
+function replyAnnouncement(items: Item[]): string {
+  for (let index = items.length - 1; index >= 0 && items[index].kind !== "user"; index--) {
+    const item = items[index];
+    if (item.kind === "text") {
+      return `Claude replied: ${item.text.replace(/[`*_#>]/g, "").slice(0, 150)}`;
+    }
+  }
+  return "Claude finished";
+}
+
 function WorkingLine({ since, tokens, generic, compact }: { since: number; tokens: number; generic: boolean; compact?: boolean }) {
   const still = useMemo(() => window.matchMedia(REDUCED_MOTION).matches, []);
   const now = useTick(still ? 1000 : GLYPH_MS);
@@ -519,6 +529,15 @@ export function Transcript({ sessionId, compact }: { sessionId: string; compact?
   const hits = useRef<Range[]>([]);
   const jump = useRef(false);
   const [away, setAway] = useState(false);
+  const [announcement, setAnnouncement] = useState("");
+  const wasWorking = useRef(working);
+
+  useEffect(() => {
+    if (wasWorking.current && !working) {
+      setAnnouncement(session.permissions.length > 0 ? "Claude needs your permission" : replyAnnouncement(items));
+    }
+    wasWorking.current = working;
+  }, [working]);
 
   const scrollToEnd = () => {
     const el = scroller.current;
@@ -719,8 +738,11 @@ export function Transcript({ sessionId, compact }: { sessionId: string; compact?
           {session.permissions.map((request) => (
             <PermissionCard key={request.id} sessionId={sessionId} request={request} compact={compact} />
           ))}
-          {working && session.meta && <WorkingLine since={session.meta.statusSince} tokens={tokens} generic={toolRunning} compact={compact} />}
+          {working && session.meta && <WorkingLine since={session.meta.statusSince} tokens={tokens} generic={toolRunning || document.body.classList.contains("vscode-using-screen-reader")} compact={compact} />}
         </div>
+      </div>
+      <div class="sr-only" aria-live="polite">
+        {announcement}
       </div>
       <div key={sessionId} class="chat-overlay" />
       {searching && <TranscriptSearch query={query} current={current} total={total} inputRef={searchBox} onQuery={searchFor} onStep={step} onClose={closeSearch} />}

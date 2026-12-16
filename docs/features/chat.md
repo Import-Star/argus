@@ -29,6 +29,9 @@ running there warns you first, since two processes would write to one transcript
 
 ## Working in a chat
 
+With a screen reader, the chat reads out the start of each reply when Claude finishes, or that Claude needs your
+permission, and the status bar items have spoken labels.
+
 - **Rewind to here** restores files and the conversation to a message. **Fork from here** starts a new chat from it.
 - Cmd/Ctrl+F searches the transcript, folded tool output included.
 - **Ask aside** (Cmd/Ctrl+;) asks a side question without adding it to the transcript. It's answered from the
