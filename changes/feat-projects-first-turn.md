@@ -1,1 +1,0 @@
-- A new project conversation's starter draft now asks Claude to recommend folders and instructions for you to confirm and to start one thread that explores the code, as Claude Code's Setup recommendations do.

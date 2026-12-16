@@ -144,7 +144,7 @@ Sessions open in Argus's own chat panel. It runs your installed `claude` through
 so it uses your existing Claude Code sign-in, settings and hooks. Sessions started in a terminal still appear on the
 board; opening one while it is running there warns you first, since two processes would write to one transcript.
 With a screen reader, the chat reads out the start of each reply when Claude finishes, or that Claude needs your
-permission, and the working line says "Working" instead of changing verbs.
+permission. The working line says "Working" instead of changing verbs, and the status bar items have spoken labels.
 
 Chats run in one background process per user, which Argus starts when a chat opens. It runs on VS Code's own Node, so
 there's nothing to install. Closing or reloading a window doesn't stop its chats: a reply that's still running
