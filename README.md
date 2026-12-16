@@ -9,7 +9,7 @@ glance, know which ones are waiting on you, and work with them in Argus's own ch
 - **Projects**: start chats that share a goal, instructions, notes and folders, and see them grouped by state.
 - **Notifications**: when a session needs permission, asks a question or finishes, with a button straight to it.
 - **PRs and worktrees**: each card shows the PRs and git worktrees the session made, including PRs its sub-agents
-  and workflow agents open.
+  and workflow agents open, even when the `gh pr create` output was cut before the URL.
 - **Diff review**: review a worktree's or PR's changes in Argus chat, comment on lines, and send the comments to
   the session.
 - **Plan usage**: your Claude plan usage in the status bar.
@@ -61,6 +61,9 @@ glance, know which ones are waiting on you, and work with them in Argus's own ch
    any chat Argus has no record of, as idle or archived.
 
 ## Features
+
+Argus webviews take their colours from your VS Code theme, add borders in high contrast themes, and stop
+animating when VS Code's `workbench.reduceMotion` is on (or `auto` with reduced motion set in your OS).
 
 ### Sessions board
 
@@ -115,7 +118,7 @@ installed plugin, and a Settings tab. On top of the sidebar, the Sessions tab ha
 - The sub-agents running in each session, by type. Each background agent also gets a badge with what it is doing and
   how long it has run; hover it for the agent type, model and worktree branch.
 - Multi-select for bulk archiving: ctrl/⌘-click cards, shift-click for a range, or press `x` on the selected card.
-  A bar shows how many are picked with **Archive** (or `e`), **Unarchive**, **Select all shown** and **Clear**
+  A bar shows how many are picked with **Archive** (or `e`), **Unarchive**, **Move to project…** (when `argus.projects.enabled` is on), **Select all shown** and **Clear**
   (`Esc`). Worktree and plugin cleanup for the whole batch is offered in one prompt.
 
 ### Settings tab
@@ -141,6 +144,8 @@ Settings UI filtered to Argus.
 Sessions open in Argus's own chat panel. It runs your installed `claude` through the [Claude Agent SDK](https://docs.claude.com/en/docs/agent-sdk/overview),
 so it uses your existing Claude Code sign-in, settings and hooks. Sessions started in a terminal still appear on the
 board; opening one while it is running there warns you first, since two processes would write to one transcript.
+With a screen reader, the chat reads out the start of each reply when Claude finishes, or that Claude needs your
+permission. The working line says "Working" instead of changing verbs, and the status bar items have spoken labels.
 
 Chats run in one background process per user, which Argus starts when a chat opens. It runs on VS Code's own Node, so
 there's nothing to install. Closing or reloading a window doesn't stop its chats: a reply that's still running
@@ -148,9 +153,11 @@ finishes, and reopening the chat (or the restored tab after a reload) shows it. 
 shares one Claude process, and either window can answer its permission prompts. Archiving a chat stops it at once in
 every window. The process exits about 10 seconds after its last chat stops and no window is connected. After an
 Argus update, the old process keeps its chats running until they're idle, then exits, and windows reconnect to the
-new one and resume their chats. If the update changed how windows talk to the process, Argus chat waits for that
-handover and offers **Restart Now**, which ends the old process from the window, together with its chats' Claude
-processes and everything they started, such as background commands. Its log is `~/.claude/argus/chat-daemon.log`.
+new one and resume their chats. Until then the Sessions tab says chats are still on the older version. If the update
+changed how windows talk to the process, Argus chat waits for that handover, and the Sessions tab and a warning say
+so. **Restart Chats Now** in the Sessions tab, or **Restart Now** in the warning, ends the old process from the
+window, together with its chats' Claude processes and everything they started, such as background commands. Its log
+is `~/.claude/argus/chat-daemon.log`.
 
 - **Argus: New Chat** starts a chat. Opening a card from the board resumes its session in the chat.
 - Permission requests, questions and plan approvals appear inline in the chat. The plan pane shows the plan as
@@ -165,9 +172,10 @@ processes and everything they started, such as background commands. Its log is `
 - In a chat: **Rewind to here** restores files and the conversation to a message, and **Fork from here** starts a
   new chat from it. Cmd/Ctrl+F searches the transcript, folded tool output included. **Ask aside** (Cmd/Ctrl+;)
   asks a side question without adding it to the transcript. Queued messages can be edited, reordered or sent now.
-  Each reply shows its turn's cost, and code blocks and replies have copy buttons. Type `/` for the session's
-  slash commands, and paste or drop files to attach them. Type `#` to pick another session on the board; it's
-  added as `#"<name>"`, the name Claude uses to message it when it's running, or its title when it isn't.
+  Each reply shows its turn's tokens and cost (turn `argus.chat.showTurnUsage` off to hide them), and code blocks
+  and replies have copy buttons. Code in replies and diffs takes its colours from your editor theme. Type `/` for the
+  session's slash commands, and paste or drop files to attach them. Type `#` to pick another session on the board;
+  it's added as `#"<name>"`, the name Claude uses to message it when it's running, or its title when it isn't.
 - Start a message with `!` to run a shell command yourself, as in Claude Code's shell mode. It runs in the chat's
   folder with your shell (Git Bash on Windows, as in Claude Code), without a permission prompt, and its output streams into the transcript. **Stop** (or Esc)
   ends it; **Background** (or Ctrl+B) lets you keep chatting while it runs. When it finishes, the command and output
@@ -263,15 +271,22 @@ per release, says when it's out of date; **Update** (or the same command) runs `
 A project gives every chat you start in it the same setup, like Claude Code's cloud Projects but for sessions on this
 machine. Full page: [Projects](docs/features/projects.md).
 
-- **Argus: New Project** asks for a name, an optional goal and optional folders. **Argus: New Chat in Project** starts
+- **Argus: New Project** asks for a name, an optional goal and folders (the window's folders are ticked to start with). **Argus: New Chat in Project** starts
   a chat in the project's first folder, with its other folders added. **Argus: Edit Project Instructions** opens the
   project's `instructions.md` in the editor; the first 16,000 characters reach Claude.
 - New chats are told the goal, the instructions and the notes index, and save shared notes to the project's `memory`
   folder without asking for approval. A fork of a project chat stays in the project. Changes to the setup always reach new chats; a started chat may pick them up when it restarts or compacts. A chat outside a project is unchanged.
-- **Argus: Open Project Conversation** opens the project's one conversation, which has `start_thread`, `list_threads` and `message_thread` tools (run without asking) to start chats in the project's folders and message them. Threads keep running when the window closes; an Argus update stops one nobody has opened that is waiting on an approval with no message queued and no background task, and `message_thread` or opening it resumes it. When a turn the conversation started ends or fails (with no background task still running), the thread's last message, or a line saying it stopped, is sent to the conversation as a report (once, even with several windows open), reopening the conversation in the background if it was closed; a turn you type into a thread yourself doesn't report. The report carries the thread's own permission class. If the conversation bypasses permissions and the thread doesn't, the SDK would hold the report with nothing in Argus to release it, so the conversation gets a fixed note instead and reads the thread with `list_threads`. A thread you stop reports that it was stopped, and one that fails with a message queued reports the error.
-- The **Projects** tab in the Control Center lists projects and groups each one's chats as Ready for review, Waiting on you, Working, Idle and Resolved (resolve archives a chat). Its **Settings** edit the name, goal, folders and the model, effort and permission mode for new chats (`threadModel`, `threadEffort` and `threadPermissionMode` in `project.json`); unset follows your defaults, which let threads edit files and run commands without asking unless Claude Code's settings say otherwise. Picking a project opens its conversation. Project chats carry a project label on their Sessions board card; click it to open the project conversation. The Sessions board shows a project as its conversation only: the project's threads are left off the board while the conversation's card is on it, and that card sits under Needs you when any thread needs you, or Working when any thread is working. The threads are in the Overview pane and the Projects tab. The project conversation has an **Overview** pane beside it with **Threads** (every thread by state with its state line, folder, PRs and age; press one to open it, **resolve** or **unarchive** it in place), **Context** (the goal, folders, the instructions file with its character count out of 16,000, and the notes; press a file to open it, **Project settings** opens the Projects tab on the project) and **Details** (the usual Details pane). **Pause** stops the project starting or messaging threads (see the Projects page), **Archive** hides it, and **Delete** removes its folder after a confirmation; its chats stay as ordinary chats. A thread idle for more than a week shows under Resolved until it has new activity.
-- **Worktree per thread** in a project's Settings (`worktrees` in `project.json`, off by default): `start_thread` runs `git worktree add` on a new `argus/<title>` branch at `<folder>/.claude/worktrees/<title>` and starts the thread there; it adds `.claude/worktrees/` to the repo's `info/exclude`, removes the worktree again if the thread fails to open, and returns an error when the folder isn't the top level of a git repo. Put installs and env-file setup in the project's instructions.
-- The first time you open a project's conversation, its message box holds a draft asking Claude to look over the project and propose the first threads. It is only a draft: nothing is sent until you send it.
+- **Argus: Open Project Conversation** opens the project's one conversation, which has `start_thread`, `list_threads` and `message_thread` tools (run without asking) to start chats in the project's folders and message them, and `update_setup` to add folders and replace the instructions after you confirm each change in a card. Threads keep running when the window closes; an Argus update stops one nobody has opened that is waiting on an approval with no message queued and no background task, and `message_thread` or opening it resumes it. When a turn the conversation started ends or fails (with no background task still running), the thread's last message, or a line saying it stopped, is sent to the conversation as a report (once, even with several windows open), reopening the conversation in the background if it was closed; a turn you type into a thread yourself doesn't report. The report carries the thread's own permission class. If the conversation bypasses permissions and the thread doesn't, the SDK would hold the report with nothing in Argus to release it, so the conversation gets a fixed note instead and reads the thread with `list_threads`. A thread you stop reports that it was stopped, and one that fails with a message queued reports the error.
+- A project opens as its conversation. The chat's header shows the project's name as a picker that switches projects or creates one, and the **Overview** pane beside the chat has four tabs:
+  - **Threads**: every thread grouped as Ready for review, Waiting on you, Working, Idle and Resolved, with its state line, folder, PRs and age; **resolve** or **unarchive** it in place. A thread idle for more than a week shows under Resolved until it has new activity.
+  - **Context**: the goal, folders, the instructions file with its character count out of 16,000, and the notes; press a file to open it.
+  - **Settings**: the name, goal, folders and the model, effort and permission mode for new chats (`threadModel`, `threadEffort` and `threadPermissionMode` in `project.json`); unset follows your defaults, which let threads edit files and run commands without asking unless Claude Code's settings say otherwise. **Pause** stops the project starting or messaging threads (see the Projects page), **Archive** hides it, and **Delete** removes its folder after a confirmation; its chats stay as ordinary chats.
+  - **Details**: the usual Details pane.
+- Press a thread's row and it opens beside the conversation in the same tab, with its own message box, so the conversation stays on screen. Press the row again to close it, or move it to its own tab from its header.
+- The **Projects** tab in the Control Center is a short list of projects, each with its goal and a count of its threads by state; press one to open its conversation. Project chats carry a project label on their Sessions board card; click it to open the project conversation. The Sessions board shows a project as its conversation only: the project's threads are left off the board while the conversation's card is on it, and that card sits under Needs you when any thread waits on a permission prompt, question or plan, or Working when any thread is working.
+- **Worktree per thread** in a project's Settings tab (`worktrees` in `project.json`, off by default): `start_thread` runs `git worktree add` on a new `argus/<title>` branch at `<folder>/.claude/worktrees/<title>` and starts the thread there; it adds `.claude/worktrees/` to the repo's `info/exclude`, removes the worktree again if the thread fails to open, and returns an error when the folder isn't the top level of a git repo. Put installs and env-file setup in the project's instructions.
+- **Argus: Move Chats to Project…** (command palette, sidebar right-click, or the Sessions board's bulk bar) makes existing chats threads of a project; they get its setup when their process next starts, and **Ask for Summaries** has the conversation ask each one where it's up to. Chats running in a terminal are refused until closed there.
+- The first time you open a project's conversation, its message box holds a draft asking Claude to recommend folders and instructions for you to confirm, and to start one thread that explores the code and proposes next steps, as Claude Code's Setup recommendations do. It is only a draft: nothing is sent until you send it.
 - Projects are stored in `~/.claude/argus/projects/<id>/` (`project.json`, `instructions.md`, `memory/`, `threads/`).
 
 ### Chat widgets
@@ -429,11 +444,13 @@ See [DEVELOPING.md](DEVELOPING.md#writing-a-plugin) for the API, the manifest an
 | `argus.diffReview.contextLines` | `3` | Unchanged lines shown around each change. |
 | `argus.whatsNew.showOnUpdate` | `true` | Open **What's New** once after Argus updates. |
 | `argus.usage.enabled` | `true` | Show Claude plan usage in the status bar. Turn off to stop reading the Claude Code sign-in. |
+| `argus.telemetry.enabled` | `true` | Send anonymous usage counts (see [What Argus reads and writes](#what-argus-reads-and-writes)). Off, or VS Code's `telemetry.telemetryLevel` set to `off`, sends nothing. |
 | `argus.usage.refreshMinutes` | `5` | How often Claude plan usage refreshes in the background. |
 | `argus.chat.claudePath` | `""` | Path to the `claude` executable the chat runs. Empty: `claude` on your PATH, then `~/.local/bin`, then Homebrew's folders. On Windows, `claude.exe`: a `.cmd` can't be started. |
 | `argus.docker.wslDistro` | `""` | Windows only: the WSL distro whose Docker Engine runs your Compose projects, when Docker isn't on the Windows PATH. |
 | `argus.chat.askForFolder` | `false` | In a window with several workspace folders, ask which folder each new chat starts in. Off: the first folder. |
 | `argus.chat.textOnlyDefault` | `false` | Open chats in Text only view (tool calls hidden). Each chat remembers its own toggle. |
+| `argus.chat.showTurnUsage` | `true` | End each chat reply with its turn's token counts and cost. Off hides that line in every chat. |
 | `argus.chat.hiddenModels` | `[]` | Models to leave out of the chat's model picker, by name (`Haiku 4.5`) or id. A chat's current model stays listed. |
 | `argus.chat.backgroundIdleMinutes` | `60` | How long a chat with no open tab keeps its Claude process after it goes idle. `0` stops it when its turn ends. |
 | `argus.plugins.marketplaceUrl` | `https://raw.githubusercontent.com/Import-Star/argus/main/plugins/marketplace.json` | The marketplace file the Plugins tab reads. |
@@ -456,6 +473,7 @@ See [DEVELOPING.md](DEVELOPING.md#writing-a-plugin) for the API, the manifest an
 - **Argus: New Chat in Project** (`argus.projects.newChat`)
 - **Argus: Open Project Conversation** (`argus.projects.openConversation`)
 - **Argus: Edit Project Instructions** (`argus.projects.editInstructions`)
+- **Argus: Move Chats to Project…** (`argus.projects.moveToProject`)
 - **Argus: Install or Update Claude Code** (`argus.chat.installClaude`)
 - **Argus: Sign In to Claude** (`argus.chat.signIn`)
 - **Argus: Keep Machine Awake…** (`argus.keepAwake.choose`)
@@ -473,7 +491,7 @@ archive/unarchive, open worktree in a new window) on its icons and context menu.
 
 ## What Argus reads and writes
 
-Argus is local-only. It has no telemetry.
+Argus keeps your work on this machine. Release builds send anonymous usage counts to Import Star's PostHog (EU cloud), so we can see how many people use Argus and which commands they run: an event once a day that Argus is in use, one when it is installed or updated, and one each time you run an Argus command, with that command's name. Each event carries the Argus, editor and OS versions, whether you work locally or remotely, and VS Code's random machine ID; PostHog discards your IP address and keeps no profile for you. Never file names, paths, prompts, code or session content. Nothing is sent when VS Code's `telemetry.telemetryLevel` is `off` or `argus.telemetry.enabled` is off, and a build from source never sends anything.
 
 | Path | Purpose |
 | --- | --- |
@@ -482,8 +500,9 @@ Argus is local-only. It has no telemetry.
 | `~/.claude/argus/plugins/` | Plugin folders, loaded on startup. Argus also writes `argus.d.ts` and `argus-webview.d.ts` here for plugin authors. |
 | `~/.claude/argus/sessions/<id>.json` | One record per session, written by the hook on SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PermissionRequest, Notification, Stop, SubagentStart, SubagentStop and SessionEnd. It holds prompt snippets, the last assistant message and any pending tool command in plain text. Deleted `argus.sessions.retentionDays` days after the session closes. |
 | `~/.claude/argus/sessions/<id>.prs` | The URLs of PRs that a session's sub-agents and workflow agents opened, one per line. The board shows them on the session's card. Deleted with the record. |
+| `~/.claude/argus/sessions/<id>.pr-branches` | The folder and branch of each `gh pr create` whose output had no PR URL (e.g. piped through `tail`), one JSON line each. Argus looks the PR up with `gh pr list` and adds it to `<id>.prs`. Deleted with the record. |
 | `~/.claude/argus/prs.json` | The last synced state of each linked PR, so cards show it on startup before the first `gh` lookup finishes. |
-| `~/.claude/argus/projects/<id>/` | One folder per project: `project.json` (name, goal, folders, models, effort, permission mode, paused), `instructions.md`, `memory/` (notes Claude writes for the project) and `threads/<sessionId>.json` (which chats belong to it, with each chat's title, folder, model, effort and whether the project conversation started it). Instructions and notes are sent to Claude in the system prompt of the project's chats. |
+| `~/.claude/argus/projects/<id>/` | One folder per project: `project.json` (name, goal, folders, models, effort, permission mode, paused), `instructions.md`, `memory/` (notes Claude writes for the project) and `threads/<sessionId>.json` (which chats belong to it, with each chat's title, folder, model, effort, whether the project conversation started it and whether it was moved in). Instructions and notes are sent to Claude in the system prompt of the project's chats. |
 | `~/.claude/argus/chat.sock` | Local socket the chat background process listens on (macOS and Linux). Windows uses a named pipe instead. |
 | `~/.claude/argus/chat-daemon.json` | Random token that windows send to connect to the chat background process. Readable only by your user. |
 | `~/.claude/argus/chat-daemon.log` | Log of the chat background process. |
@@ -492,7 +511,7 @@ Argus is local-only. It has no telemetry.
 | `~/.claude/projects/**/subagents/agent-*.meta.json` | Claude Code's note on each sub-agent (read only): its description, type, model, worktree and branch, and whether it has finished. Read for open sessions, to show their background agents. |
 | `~/.claude/.credentials.json` | Claude Code sign-in (read only, while `argus.usage.enabled` is on, which is the default). Sent only to the Anthropic usage endpoint. |
 
-Network use: Argus Desktop (not the extension) asks the GitHub releases of Import-Star/argus for a newer version a minute after it starts and every 4 hours (`argus.desktop.updates.auto`), and downloads it from there. `gh` calls to GitHub for PR state and PR diffs, using your existing `gh` login, and the Claude plan
+Network use: the usage counts above, sent to `eu.i.posthog.com` about once a minute while there are any; Argus Desktop (not the extension) asks the GitHub releases of Import-Star/argus for a newer version a minute after it starts and every 4 hours (`argus.desktop.updates.auto`), and downloads it from there; `gh` calls to GitHub for PR state, PR diffs and the PR of a branch whose `gh pr create` output had no URL, using your existing `gh` login, and the Claude plan
 usage call above, and a request to `downloads.claude.ai` for the newest Claude Code version at startup and every 4
 hours. **Install or Update Claude Code** runs Anthropic's installer (claude.ai) and `claude update` in a terminal you can see, when you ask. Argus chat talks to its background process over a local socket, which makes no network calls. Signing in to Claude opens claude.ai in your browser; Claude Code, not Argus, exchanges the result for a sign-in. A chat widget may load scripts from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com or cdn.tailwindcss.com. The **Plugins** tab fetches the marketplace file (`argus.plugins.marketplaceUrl`, raw.githubusercontent.com by default) when you open it or click **Check for updates**, and downloads a plugin's archive from the URL in that file (GitHub releases for ours) when you install or update it. A plugin may make its own network calls; see its README.
 

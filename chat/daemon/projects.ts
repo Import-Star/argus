@@ -1,10 +1,9 @@
 import { randomUUID } from "crypto";
 import * as fs from "fs";
-import * as path from "path";
 import { getSessionInfo, getSessionMessages, type SDKMessageOrigin } from "@anthropic-ai/claude-agent-sdk";
 import type { OpenOptions } from "../../src/chat/daemonProtocol.ts";
 import { threadReportText, type ChatMeta, type EffortLevel, type PermissionMode } from "../../src/chat/protocol.ts";
-import { addThread, listThreads, readThread, removeThread, threadSetup, type ArgusProject } from "../../src/services/argusProjects.ts";
+import { addThread, listThreads, readProject, readThread, removeThread, threadSetup, writeInstructions, writeProject, type ArgusProject } from "../../src/services/argusProjects.ts";
 import { textOf } from "../../src/chat/conversationText.ts";
 import { readClaudeSettings } from "../../src/services/claudeSettings.ts";
 import { pathKey } from "../../src/services/paths.ts";
@@ -33,7 +32,7 @@ export interface ThreadHost {
 }
 
 // The tools only exist in the project conversation, so they run without asking.
-export const PROJECT_TOOLS = new Set(["start_thread", "list_threads", "message_thread"].map((name) => `mcp__argus__${name}`));
+export const PROJECT_TOOLS = new Set(["start_thread", "list_threads", "message_thread", "update_setup"].map((name) => `mcp__argus__${name}`));
 
 const STATES: Record<string, string> = { working: "working", "needs-you": "waiting on you", idle: "idle", starting: "working", ended: "stopped", error: "stopped" };
 
@@ -70,8 +69,10 @@ export function sessionOptions(base: OpenOptions, sessionId: string, cwd: string
 }
 
 // A thread reports when it ends or fails a turn the project conversation started, with nothing left running; a stopped one reports at once.
-export function shouldReport(state: { reportTurn: boolean; status: string; backgroundTasks: number; turnsOpen?: number }): boolean {
-  return state.reportTurn && (state.status === "ended" || ((state.status === "idle" || state.status === "error") && state.backgroundTasks === 0 && !state.turnsOpen));
+// Idle only counts when a turn ends: background tasks reach 0 before the CLI starts the turn that reads their result.
+export function shouldReport(state: { reportTurn: boolean; status: string; backgroundTasks: number; turnsOpen?: number; turnEnded?: boolean }): boolean {
+  const done = state.status === "error" || (state.status === "idle" && state.turnEnded === true);
+  return state.reportTurn && (state.status === "ended" || (done && state.backgroundTasks === 0 && !state.turnsOpen));
 }
 
 // What the report says: the thread's last message, or why it has none.
@@ -94,10 +95,35 @@ export function reportMessage(threadId: string, title: string, body: string, thr
   return { text: threadReportText(title, body.trim()), origin: { kind: "peer", from: threadId, name: title, fromMode: bypass ? "bypass" : "prompting" } };
 }
 
-// A thread's worktree sits under one of the project's folders, so it stays resumable after the daemon closes it.
-const inWorktree = (folders: string[], cwd: string): boolean => folders.some((folder) => pathKey(path.dirname(cwd)) === pathKey(path.join(folder, ".claude", "worktrees")));
-
 // What the project conversation's tools do. Threads get the conversation's own claude path, env and idle time.
+export interface SetupChange {
+  folders?: string[];
+  instructions?: string;
+}
+
+// Applies what the user ticked in the setup card, to the project as it is on disk now.
+export function applySetup(projectId: string, change: SetupChange, root?: string): string {
+  const project = readProject(projectId, root);
+  if (!project) {
+    return "This project no longer exists.";
+  }
+  const done: string[] = [];
+  const missing = (change.folders ?? []).filter((folder) => !fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory());
+  const added = (change.folders ?? []).filter((folder) => !missing.includes(folder) && !project.folders.some((known) => pathKey(known) === pathKey(folder)));
+  if (added.length > 0) {
+    writeProject({ ...project, folders: [...project.folders, ...added] }, root);
+    done.push(`Added ${added.join(", ")} to the project's folders. New threads can run there; a thread already running keeps its folders.`);
+  }
+  if (missing.length > 0) {
+    done.push(`Skipped ${missing.join(", ")}: no folder there.`);
+  }
+  if (change.instructions !== undefined) {
+    writeInstructions(projectId, change.instructions, root);
+    done.push("Replaced the project instructions. New threads start with them, and this conversation gets them on its next turn.");
+  }
+  return done.length > 0 ? done.join("\n") : "The user didn't pick any of the changes, so nothing changed.";
+}
+
 export function projectThreads(base: OpenOptions, host: ThreadHost, project: () => ArgusProject | undefined, root?: string) {
   const current = (): ArgusProject => {
     const found = project();
@@ -106,7 +132,7 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
     }
     return found;
   };
-  const PAUSED = "This project is paused, so no thread can be started or messaged. Tell the user; they resume it in the Projects tab.";
+  const PAUSED = "This project is paused, so no thread can be started or messaged. Tell the user; they resume it in the conversation's Settings tab.";
 
   const open = (sessionId: string, cwd: string, resume: boolean, fields: Pick<OpenOptions, "title" | "model" | "effort" | "permissionMode">): ThreadSession => host.open(sessionOptions(base, sessionId, cwd, resume, fields));
 
@@ -185,7 +211,8 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
         return `${threadId} is not a thread of this project. Use list_threads for the ids.`;
       }
       const live = host.live(threadId);
-      const found = live ? undefined : projectFolder([...folders, ...(thread.cwd && inWorktree(folders, thread.cwd) ? [thread.cwd] : [])], thread.cwd ?? folders[0]);
+      // A thread resumes where it started, even after that folder left the project: its transcript and work are there.
+      const found = live ? undefined : projectFolder(thread.cwd ? [thread.cwd] : folders, thread.cwd ?? folders[0]);
       if (found && "error" in found) {
         return found.error;
       }

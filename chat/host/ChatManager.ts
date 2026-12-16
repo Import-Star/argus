@@ -4,12 +4,12 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
-import type { ChatDeps, ChatExtensionHub } from "../../src/chat/types";
+import type { ChatDeps, ChatExtensionHub, Handover } from "../../src/chat/types";
 import type { NewChatOptions } from "../../src/types";
 import type { LiveChat } from "../../src/services/sessionColumn";
 import { membersOf } from "../../src/services/sessionGroups";
 import type { NewAgentRequest } from "../../src/chat/daemonProtocol";
-import type { CardInfo, ChatGroup, ChatStatus, EffortLevel, PermissionDecision, PermissionMode, PermissionRequest, PlanUsage, ProjectOverview, RailSession } from "../../src/chat/protocol";
+import type { CardInfo, ChatGroup, ChatStatus, EffortLevel, PermissionDecision, PermissionMode, PermissionRequest, PlanUsage, ProjectAction, ProjectOverview, RailSession } from "../../src/chat/protocol";
 import { findClaude } from "../../src/services/claudeCli";
 import { configuredClaude, promptMissingClaude } from "../../src/services/claudeSetup";
 import { readClaudeSettings } from "../../src/services/claudeSettings";
@@ -49,7 +49,7 @@ function gitBranch(folder: string): string | undefined {
 }
 
 // Put in the project conversation's composer the first time it is created, not sent.
-const FIRST_TURN_DRAFT = "Look over this project's folders and goal, then propose the first threads and anything the project instructions should say. Don't start any thread until I say go.";
+const FIRST_TURN_DRAFT = "Look over this project's goal and folders. Recommend folders to add and anything the project instructions should say, for me to confirm. Then start one thread that explores the code and proposes next steps.";
 
 export class ChatManager implements vscode.Disposable {
   private readonly branches = new BranchCache(gitBranch);
@@ -63,6 +63,26 @@ export class ChatManager implements vscode.Disposable {
   private readonly log: vscode.OutputChannel;
   private readonly client: DaemonClient;
   private reloadTimer: ReturnType<typeof setTimeout> | undefined;
+
+  public get handover(): Handover | undefined {
+    return this.client.handover;
+  }
+
+  public get onDidChangeHandover(): vscode.Event<void> {
+    return this.client.onDidChangeHandover;
+  }
+
+  public async restartChats(): Promise<void> {
+    const restart = "Restart Chats";
+    const choice = await vscode.window.showWarningMessage(
+      "Restart Argus chat now?",
+      { modal: true, detail: "Replies that are still running and background tasks, such as dev servers, stop in every window. Your chats then reopen on the new version." },
+      restart
+    );
+    if (choice === restart) {
+      await this.client.restartOlder().catch((error: unknown) => this.log.appendLine(`restart chats: ${error instanceof Error ? error.message : String(error)}`));
+    }
+  }
 
   public get extensions(): ChatExtensionHub {
     return this.deps.chatExtensions;
@@ -105,6 +125,8 @@ export class ChatManager implements vscode.Disposable {
     for (const panel of [...this.panels]) {
       if (panel.view === "single" && panel.sessionIds[0] === sessionId) {
         panel.dispose();
+      } else if (panel.view === "single" && panel.sessionIds.includes(sessionId)) {
+        void this.showBeside(panel);
       } else if (panel.sessionIds.includes(sessionId)) {
         void this.leaveGrid(panel, sessionId);
       }
@@ -356,7 +378,7 @@ export class ChatManager implements vscode.Disposable {
       return;
     }
     if (project.paused) {
-      void vscode.window.showWarningMessage(`Argus: project ${project.name} is paused. Resume it in the Projects tab to start a chat.`);
+      void vscode.window.showWarningMessage(`Argus: project ${project.name} is paused. Resume it in its conversation's Settings tab to start a chat.`);
       return;
     }
     const cwd = project.folders[0] ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? os.homedir();
@@ -372,14 +394,32 @@ export class ChatManager implements vscode.Disposable {
   }
 
   // The project's one conversation: created on first use, then reopened from its stored session id.
-  public async openConversation(projectId: string): Promise<void> {
+  public restartIfIdle(sessionId: string): boolean {
+    const session = this.sessions.get(sessionId);
+    if (!session?.stoppable) {
+      return false;
+    }
+    session.relaunch();
+    return true;
+  }
+
+  public async daemonSessions(): Promise<string[]> {
+    try {
+      return await this.client.request<string[]>({ op: "list" });
+    } catch (error) {
+      this.log.appendLine(`daemon list: ${error}`);
+      return [];
+    }
+  }
+
+  public async openConversation(projectId: string, prompt?: string): Promise<void> {
     const project = readProject(projectId);
     if (!project || !this.claudeReady()) {
       return;
     }
     const existing = project.conversationSessionId && (this.sessions.get(project.conversationSessionId) ?? this.revive(project.conversationSessionId));
     if (existing) {
-      await this.show(existing);
+      await this.show(existing, prompt);
       return;
     }
     const cwd = project.conversationCwd ?? project.folders[0] ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? os.homedir();
@@ -393,7 +433,7 @@ export class ChatManager implements vscode.Disposable {
     }
     const defaults = this.defaults(cwd, sessionId);
     const first = !project.conversationSessionId;
-    await this.show(this.add(new ChatSession(this.client, { sessionId, cwd, resume: hasTranscript(sessionId), ...defaults, model: project.conversationModel ?? defaults.model, title: `${project.name} conversation` })), undefined, undefined, first ? FIRST_TURN_DRAFT : undefined);
+    await this.show(this.add(new ChatSession(this.client, { sessionId, cwd, resume: hasTranscript(sessionId), ...defaults, model: project.conversationModel ?? defaults.model, title: `${project.name} conversation` })), prompt, undefined, first && !prompt ? FIRST_TURN_DRAFT : undefined);
   }
 
   private async show(session: ChatSession | undefined, prompt?: string, column?: vscode.ViewColumn, draft?: string): Promise<void> {
@@ -665,8 +705,21 @@ export class ChatManager implements vscode.Disposable {
     return this.deps.setThreadArchived(threadId, archived);
   }
 
-  public openProjectSettings(projectId: string): Promise<void> {
-    return this.deps.openProjectSettings(projectId);
+  public projectAction(action: ProjectAction): Promise<void> {
+    return this.deps.projectAction(action);
+  }
+
+  // A project thread opens beside its conversation, in the conversation's tab; no thread closes the one shown.
+  public async showBeside(panel: ChatPanel, threadId?: string): Promise<void> {
+    const thread = threadId ? await this.resume(threadId) : undefined;
+    if (threadId && !thread) {
+      return;
+    }
+    if (thread) {
+      this.deps.markRead(thread.sessionId);
+    }
+    await panel.setSessions([panel.sessionIds[0], ...(thread ? [thread.sessionId] : [])], panel.groupId);
+    this.closeUnused();
   }
 
   public async findFiles(cwd: string, query: string): Promise<string[]> {
@@ -878,7 +931,7 @@ export class ChatManager implements vscode.Disposable {
 
   private broadcastOverview(): void {
     for (const panel of this.panels) {
-      panel.sessionIds.forEach((sessionId) => panel.postOverview(sessionId));
+      panel.sessionIds.forEach((sessionId) => panel.postOverview(sessionId, true));
     }
   }
 

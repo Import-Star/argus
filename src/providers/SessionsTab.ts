@@ -3,6 +3,7 @@ import { ArgusTab, SessionCard, SessionChip, TabHandle } from "../types";
 import { ArchiveCleanupRegistry, archiveManyWithCleanup } from "../services/archiveSession";
 import { SessionChipsRegistry } from "../api";
 import type { ChatLoader } from "../chat/loader";
+import type { ChatHost } from "../chat/types";
 import { answeredInput, toWirePending, type WirePending } from "../chat/pendingWire";
 import { newChat } from "../services/openSession";
 import { renameSessionPrompt, SessionStore } from "../services/SessionStore";
@@ -29,11 +30,13 @@ type FromWebview =
   | { type: "unarchiveSession"; sessionId: string }
   | { type: "archiveSessions"; sessionIds: string[] }
   | { type: "unarchiveSessions"; sessionIds: string[] }
+  | { type: "moveToProject"; sessionIds: string[] }
   | { type: "chipClick"; sessionId: string; index: number }
   | { type: "search"; query: string }
   | { type: "chatRespond"; sessionId: string; id: string; decision: "allow" | "always" | "deny"; answers?: unknown }
   | { type: "openGrid"; sessionIds: string[]; groupId?: string }
-  | { type: "setUpTracking" };
+  | { type: "setUpTracking" }
+  | { type: "restartChats" };
 
 // The built-in Sessions tab: registered through the same registerTab API a plugin uses (order 0), so it gets
 // no special treatment from ControlCenter beyond going first.
@@ -70,22 +73,24 @@ export function createSessionsTab(
       column: group.column,
       summary: group.summary
     }));
-    handle.post({ type: "sessions", cards: wire, groups, refreshedAt: sessions.prsRefreshedAt, refreshing: sessions.prsRefreshing, archiving: [...archiveCleanup.archiving], chat: Boolean(host), tracking: tracking.message });
+    handle.post({ type: "sessions", cards: wire, groups, refreshedAt: sessions.prsRefreshedAt, refreshing: sessions.prsRefreshing, archiving: [...archiveCleanup.archiving], chat: Boolean(host), tracking: tracking.message, handover: host?.handover(), projects: vscode.workspace.getConfiguration("argus").get("projects.enabled", false) });
     handle.setBadge(sessions.needsYou().length || undefined);
   };
 
-  let pendingListener = chat.host?.onDidChangePending(() => push());
+  const listen = (host: ChatHost | undefined) => (host ? [host.onDidChangePending(() => push()), host.onDidChangeHandover(() => push())] : []);
+  let hostListeners = listen(chat.host);
   const disposables: vscode.Disposable[] = [
     sessions.onDidChange(() => push()),
+    vscode.workspace.onDidChangeConfiguration((event) => event.affectsConfiguration("argus.projects.enabled") && push()),
     archiveCleanup.onDidChangeArchiving(() => push()),
     tracking.onDidChange(() => push()),
     chips.onDidRefresh(() => push()),
     chat.onDidChange((host) => {
-      pendingListener?.dispose();
-      pendingListener = host?.onDidChangePending(() => push());
+      hostListeners.forEach((listener) => listener.dispose());
+      hostListeners = listen(host);
       push();
     }),
-    { dispose: () => pendingListener?.dispose() }
+    { dispose: () => hostListeners.forEach((listener) => listener.dispose()) }
   ];
 
   const findCard = (sessionId: string): SessionCard | undefined => sessions.getCards().find((candidate) => candidate.record.sessionId === sessionId);
@@ -103,6 +108,9 @@ export function createSessionsTab(
           return;
         case "newChat":
           await newChat();
+          return;
+        case "restartChats":
+          await chat.host?.restartChats();
           return;
         case "setUpTracking":
           await vscode.commands.executeCommand("argus.sessions.installHooks");
@@ -124,6 +132,9 @@ export function createSessionsTab(
         }
         case "unarchiveSessions":
           sessions.setArchivedMany(Array.isArray(msg.sessionIds) ? msg.sessionIds.filter((id) => typeof id === "string") : [], false);
+          return;
+        case "moveToProject":
+          await vscode.commands.executeCommand("argus.projects.moveToProject", Array.isArray(msg.sessionIds) ? msg.sessionIds : []);
           return;
         case "unarchiveSession":
           sessions.setArchived(msg.sessionId, false);

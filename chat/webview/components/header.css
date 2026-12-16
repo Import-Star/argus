@@ -123,7 +123,7 @@
 
 .hdr-end button[aria-pressed="true"] {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .hdr-context {
@@ -193,8 +193,8 @@
 }
 
 .hdr-icon[aria-pressed="true"] {
-  color: var(--accent);
-  background: var(--coral-soft);
+  color: var(--accent-text);
+  background: var(--accent-soft);
 }
 
 .hdr-rename {
@@ -211,4 +211,9 @@ button.ghost.grid-icon {
 button.hdr-icon:not(.hdr-rename):hover,
 button.ghost.grid-icon:hover {
   border-color: var(--accent);
+}
+
+.hdr-title .det-pick {
+  max-width: 100%;
+  height: 26px;
 }

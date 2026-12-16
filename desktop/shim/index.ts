@@ -84,7 +84,9 @@ export function createShim(runtime: Runtime, init: ShimInit): Shim {
     commands: commands as unknown as Record<string, unknown>,
     window: window.window,
     workspace: workspace.workspace,
-    env: env.env
+    env: env.env,
+    // Argus Desktop loads no other extensions, so there are no theme extensions to read.
+    extensions: { all: [], getExtension: () => undefined, onDidChange: () => ({ dispose() {} }) }
   };
 
   const vscode: Record<string, unknown> = { version: VSCODE_VERSION };

@@ -4,6 +4,7 @@ import * as os from "os";
 import * as path from "path";
 import { promisify } from "util";
 import * as vscode from "vscode";
+import { registerCommand } from "./telemetry";
 import { findClaude, installerShell, isOlder, parseVersion, releaseUrl, updaterShell } from "./claudeCli";
 
 export const INSTALL_CLAUDE_COMMAND = "argus.chat.installClaude";
@@ -30,7 +31,7 @@ export async function promptMissingClaude(): Promise<void> {
 }
 
 export function registerClaudeSetup(context: vscode.ExtensionContext): void {
-  context.subscriptions.push(vscode.commands.registerCommand(INSTALL_CLAUDE_COMMAND, (confirmed?: unknown) => installClaude(confirmed === true)));
+  context.subscriptions.push(registerCommand(INSTALL_CLAUDE_COMMAND, (confirmed?: unknown) => installClaude(confirmed === true)));
   // Windows stay open for days, so checking only at startup would miss most releases.
   const checkForUpdate = (): void => {
     const claude = configuredClaude();

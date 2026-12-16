@@ -4,7 +4,8 @@ import { runReplyAction, useReplyActions } from "../extensions";
 import { highlightCode, languageFor } from "../highlight";
 import { renderMarkdown } from "../markdown";
 import type { ShellRun } from "../../../src/chat/protocol";
-import { post, setUi, useSession } from "../store";
+import { hasKeys } from "../keys";
+import { post, setUi, useSession, useStore, type State } from "../store";
 import { scenarioParts, severityOf, type Severity } from "../findings";
 import { buildItems, displayPath, MAX_OUTPUT, messageUuid, searchText, textOnlyRows, turnOutputTokens, type Finding, type Item, type Row as TranscriptRow } from "../transcript";
 import { clearMatches, fillComposer, findMatches, paintMatches, revealMatch } from "../transcriptSearch";
@@ -22,7 +23,6 @@ const GLYPHS = ["·", "✢", "✳", "✶", "✻", "✽", "✻", "✶", "✳", "�
 const VERBS = ["Thinking", "Pondering", "Cogitating", "Working", "Brewing", "Noodling", "Mulling", "Churning", "Ruminating", "Simmering"];
 const VERB_MS = 4000;
 const GLYPH_MS = 140;
-const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
 const CHEVRON = "M9 6l6 6-6 6";
 const CHECK = "M5 12l5 5L20 7";
@@ -372,8 +372,26 @@ function useTick(intervalMs: number): number {
   return Date.now();
 }
 
+function replyAnnouncement(items: Item[]): string {
+  let start = items.length - 1;
+  while (start >= 0 && items[start].kind !== "user") {
+    start--;
+  }
+  const first = items.slice(start + 1).find((item) => item.kind === "text");
+  if (first?.kind !== "text") {
+    return "Claude finished";
+  }
+  const plain = first.text
+    .replace(/[`*]/g, "")
+    .replace(/^[#>\s]+/gm, "")
+    .replace(/(^|\W)_+|_+(?=\W|$)/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+  return `Claude replied: ${plain.slice(0, 150)}`;
+}
+
 function WorkingLine({ since, tokens, generic, compact }: { since: number; tokens: number; generic: boolean; compact?: boolean }) {
-  const still = useMemo(() => window.matchMedia(REDUCED_MOTION).matches, []);
+  const still = document.body.classList.contains("vscode-reduce-motion");
   const now = useTick(still ? 1000 : GLYPH_MS);
   const elapsed = now - since;
   const verb = generic ? "Working" : VERBS[(Math.floor(elapsed / VERB_MS) + (since % VERBS.length)) % VERBS.length];
@@ -483,9 +501,15 @@ function findItem(scroller: HTMLElement, id: string): HTMLElement | null {
   return scroller.querySelector<HTMLElement>(`[data-item="${CSS.escape(id)}"]`);
 }
 
+const selectShowTurnUsage = (state: State) => state.showTurnUsage;
+
 export function Transcript({ sessionId, compact }: { sessionId: string; compact?: boolean }) {
   const session = useSession(sessionId);
-  const items = useMemo(() => buildItems(session.messages), [session.messages]);
+  const showTurnUsage = useStore(selectShowTurnUsage);
+  const items = useMemo(() => {
+    const built = buildItems(session.messages);
+    return showTurnUsage ? built : built.filter((item) => item.kind !== "usage");
+  }, [session.messages, showTurnUsage]);
   const textOnly = session.ui.textOnly ?? session.meta?.textOnly === true;
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
@@ -512,6 +536,23 @@ export function Transcript({ sessionId, compact }: { sessionId: string; compact?
   const hits = useRef<Range[]>([]);
   const jump = useRef(false);
   const [away, setAway] = useState(false);
+  const [announcement, setAnnouncement] = useState({ text: "", count: 0 });
+  const wasWorking = useRef(working);
+  const announcedFor = useRef(sessionId);
+
+  useEffect(() => {
+    if (announcedFor.current !== sessionId) {
+      announcedFor.current = sessionId;
+      wasWorking.current = working;
+      setAnnouncement({ text: "", count: 0 });
+      return;
+    }
+    if (wasWorking.current && !working) {
+      const text = session.permissions.length > 0 ? "Claude needs your permission" : replyAnnouncement(items);
+      setAnnouncement((last) => ({ text, count: last.count + 1 }));
+    }
+    wasWorking.current = working;
+  }, [working, sessionId]);
 
   const scrollToEnd = () => {
     const el = scroller.current;
@@ -585,7 +626,7 @@ export function Transcript({ sessionId, compact }: { sessionId: string; compact?
       if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.altKey || event.key.toLowerCase() !== "t") {
         return;
       }
-      if (compact && !root.current?.contains(document.activeElement)) {
+      if (!hasKeys(root.current) || (compact && !root.current?.contains(document.activeElement))) {
         return;
       }
       event.preventDefault();
@@ -600,7 +641,7 @@ export function Transcript({ sessionId, compact }: { sessionId: string; compact?
       if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== "f") {
         return;
       }
-      if (compact && !root.current?.contains(document.activeElement)) {
+      if (!hasKeys(root.current) || (compact && !root.current?.contains(document.activeElement))) {
         return;
       }
       event.preventDefault();
@@ -712,8 +753,11 @@ export function Transcript({ sessionId, compact }: { sessionId: string; compact?
           {session.permissions.map((request) => (
             <PermissionCard key={request.id} sessionId={sessionId} request={request} compact={compact} />
           ))}
-          {working && session.meta && <WorkingLine since={session.meta.statusSince} tokens={tokens} generic={toolRunning} compact={compact} />}
+          {working && session.meta && <WorkingLine since={session.meta.statusSince} tokens={tokens} generic={toolRunning || document.body.classList.contains("vscode-using-screen-reader")} compact={compact} />}
         </div>
+      </div>
+      <div class="sr-only" aria-live="polite">
+        <span key={announcement.count}>{announcement.text}</span>
       </div>
       <div key={sessionId} class="chat-overlay" />
       {searching && <TranscriptSearch query={query} current={current} total={total} inputRef={searchBox} onQuery={searchFor} onStep={step} onClose={closeSearch} />}

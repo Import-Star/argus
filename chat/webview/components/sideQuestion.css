@@ -1,6 +1,6 @@
 .aside-toggle[aria-expanded="true"] {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .aside-panel {

@@ -138,7 +138,7 @@ function closeSession(entry: Entry, failed = false): void {
   const { sessionId } = entry.session;
   clearTimeout(entry.idleTimer);
   const { meta } = entry.session;
-  reportBack(entry, true);
+  reportBack(entry, "stopped");
   if (!failed) {
     closedOptions.set(sessionId, { ...entry.options, model: meta.model, effort: meta.effort, permissionMode: meta.permissionMode, additionalDirectories: entry.session.additionalDirectories, resume: true });
   }
@@ -195,11 +195,11 @@ function createEntry(options: OpenOptions): Entry {
     forEach(entry, { event: "message", sessionId, message, state: json === entry.lastState ? undefined : state });
     entry.lastState = json;
     if (message.type === "meta") {
-      reportBack(entry);
+      reportBack(entry, "meta");
       checkIdle(entry);
       checkRestart();
     } else if (message.type === "sdk" && message.message.type === "result") {
-      reportBack(entry);
+      reportBack(entry, "result");
     }
   });
   entries.set(sessionId, entry);
@@ -208,12 +208,16 @@ function createEntry(options: OpenOptions): Entry {
 }
 
 // Runs here because every window with the chat open sees its turns end, so a window would report once each, or never with none.
-function reportBack(entry: Entry, stopped = false): void {
+function reportBack(entry: Entry, trigger: "meta" | "result" | "stopped"): void {
   const { session } = entry;
-  const status = stopped ? "ended" : session.meta.status;
+  const status = trigger === "stopped" ? "ended" : session.meta.status;
   const membership = projectOfSession(session.sessionId);
   const thread = membership?.role === "thread" ? readThread(membership.project.id, session.sessionId) : undefined;
-  if (!membership || !thread || !shouldReport({ reportTurn: session.reportTurn, status, backgroundTasks: session.runningBackgroundTasks, turnsOpen: session.openTurns })) {
+  const state = { reportTurn: session.reportTurn, status, backgroundTasks: session.runningBackgroundTasks, turnsOpen: session.openTurns, turnEnded: trigger === "result" };
+  if (!membership || !thread || !shouldReport(state)) {
+    if (thread && state.reportTurn && trigger === "result") {
+      log(`report held ${session.sessionId}: status=${status} backgroundTasks=${state.backgroundTasks} turnsOpen=${state.turnsOpen}`);
+    }
     return;
   }
   const { project } = membership;
@@ -232,7 +236,7 @@ function reportBack(entry: Entry, stopped = false): void {
     const report = reportMessage(session.sessionId, session.meta.title ?? thread.title ?? "Untitled", body, session.meta.permissionMode, conversation.meta.permissionMode);
     conversation.send(report.text, [], report.origin);
     session.reportTurn = false;
-    log(`report ${session.sessionId} to ${target}`);
+    log(`report ${session.sessionId} to ${target} after ${trigger}`);
   } catch (error) {
     log(`report ${session.sessionId} failed: ${error instanceof Error ? error.message : String(error)}`);
   }

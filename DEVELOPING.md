@@ -635,14 +635,14 @@ src/providers/
   AttentionNotifier.ts            notifications when a session needs you or finishes
   SettingsTab.ts                  the Settings tab: package.json settings in, user-level edits out
   PluginsTab.ts                   the Plugins tab: marketplace and installed plugins, install/update/uninstall
-  ProjectsTab.ts                  the Projects tab: projects and their threads grouped by state; also registers the project label chip on board cards and feeds the project conversation's Overview pane (`overviewFor`, re-pushed on its `onDidChangeOverview` when sessions, project files, instructions or notes change; `setThreadArchived` and `openSettings` back its resolve and Project settings buttons); `projectOf` gives the Sessions tab each card's project for group by project
+  ProjectsTab.ts                  the Projects tab: a list of projects with thread counts by state; `act` runs a `ProjectAction` for the tab and for a conversation's Settings tab; also registers the project label chip on board cards and feeds the project conversation's Overview pane (`overviewFor`, re-pushed on its `onDidChangeOverview` when sessions, project files, instructions or notes change; `setThreadArchived` and `openSettings` back its resolve and Project settings buttons); `projectOf` gives the Sessions tab each card's project for group by project
   UsageStatusBar.ts               Claude plan usage status bar item
 src/services/
   SessionStore.ts                 merges hook records + Claude Code's session registry into cards and columns; `cardsFor(ids)` builds cards outside the window scope, which the Projects tab needs
   TranscriptIndex.ts              reads transcripts incrementally for per-card token use and transcript search
   backgroundAgents.ts             a session's background sub-agents from Claude Code's subagents/agent-<id>.meta.json files (running, finished or stopped, worktree and branch), for card timers and the chat's Details pane
   HookInstaller.ts                edits ~/.claude/settings.json, copies the hook script
-  GhPrSyncService.ts              PR state through the gh CLI, exposed to plugins as api.prs
+  GhPrSyncService.ts              PR state through the gh CLI, exposed to plugins as api.prs; also finds the PR of a branch
   openSession.ts                  opens sessions in Argus chat
   archiveSession.ts               archive (one session or a batch) plus plugin-supplied cleanup (registerArchiveCleanup)
   chatDetails.ts                  plugin sections for the chat Details pane (registerChatDetails)
@@ -651,8 +651,8 @@ src/services/
   argusProjects.ts                projects on disk (~/.claude/argus/projects): project.json, instructions, notes, threads; no vscode import; `threadSetup` resolves a thread's model, effort and permission mode (thread, then project, then Claude Code); `paused` is checked by the daemon tools, `reportBack` and `ChatManager.openInProject`; tested modules import siblings with a `.ts` extension
   claudeSettings.ts               model, effort, permission mode and Remote Control read from Claude Code's settings files; shared by the host and the daemon
   threadWorktree.ts               `createThreadWorktree` (git worktree add through `execFile`, for `start_thread` when a project's `worktrees` is on) and `worktreeSlug`; no vscode import
-  projectOverview.ts              `threadGroups` (the rows the Projects tab and the Overview pane both draw) and `buildOverview` (goal, folders, instructions length, notes); no vscode import
-  projectThreads.ts               thread state groups for the Projects tab (`threadGroup` shows a thread idle over a week as Resolved, computed at render) and the in-memory session-to-project index; no vscode import
+  projectOverview.ts              `threadGroups` (the rows the Overview pane draws and the Projects tab counts) and `buildOverview` (goal, folders, instructions length, notes, settings, the other projects); no vscode import
+  projectThreads.ts               thread state groups for the Projects tab (`threadGroup` shows a thread idle over a week as Resolved, computed at render), the in-memory session-to-project index and `moveIntoProject` (makes existing chats threads); no vscode import
   importChats.ts                  builds session records from existing Claude Code transcripts (Import Existing Claude Chats)
   PrLinkParser.ts                 PR URL parsing, exposed as api.prs.parse
   UsageService.ts                 Claude plan usage, reads from Anthropic's OAuth endpoint
@@ -678,8 +678,9 @@ src/chat/                        chat pieces the window uses: local slash comman
 src/diffReview/                  diff review
 src/services/claudeSetup.ts      finds, installs and updates Claude Code
 src/chat/daemonProtocol.ts       message format between a window and the daemon
-src/chat/protocol.ts             also holds `EFFORT_LEVELS` and `PERMISSION_MODE_CHOICES`, the lists the chat pickers and the Projects tab Settings share
-chat/webview/components/OverviewPane.tsx  the project conversation's side pane (Threads, Context, Details tabs) from the `overview` host message, which only a project conversation gets; it stays out of the daemon protocol
+src/chat/protocol.ts             also holds `EFFORT_LEVELS` and `PERMISSION_MODE_CHOICES`, the lists the chat pickers and the Overview pane's Settings tab share
+chat/webview/components/OverviewPane.tsx  the project conversation's side pane (Threads, Context, Settings, Details tabs) from the `overview` host message, which only a project conversation gets; it stays out of the daemon protocol
+chat/webview/components/ThreadPane.tsx  a project thread shown beside its conversation: the second session id of a `single` layout, set by `ChatManager.showBeside`
 src/chat/projectPrompt.ts        the text appended to the system prompt of a chat that belongs to a project
 ```
 
@@ -876,8 +877,10 @@ these classes, so use them instead of redefining them: `.mono`, `kbd`, `button`,
 `button.link`, `.statusline` (`.n`, `.right`), `.row` (`.l1`, `.l2`, `.title`, `.t`, `.actions`, `.activity`),
 `.glyph` (`.spin`, `.ok`, `.bad`, `.dot`), `.chips`, `.chip` (`.pr-open`, `.pr-merged`, `.pr-closed`),
 `.empty-line`, `.sync-error`, `.muted`, `.badge`. Anything else goes in your own `style` stylesheet, scoped under
-`[data-tab-root="<your-id>"]`. An element with class `t` and `data-since="<epoch ms>"` is re-rendered every
-second as elapsed time; add `data-precise="true"` for seconds.
+`[data-tab-root="<your-id>"]`. To follow the user's accessibility settings, check the `body` classes
+VS Code sets: `vscode-high-contrast` (use `--vscode-contrastBorder`) and `vscode-reduce-motion` (no animations).
+The core turns off animations itself under `vscode-reduce-motion`. An element with class `t` and
+`data-since="<epoch ms>"` is re-rendered every second as elapsed time; add `data-precise="true"` for seconds.
 
 **The rule**: `handle.post()` is dropped while the Control Center panel is closed, so a tab script must post
 `{ type: "ready" }` on mount and the extension side must answer with full state — never assume your first `post`
@@ -894,6 +897,15 @@ from the extension arrives.
 - Plugins must only use the API, never import core code.
 - Every Control Center webview has a strict CSP: no inline scripts, no remote scripts. Escape all interpolated
   text with `ctx.esc()`.
+- Webview accessibility (check new UI in the `*-hc` screens of `npm run snapshots`):
+  - New CSS takes colours from variables, never a bare hex or `rgba()`: `--accent` for borders, `--accent-text` for
+    text, `--accent-fill` with `--on-accent` for filled buttons, `--accent-soft` for tints, or `--vscode-*`.
+  - A selected state needs a border or fill, not only `--accent-soft`: it is transparent in high contrast.
+  - JS-driven motion (timers that swap glyphs, smooth scrolling) checks `body.vscode-reduce-motion`; CSS motion is
+    already off under it. Don't use `prefers-reduced-motion`: it ignores VS Code's `workbench.reduceMotion`.
+  - Don't set `outline: 0` without a visible `--accent` border on the element or its container.
+  - New status bar items set `name` and `accessibilityInformation`. A state change the user should hear without
+    looking goes in an `aria-live` region.
 - Nothing may be specific to one company or repo. Use settings instead of constants.
 - Never send or log the Claude OAuth token (relevant to `UsageService.ts`).
 - Keep public behaviour in the relevant README and add a `changes/` entry (see

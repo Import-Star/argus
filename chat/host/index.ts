@@ -6,7 +6,9 @@ export const activateChat: ActivateChat = (context, deps) => {
   return {
     open: (sessionId, prompt, column, options, draft) => manager.open(sessionId, prompt, column, options, draft),
     openInProject: (projectId) => manager.openInProject(projectId),
-    openConversation: (projectId) => manager.openConversation(projectId),
+    openConversation: (projectId, prompt) => manager.openConversation(projectId, prompt),
+    restartIfIdle: (sessionId) => manager.restartIfIdle(sessionId),
+    daemonSessions: () => manager.daemonSessions(),
     interruptSession: (sessionId) => manager.interruptSession(sessionId),
     openGrid: (sessionIds, groupId) => manager.openGrid(sessionIds, groupId),
     review: (sessionId, target) => manager.review(sessionId, target),
@@ -19,6 +21,9 @@ export const activateChat: ActivateChat = (context, deps) => {
     showSearch: () => manager.showSearch(),
     signIn: () => manager.signIn(),
     onDidChangePending: manager.onDidChangePending,
+    handover: () => manager.handover,
+    onDidChangeHandover: manager.onDidChangeHandover,
+    restartChats: () => manager.restartChats(),
     dispose: () => manager.dispose()
   };
 };

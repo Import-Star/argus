@@ -4,7 +4,7 @@ import type { ArgusChatExtension, SessionCard, SessionRecord } from "../types";
 import type { ComposeProject } from "../services/composeStacks";
 import type { LiveChat } from "../services/sessionColumn";
 import type { ChatPluginSection } from "../services/chatDetails";
-import type { PermissionDecision, PermissionRequest, PlanUsage, ProjectOverview } from "./protocol";
+import type { PermissionDecision, PermissionRequest, PlanUsage, ProjectAction, ProjectOverview } from "./protocol";
 import type { SearchRegistry } from "../services/search";
 
 // How a host starts the chat daemon when none is running. Default (no launch): this process's own executable
@@ -43,7 +43,7 @@ export interface ChatDeps {
   projectOverview(sessionId: string): ProjectOverview | undefined;
   onDidChangeProjectOverview: vscode.Event<unknown>;
   setThreadArchived(sessionId: string, archived: boolean): Promise<void>;
-  openProjectSettings(projectId: string): Promise<void>;
+  projectAction(action: ProjectAction): Promise<void>;
   composeProjects(record: SessionRecord): ComposeProject[];
   onDidChangeCompose: vscode.Event<unknown>;
   // Plugin scripts for the chat webview (ArgusApi.registerChatExtension).
@@ -65,12 +65,20 @@ export interface ChatExtensionHub {
   receive(id: string, message: unknown, reply: (message: unknown) => void): Promise<void>;
 }
 
+// Set while a window waits on an older chat background process. blocked: the window can't use it. waiting: it can,
+// and the newer build takes over once every chat is idle.
+export type Handover = "blocked" | "waiting";
+
 // What the core sees of the chat bundle (out/chat/host.js).
 export interface ChatHost extends vscode.Disposable {
   open(sessionId?: string, prompt?: string, column?: vscode.ViewColumn, options?: NewChatOptions, draft?: string): Promise<void>;
   // Starts a new chat in the project: its folders, model and instructions apply.
   openInProject(projectId: string): Promise<void>;
-  openConversation(projectId: string): Promise<void>;
+  openConversation(projectId: string, prompt?: string): Promise<void>;
+  // Restarts an idle Argus chat so it picks up a project it just joined; a busy one picks it up on its next start.
+  restartIfIdle(sessionId: string): boolean;
+  // The chats the background process holds, whichever window shows them; empty when it can't be reached.
+  daemonSessions(): Promise<string[]>;
   // Stops the turn a session is running; resolves when the session has none or isn't running.
   interruptSession(sessionId: string): Promise<void>;
   openGrid(sessionIds?: string[], groupId?: string): void;
@@ -86,6 +94,10 @@ export interface ChatHost extends vscode.Disposable {
   // Signs Claude Code in with a Claude subscription. True once signed in.
   signIn(): Promise<boolean>;
   onDidChangePending: vscode.Event<void>;
+  handover(): Handover | undefined;
+  onDidChangeHandover: vscode.Event<void>;
+  // Asks first, then ends the older process with its running chats so this build's process starts.
+  restartChats(): Promise<void>;
 }
 
 export type ActivateChat = (context: vscode.ExtensionContext, deps: ChatDeps) => ChatHost;

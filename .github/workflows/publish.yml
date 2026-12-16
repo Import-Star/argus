@@ -91,6 +91,20 @@ jobs:
 
       - run: npm test
 
+      # Usage counts (src/services/telemetry.ts) only go out from release builds: the PostHog project key and host
+      # are the `marketplace` environment's POSTHOG_KEY and POSTHOG_HOST variables (infra/github in the hub repo).
+      # Without them the release still publishes, and sends nothing.
+      - name: Add the PostHog key
+        env:
+          POSTHOG_KEY: ${{ vars.POSTHOG_KEY }}
+          POSTHOG_HOST: ${{ vars.POSTHOG_HOST }}
+        run: |
+          if [ -z "$POSTHOG_KEY" ] || [ -z "$POSTHOG_HOST" ]; then
+            echo "::warning::POSTHOG_KEY or POSTHOG_HOST is not set: this release sends no usage counts."
+            exit 0
+          fi
+          npm pkg set "argusTelemetry.posthogKey=$POSTHOG_KEY" "argusTelemetry.posthogHost=$POSTHOG_HOST"
+
       - name: Package
         id: package
         run: |

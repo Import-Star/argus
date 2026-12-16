@@ -5,6 +5,7 @@ import type { UriType } from "./types.ts";
 
 export function createEnv(runtime: Runtime, init: { extensionRoot: string }) {
   const shellEmitter = new EventEmitter<string>();
+  const telemetryEmitter = new EventEmitter<boolean>();
   const sessionId = randomUUID();
   return {
     env: {
@@ -16,7 +17,11 @@ export function createEnv(runtime: Runtime, init: { extensionRoot: string }) {
       machineId: "argus-desktop",
       sessionId,
       isNewAppInstall: false,
+      // Telemetry stays off in Argus Desktop, so the setting never changes.
       isTelemetryEnabled: false,
+      onDidChangeTelemetryEnabled: telemetryEmitter.event,
+      // UIKind.Desktop
+      uiKind: 1,
       remoteName: undefined,
       shell: process.env.SHELL ?? process.env.ComSpec ?? "",
       onDidChangeShell: shellEmitter.event,
@@ -31,6 +36,9 @@ export function createEnv(runtime: Runtime, init: { extensionRoot: string }) {
       },
       asExternalUri: async (uri: UriType) => uri
     },
-    dispose: () => shellEmitter.dispose()
+    dispose: () => {
+      shellEmitter.dispose();
+      telemetryEmitter.dispose();
+    }
   };
 }

@@ -15,11 +15,11 @@ import type { NewAgentRequest, SessionState } from "../../src/chat/daemonProtoco
 import { countMcpIssues, toMcpServers, type McpStatus } from "../../src/chat/panels/mcp";
 import { isSignInError, signedOut } from "../../src/chat/claudeLogin";
 import { textOf } from "../../src/chat/conversationText";
-import { PROJECT_TOOLS, type projectThreads } from "./projects";
+import { applySetup, PROJECT_TOOLS, type projectThreads, type SetupChange } from "./projects";
 import { projectPrompt } from "../../src/chat/projectPrompt";
 import { addThread, isProjectNote, notesDir, projectOfSession, readInstructions, readMemoryIndex, readThread } from "../../src/services/argusProjects";
 import { uniquePaths } from "../../src/services/paths";
-import { EFFORT_LEVELS, MAX_WIDGET_HEIGHT, SHOW_HTML_TOOL, UPDATE_HTML_TOOL, WIDGET_SCRIPT_HOSTS, type ChatMeta, type ChatStatus, type EffortLevel, type HostMessage, type PermissionDecision, type PermissionMode, type PermissionRequest, type QueuedMessage } from "../../src/chat/protocol";
+import { EFFORT_LEVELS, MAX_WIDGET_HEIGHT, SHOW_HTML_TOOL, UPDATE_HTML_TOOL, UPDATE_SETUP_TOOL, WIDGET_SCRIPT_HOSTS, type ChatMeta, type ChatStatus, type EffortLevel, type HostMessage, type PermissionDecision, type PermissionMode, type PermissionRequest, type QueuedMessage } from "../../src/chat/protocol";
 
 export interface AgentSessionOptions {
   sessionId?: string;
@@ -257,8 +257,8 @@ export class AgentSession {
         additionalDirectories,
         resume: resume ? this.sessionId : undefined,
         resumeSessionAt: resumeAt,
-        // The project conversation passes snapshot: false so edits to its instructions reach it on resume.
-        systemPrompt: append ? { type: "preset", preset: "claude_code", append, snapshot: membership?.role === "conversation" ? false : undefined } : undefined,
+        // Without snapshot: false a resume keeps the prompt recorded at first use: the conversation would miss edits, a moved thread the project.
+        systemPrompt: append ? { type: "preset", preset: "claude_code", append, snapshot: membership?.role === "conversation" || (membership?.role === "thread" && readThread(membership.project.id, this.sessionId)?.moved) ? false : undefined } : undefined,
         enableFileCheckpointing: true,
         sessionId: resume ? undefined : this.sessionId,
         model,
@@ -346,6 +346,24 @@ export class AgentSession {
         "Send a follow-up to a thread that already owns the work, rather than starting a new thread for it. A thread reports its last message back to you when a turn you started ends. A thread waiting on an approval can only be unblocked by the user inside that thread. Use the id from list_threads or start_thread.",
         { threadId: z.string().min(1), text: z.string().min(1) },
         async ({ threadId, text }) => ({ content: [{ type: "text", text: await threads.message(threadId, text) }] })
+      ),
+      tool(
+        "update_setup",
+        "Change the project's setup: add folders and replace the project instructions. The user sees each change in a card in this chat and picks which to apply, so call it once with everything you recommend, after you have explained why. Pass instructions only to change them, as the complete new text.",
+        {
+          folders: z.array(z.string().min(1)).optional().describe("Absolute paths of folders to add to the project."),
+          instructions: z.string().optional().describe("The complete new instructions.md text, not a diff.")
+        },
+        // It asks here, not through canUseTool, so the user confirms in every permission mode.
+        async (input, extra) => {
+          const project = projectOfSession(this.sessionId)?.project;
+          if (!project) {
+            return { content: [{ type: "text", text: "This chat isn't in a project any more." }] };
+          }
+          const result = await this.ask({ toolName: UPDATE_SETUP_TOOL, input, signal: (extra as { signal: AbortSignal }).signal });
+          const text = result.behavior === "allow" ? applySetup(project.id, (result.updatedInput ?? {}) as SetupChange) : result.message;
+          return { content: [{ type: "text", text }] };
+        }
       )
     ] : [];
     const updateHtml = tool(

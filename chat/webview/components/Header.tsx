@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "preact/hooks";
-import type { ChatGroup, ChatStatus, SDKMessage } from "../../../src/chat/protocol";
+import type { ChatGroup, ChatStatus, ProjectOverview, SDKMessage } from "../../../src/chat/protocol";
 import { SESSION_COLORS } from "../../../src/chat/pickers";
 import { post, setUi, useSession, useStore, type State } from "../store";
 import { AddAgent } from "./AddAgent";
 import { Icon } from "./Icon";
+import { Pick } from "./Pick";
 import { SideQuestion } from "./SideQuestion";
 import "./header.css";
 
@@ -66,7 +67,7 @@ function firstPrompt(messages: SDKMessage[]): string | undefined {
   return undefined;
 }
 
-function StatusPill({ status, since, error }: { status: ChatStatus; since: number; error?: string }) {
+export function StatusPill({ status, since, error }: { status: ChatStatus; since: number; error?: string }) {
   const now = useNow();
   const glyph = status === "working" || status === "starting" ? <span class="spinner" /> : <span class={`hdr-dot hdr-dot-${status}${status === "needs-you" ? " pulse" : ""}`} />;
   return (
@@ -146,8 +147,26 @@ function AgentsChip({ group, sessionId }: { group: ChatGroup; sessionId: string 
   );
 }
 
+const NEW_PROJECT = "+new";
+
+// A project conversation is named by its project: picking another one opens that project's conversation.
+function ProjectSwitcher({ overview }: { overview: ProjectOverview }) {
+  const options = [...overview.projects.map((project) => ({ value: project.id, label: project.name })), { value: NEW_PROJECT, label: "New project…" }];
+  return (
+    <Pick
+      label="Project"
+      value={overview.projectId}
+      options={options}
+      onChange={(value, select) => {
+        select.value = overview.projectId;
+        post({ type: "projectAction", action: value === NEW_PROJECT ? { type: "newProject" } : { type: "openConversation", id: value } });
+      }}
+    />
+  );
+}
+
 export function Header({ sessionId }: { sessionId: string }) {
-  const { meta, card, messages, ui } = useSession(sessionId);
+  const { meta, card, messages, ui, overview } = useSession(sessionId);
   const group = useStore(useCallback((state: State) => state.groups.find((entry) => entry.members.some((member) => member.sessionId === sessionId)), [sessionId]));
   const keepAwake = useStore(selectKeepAwake);
   const title = meta?.title || firstPrompt(messages) || "New chat";
@@ -160,11 +179,22 @@ export function Header({ sessionId }: { sessionId: string }) {
           <circle cx="12" cy="12" r="9" />
           <circle cx="12" cy="12" r="3" />
         </svg>
-        <span title={title}>{title}</span>
-        <button type="button" class="ghost hdr-icon hdr-rename" aria-label="Rename chat" title="Rename chat" onClick={() => post({ type: "rename", sessionId })}>
-          <Icon d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" />
-        </button>
+        {overview ? (
+          <ProjectSwitcher overview={overview} />
+        ) : (
+          <>
+            <span title={title}>{title}</span>
+            <button type="button" class="ghost hdr-icon hdr-rename" aria-label="Rename chat" title="Rename chat" onClick={() => post({ type: "rename", sessionId })}>
+              <Icon d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" />
+            </button>
+          </>
+        )}
       </div>
+      {overview?.settings.paused && (
+        <span class="hdr-pill" title="No new threads start and no reports arrive until you resume the project in its Settings tab.">
+          Paused
+        </span>
+      )}
       {meta && <StatusPill status={meta.status} since={meta.statusSince} error={meta.error} />}
       {meta?.branch && <span class="mono muted">{meta.branch}</span>}
       {card?.worktree && (

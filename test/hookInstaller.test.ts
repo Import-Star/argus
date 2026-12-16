@@ -21,7 +21,9 @@ describe("hookedEvents", () => {
 });
 
 const EVENT_NAMES = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PermissionRequest", "Notification", "Stop", "SubagentStart", "SubagentStop", "SessionEnd"];
-const allHooked = (command?: string) => ({ hooks: Object.fromEntries(EVENT_NAMES.map((event) => [event, ours(command)])) });
+const allHooked = (command?: string, toolMatcher = "Bash|PowerShell") => ({
+  hooks: Object.fromEntries(EVENT_NAMES.map((event) => [event, event === "PostToolUse" ? [{ ...ours(command)[0], matcher: toolMatcher }] : ours(command)]))
+});
 
 describe("trackingProblem", () => {
   it("reports tracking off when nothing is hooked", () => {
@@ -29,6 +31,9 @@ describe("trackingProblem", () => {
   });
   it("reports a partial setup when a newer Argus hooks more events", () => {
     assert.equal(trackingProblem({ hooks: { SessionStart: ours(), Stop: ours() } }, () => true), "partial");
+  });
+  it("reports a partial setup when PostToolUse still only matches Bash, so PowerShell PRs would be missed", () => {
+    assert.equal(trackingProblem(allHooked(undefined, "Bash"), () => true), "partial");
   });
   it("reports a missing Node when the hooks' Node is gone", () => {
     assert.equal(trackingProblem(allHooked(), () => false), "node-missing");

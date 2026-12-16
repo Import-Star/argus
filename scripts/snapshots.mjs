@@ -18,7 +18,8 @@ const TABS = [
   { id: "settings", title: "Settings" }
 ];
 
-const LIGHT_THEME = `:root { color-scheme: light; --vscode-editor-background: #ffffff; --vscode-editor-foreground: #3b3b3b; --vscode-foreground: #3b3b3b; --vscode-descriptionForeground: #717171; --vscode-disabledForeground: #a0a0a0; --vscode-errorForeground: #cd3131; --vscode-sideBar-background: #f8f8f8; --vscode-editorWidget-background: #f3f3f3; --vscode-widget-border: #c8c8c8; --vscode-panel-border: #e5e5e5; --vscode-input-background: #ffffff; --vscode-dropdown-background: #ffffff; --vscode-dropdown-foreground: #3b3b3b; --vscode-list-hoverBackground: #e8e8e8; --vscode-quickInput-background: #f8f8f8; --vscode-quickInput-foreground: #3b3b3b; --vscode-quickInputList-focusBackground: #0060c0; --vscode-quickInputList-focusForeground: #ffffff; --vscode-charts-green: #388a34; --vscode-charts-blue: #1a85ff; --vscode-charts-yellow: #bf8803; }`;
+const LIGHT_THEME = `:root { color-scheme: light; --vscode-button-background: #005fb8; --vscode-button-foreground: #ffffff; --vscode-button-hoverBackground: #0258a8; --vscode-focusBorder: #005fb8; --vscode-textLink-foreground: #005fb8; --vscode-badge-background: #cccccc; --vscode-badge-foreground: #3b3b3b; --vscode-editor-background: #ffffff; --vscode-editor-foreground: #3b3b3b; --vscode-foreground: #3b3b3b; --vscode-descriptionForeground: #717171; --vscode-disabledForeground: #a0a0a0; --vscode-errorForeground: #cd3131; --vscode-sideBar-background: #f8f8f8; --vscode-editorWidget-background: #f3f3f3; --vscode-widget-border: #c8c8c8; --vscode-panel-border: #e5e5e5; --vscode-input-background: #ffffff; --vscode-dropdown-background: #ffffff; --vscode-dropdown-foreground: #3b3b3b; --vscode-list-hoverBackground: #e8e8e8; --vscode-quickInput-background: #f8f8f8; --vscode-quickInput-foreground: #3b3b3b; --vscode-quickInputList-focusBackground: #0060c0; --vscode-quickInputList-focusForeground: #ffffff; --vscode-charts-green: #388a34; --vscode-charts-blue: #1a85ff; --vscode-charts-yellow: #bf8803; }`;
+const HC_THEME = `:root { --vscode-editor-background: #000000; --vscode-editor-foreground: #ffffff; --vscode-foreground: #ffffff; --vscode-sideBar-background: #000000; --vscode-editorWidget-background: #0c141f; --vscode-widget-border: #6fc3df; --vscode-input-background: #000000; --vscode-list-hoverBackground: transparent; --vscode-button-background: #000000; --vscode-focusBorder: #f38518; --vscode-contrastBorder: #6fc3df; --vscode-contrastActiveBorder: #f38518; --vscode-textLink-foreground: #21a6ff; --vscode-badge-background: #000000; --vscode-badge-foreground: #ffffff; }`;
 
 const fixture = (name) => resolveTimes(JSON.parse(readFileSync(path.join(root, "test", "fixtures", "snapshots", `${name}.json`), "utf8")));
 
@@ -153,6 +154,11 @@ async function boardSteps(page) {
   await page.locator(".lane-label").first().waitFor();
 }
 
+async function bulkMoveSteps(page) {
+  for (const title of ["Add dark mode toggle", "Add subtract to math.ts"]) await page.locator(".row", { hasText: title }).first().click({ modifiers: ["ControlOrMeta"] });
+  await page.locator("#bulk-project").waitFor();
+}
+
 async function findingsSteps(page) {
   await page.locator(".tr-finding .tr-fold").first().click();
   await page.locator(".tr-finding-rows dt").first().waitFor();
@@ -176,17 +182,29 @@ async function detailsSteps(page) {
 }
 
 async function projectsSteps(page) {
-  await page.locator(".pj-settings summary").click();
+  await page.locator(".pj-row", { hasText: "Acme Docs" }).click();
+  const posted = await page.evaluate(() => window.__posted.filter((message) => message.type === "tab").map((message) => message.message));
+  if (JSON.stringify(posted) !== JSON.stringify([{ type: "ready" }, { type: "openConversation", id: "acme-docs" }])) throw new Error(`unexpected open: ${JSON.stringify(posted)}`);
 }
 
 async function overviewSteps(page) {
   await page.getByRole("tab", { name: "Context" }).click();
   await page.locator(".det-section", { hasText: "Instructions" }).waitFor();
   await page.screenshot({ path: path.join(outDir, "overview-context.png"), animations: "disabled", caret: "hide" });
+  await page.getByRole("tab", { name: "Settings" }).click();
+  await page.getByLabel("Goal").fill("Ship the checkout flow");
+  await page.screenshot({ path: path.join(outDir, "overview-settings.png"), animations: "disabled", caret: "hide" });
+  await page.getByRole("button", { name: "Save" }).click();
   await page.getByRole("tab", { name: "Threads" }).click();
   await page.getByRole("button", { name: "Resolve Fix rounding in order totals" }).click();
-  const posted = await page.evaluate(() => window.__posted.filter((message) => message.type === "threadArchived"));
-  if (JSON.stringify(posted) !== JSON.stringify([{ type: "threadArchived", threadId: "t3", archived: true }])) throw new Error(`unexpected resolve: ${JSON.stringify(posted)}`);
+  await page.locator(".ov-row", { hasText: "Audit unused feature flags" }).click();
+  const posted = await page.evaluate(() => window.__posted.filter((message) => ["threadArchived", "showBeside", "projectAction"].includes(message.type)));
+  const wanted = [
+    { type: "projectAction", action: { type: "saveProject", id: "acme-web", fields: { name: "Acme Web", goal: "Ship the checkout flow", conversationModel: "", threadModel: "sonnet", threadEffort: "high", threadPermissionMode: "acceptEdits" } } },
+    { type: "threadArchived", threadId: "t3", archived: true },
+    { type: "showBeside", sessionId: SESSION_ID, threadId: "t4" }
+  ];
+  if (JSON.stringify(posted) !== JSON.stringify(wanted)) throw new Error(`unexpected messages: ${JSON.stringify(posted)}`);
 }
 
 async function slashSteps(page) {
@@ -278,6 +296,14 @@ async function permissionSteps(page) {
   if (sent?.decision?.behavior !== "deny" || sent.decision.message !== "Run only the unit tests\nand skip e2e") {
     throw new Error(`unexpected permission decision: ${JSON.stringify(sent)}`);
   }
+}
+
+async function setupSteps(page) {
+  await page.getByLabel("Add folder /work/acme-shared").uncheck();
+  await page.getByRole("button", { name: "Update setup" }).click();
+  const sent = await page.evaluate(() => window.__posted.filter((message) => message.type === "permission").at(-1));
+  const wanted = { behavior: "allow", updatedInput: { folders: ["/work/acme-api"], instructions: "Work on a new branch per thread and open a draft PR when the checks pass.\nRun `yarn test` in the package you changed before reporting.\nAsk before touching the payments client." } };
+  if (JSON.stringify(sent?.decision) !== JSON.stringify(wanted)) throw new Error(`unexpected setup decision: ${JSON.stringify(sent)}`);
 }
 
 async function questionSteps(page) {
@@ -419,12 +445,17 @@ async function headerSteps(page) {
 }
 
 const CHAT_PAGE = { html: "chat.html" };
+const MOCHA = { plain: "#cdd6f4", keyword: "#cba6f7", control: "#cba6f7", function: "#89b4fa", type: "#f9e2af", string: "#a6e3a1", number: "#fab387", comment: "#9399b2", variable: "#cdd6f4", regexp: "#f5c2e7" };
+const withCodeColors = (colors) => () => [{ type: "codeColors", colors }, ...fixture("code-theme").messages];
 const CENTER_PAGE = { html: "center.html" };
 
 const SCREENS = [
   { name: "chat", ...CHAT_PAGE, expect: { todos: ".tr-todos", diffCard: ".tr-diff", agent: ".tr-row strong", streaming: ".tr-cursor", cache: ".det-row[title=\"Prompt cache expires if idle\"]", effort: ".cmp-effort .on", details: ".det-section", agentsChip: ".hdr-agents", agentDots: ".hdr-agent-dots .hdr-dot" } },
   { name: "chat-narrow", ...CHAT_PAGE, width: 900, fixture: "chat", expect: { agentsChip: ".hdr-agents", header: ".chat-header" } },
   { name: "permission", ...CHAT_PAGE, steps: permissionSteps, expect: { permission: ".perm-card", command: ".perm-code", actions: ".perm-actions button" } },
+  { name: "setup", ...CHAT_PAGE, steps: setupSteps, expect: { card: '.perm-card[aria-label="Setup recommendations"]', items: ".setup-item", text: ".perm-code" } },
+  { name: "chat-hc", ...CHAT_PAGE, theme: "hc", fixture: "chat", expect: { effort: ".cmp-effort .on", details: ".det-section" } },
+  { name: "permission-hc", ...CHAT_PAGE, theme: "hc", fixture: "permission", steps: permissionSteps, expect: { permission: ".perm-card" } },
   { name: "question", ...CHAT_PAGE, steps: questionSteps, expect: { card: ".perm-card.question", answered: ".q-row", options: ".q-option", recommended: ".q-badge", receipt: ".tr-answer-list dd" } },
   { name: "plan-details", ...CHAT_PAGE, fixture: "plan", expect: { openPlan: '.det-file[title="Open plan"]' } },
   { name: "plan", ...CHAT_PAGE, steps: planSteps, whatsNew: { file: "0.16.0-plan-comment.png", clip: (page) => [page.locator(".plan-block li", { hasText: "Totals can shift" }), page.locator(".plan-comment")] }, expect: { planPane: ".plan-pane", planBlocks: ".plan-block", comment: ".plan-comment", approve: ".plan-foot button" } },
@@ -433,13 +464,17 @@ const SCREENS = [
   { name: "review-pr", ...CHAT_PAGE, messages: () => [...fixture("review").messages, ...fixture("review-pr").messages], steps: reviewPrSteps, expect: { overlay: ".review", prTab: '.review-tabs [aria-selected="true"]', files: ".review-file", deleted: ".review-k-del", gapCollapsed: ".review-gap", gapExpanded: ".review-line.review-k-ctx" } },
   { name: "grid", ...CHAT_PAGE, whatsNew: { file: "0.17.0-agents.png", clip: (page) => [page.locator(".grid-bar"), page.locator(".grid-tiles")] }, expect: { tiles: ".grid-tile", needsYou: ".grid-tile.needs", summary: ".grid-needs", groupName: ".grid-group", addAgent: ".add-agent.split" } },
   { name: "board", ...CENTER_PAGE, height: 1200, tab: "sessions", messages: () => fixture("board").messages, steps: boardSteps, whatsNew: { file: "0.25.0-needs-you.png", clip: (page) => [page.locator(".scol").first()] }, expect: { cards: ".row", permission: ".pending-code", question: ".pending-q", columns: ".scol", group: ".row.group", agents: ".row.group .agent", groupPending: ".row.group .agent-pending .pending-code", agentTimer: '.chip.timer[title*="branch worktree-agent-a9"]' } },
+  { name: "board-hc", ...CENTER_PAGE, height: 1200, tab: "sessions", theme: "hc", messages: () => fixture("board").messages, steps: boardSteps, whatsNew: { file: "0.29.0-high-contrast.png", clip: (page) => [page.locator(".row", { hasText: "Migrate billing to ECS" }), page.locator(".row", { hasText: "Add dark mode toggle" })] }, expect: { cards: ".row", permission: ".pending-code" } },
+  { name: "board-move", ...CENTER_PAGE, height: 1200, tab: "sessions", messages: () => fixture("board").messages.map((message) => (message.message?.type === "sessions" ? { ...message, message: { ...message.message, projects: true } } : message)), steps: bulkMoveSteps, whatsNew: { file: "0.29.0-move-to-project.png", clip: (page) => [page.locator(".bulk-bar .mono"), page.locator("#bulk-clear")] }, expect: { bar: "#bulk-project", picked: ".row.picked" } },
   { name: "workflow", ...CHAT_PAGE, steps: workflowSteps, expect: { card: ".wf-card", pane: ".wf-pane", phases: ".wf-column", failed: ".wf-agent-failed", detail: ".wf-detail" } },
   { name: "workflow-conversation", ...CHAT_PAGE, fixture: "workflow", steps: workflowConversationSteps, expect: { conversation: ".wf-conversation", user: ".wf-conversation .tr-user", bash: ".wf-conversation .tr-bash-cmd" } },
   { name: "findings", ...CHAT_PAGE, steps: findingsSteps, expect: { card: ".tr-finding", file: ".tr-finding-file", severity: ".tr-sev", rows: ".tr-finding-rows dt", actions: ".tr-finding-actions button" } },
   { name: "text-only", ...CHAT_PAGE, steps: textOnlySteps, expect: { pill: '.tr-pill[aria-pressed="true"]', divider: ".tr-hidden", text: ".tr-text" } },
   { name: "details", ...CHAT_PAGE, steps: detailsSteps, whatsNew: { file: "0.20.0-compose.png", clip: (page) => [page.locator(".det-section", { hasText: "Docker Compose" })] }, expect: { limits: ".det-limit", warn: ".det-meter.warn", background: ".det-bg", output: ".det-bg-output", stop: ".det-bg-actions button[aria-label^=Stop]", finished: '.det-bg svg[aria-label="done"]', branch: ".det-bg-branch", report: '.det-bg-actions button[aria-label^="Show report"]' } },
-  { name: "overview", ...CHAT_PAGE, fixture: "overview", messages: () => [...fixture("chat").messages, ...fixture("overview").messages], steps: overviewSteps, expect: { tabs: ".ov-tabs [role=tab]", groups: ".ov-bar ~ .det .det-section", rows: ".ov-row", chips: ".ov-chips .det-chip", resolve: ".ov-row .det-diff" } },
+  { name: "details-background", ...CHAT_PAGE, fixture: "details", steps: detailsSteps, whatsNew: { file: "0.27.0-background-agents.png", clip: (page) => [page.locator(".det-section", { hasText: "Background" })] }, expect: { background: ".det-bg" } },
+  { name: "overview", ...CHAT_PAGE, fixture: "overview", messages: () => [...fixture("chat").messages, ...fixture("overview").messages], steps: overviewSteps, expect: { switcher: ".hdr-title .det-pick", tabs: ".ov-tabs [role=tab]", groups: ".ov-bar ~ .det .det-section", rows: ".ov-row", chips: ".ov-chips .det-chip", resolve: ".ov-row .det-diff" } },
   { name: "overview-light", ...CHAT_PAGE, theme: "light", messages: () => [...fixture("chat").messages, ...fixture("overview").messages], fixture: "overview", expect: { rows: ".ov-row" } },
+  { name: "overview-thread", ...CHAT_PAGE, width: 1700, fixture: "overview", messages: () => [...fixture("chat").messages, ...fixture("overview").messages, ...fixture("overview-thread").messages], whatsNew: { file: "0.28.0-projects.png", clip: (page) => [page.locator("body")] }, expect: { thread: ".chat-beside", head: ".beside-head .hdr-pill", reply: ".chat-beside .tr-text", composer: ".chat-beside .chat-composer", shown: ".ov-row.ov-shown" } },
   { name: "history", ...CHAT_PAGE, steps: historySteps, expect: { actions: ".tr-actions", usage: ".tr-usage", user: ".tr-user" } },
   { name: "history-search", ...CHAT_PAGE, messages: () => fixture("history").messages, steps: searchSteps, expect: { search: ".tr-search", count: ".tr-search-count", output: ".tr-output", thinking: ".tr-thinking-body" } },
   { name: "working", ...CHAT_PAGE, expect: { working: ".tr-working", glyph: ".tr-working-glyph", meta: ".tr-working-meta" } },
@@ -475,12 +510,14 @@ const SCREENS = [
   { name: "widget", html: "mermaid.html", steps: widgetSteps, cspBlocks: true, whatsNew: { file: "0.21.0-widget.png", clip: (page) => [page.locator(".tr-user").last(), page.locator(".html-widget")] }, expect: { card: ".html-widget", frame: ".html-widget iframe" } },
   { name: "mermaid", html: "mermaid.html", steps: mermaidSteps, expect: { diagrams: ".mermaid-diagram:not([hidden]) svg", toggle: ".mermaid-toggle:not([hidden])", error: ".mermaid-error:not([hidden])", fallback: ".mermaid-block[data-state=error] .code-block" } },
   { name: "plugins", ...CENTER_PAGE, tab: "plugins", whatsNew: { file: "0.24.0-plugins.png", clip: (page) => [page.locator(".plugin").first(), page.locator(".plugin").nth(1)] }, messages: () => [{ type: "tab", tab: "plugins", message: fixture("plugins").plugins }], expect: { cards: ".plugin", install: "[data-install]", uninstall: "[data-uninstall]" } },
-  { name: "projects", ...CENTER_PAGE, height: 1500, tab: "projects", whatsNew: { file: "0.26.0-projects.png", clip: (page) => [page.locator(".pj-pill"), page.locator(".pj-group")] }, messages: () => [{ type: "tab", tab: "projects", message: fixture("projects").projects }], steps: projectsSteps, expect: { pills: ".pj-pill", groups: ".pj-group", threads: ".pj-group .row", review: ".chip.pr-open", settings: ".pj-settings[open]", effort: "select[data-field=threadEffort]", mode: "select[data-field=threadPermissionMode]", pause: "#pj-pause", delete: "#pj-delete" } },
+  { name: "projects", ...CENTER_PAGE, tab: "projects", messages: () => [{ type: "tab", tab: "projects", message: fixture("projects").projects }], steps: projectsSteps, expect: { rows: ".pj-row", waiting: ".pj-row.col-needs-you", create: "#pj-new" } },
   { name: "memory", ...CENTER_PAGE, tab: "memory", messages: () => [{ type: "tab", tab: "memory", message: fixture("plugins").memory }], expect: { rows: ".memory", problems: ".sync-error", unlink: "[data-unlink]" } },
   { name: "settings", ...CENTER_PAGE, tab: "settings", messages: () => [settingsMessage()], expect: { groups: ".setting-group", settings: ".setting" } },
   { name: "search", ...CHAT_PAGE, fixture: "chat", steps: argusSearchSteps, whatsNew: { file: "0.20.0-search.png", clip: (page) => [page.locator(".argus-search-box")] }, expect: { box: ".argus-search-box", groups: ".argus-search-group", rows: ".argus-search-row", selected: ".argus-search-row.selected", marks: ".argus-search mark" } },
   { name: "search-center", ...CENTER_PAGE, tab: "sessions", messages: () => fixture("board").messages, steps: argusSearchSteps, expect: { box: ".argus-search-box", rows: ".argus-search-row" } },
-  { name: "search-light", ...CHAT_PAGE, theme: "light", fixture: "chat", steps: argusSearchSteps, expect: { box: ".argus-search-box" } }
+  { name: "search-light", ...CHAT_PAGE, theme: "light", fixture: "chat", steps: argusSearchSteps, expect: { box: ".argus-search-box" } },
+  { name: "code-colors", ...CHAT_PAGE, fixture: "code-theme", messages: withCodeColors(MOCHA), whatsNew: { file: "0.28.0-theme-colors.png", clip: (page) => [page.locator(".tr-diff"), page.locator(".code-block")] }, expect: { block: ".code-block pre .hljs-keyword", diff: ".tr-diff" } },
+  { name: "code-colors-light-default", ...CHAT_PAGE, theme: "light", fixture: "code-theme", messages: withCodeColors(null), expect: { block: ".code-block pre .hljs-keyword", diff: ".tr-diff" } }
 ];
 
 async function shoot(browser, screen, errors) {
@@ -499,7 +536,14 @@ async function shoot(browser, screen, errors) {
     const mark = readFileSync(path.join(root, "media", "logo-mono.svg"), "utf8").replace(/<title>.*?<\/title>/s, "").replace('width="24" height="24"', 'width="16" height="16"');
     await page.evaluate((svg) => (document.querySelector(".mark").innerHTML = `<span>${svg}</span>Argus`), mark);
   }
-  if (screen.theme === "light") await page.addStyleTag({ content: LIGHT_THEME });
+  if (screen.theme === "light") {
+    await page.addStyleTag({ content: LIGHT_THEME });
+    await page.evaluate(() => document.body.classList.replace("vscode-dark", "vscode-light"));
+  }
+  if (screen.theme === "hc") {
+    await page.addStyleTag({ content: HC_THEME });
+    await page.evaluate(() => document.body.classList.replace("vscode-dark", "vscode-high-contrast"));
+  }
   await page.evaluate((messages) => window.__harness.play(messages), screen.messages ? screen.messages() : data.messages);
   await screen.steps?.(page, data);
   await page.mouse.move(0, 0);

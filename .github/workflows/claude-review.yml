@@ -50,7 +50,7 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      - uses: anthropics/claude-code-action@79726e053e92242dd7646f03bbe761ca2a2a6aa6 # v1.0.293
+      - uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           allowed_bots: "dependabot[bot],github-actions[bot]"
@@ -63,6 +63,7 @@ jobs:
             - No hardcoded company, repo, user or path values.
             - Windows, macOS and Linux all work (path, os.homedir(), execFile with argument arrays).
             - Webview code keeps the strict CSP and escapes interpolated text with ctx.esc().
+            - Webview UI follows the accessibility rules in CLAUDE.md.
             - hooks/session-tracker.ts stays fast, synchronous, dependency-free, silent on stdout and never throws.
             - The Claude OAuth token is never logged, stored or sent anywhere.
             - README.md is updated and a changes/*.md entry added when behaviour changes. CHANGELOG.md is only edited by release PRs.

@@ -33,6 +33,8 @@ export interface ProjectThread {
   // The model and effort the thread started with, so a resume after the daemon closed it keeps them.
   model?: string;
   effort?: string;
+  // Started before it joined the project, so its recorded system prompt has no project setup.
+  moved?: boolean;
 }
 
 export type ProjectRole = "conversation" | "thread";
@@ -110,6 +112,13 @@ export function createProject(fields: Pick<ArgusProject, "name" | "goal" | "fold
   return project;
 }
 
+export function writeInstructions(id: string, text: string, root = PROJECTS_DIR): void {
+  const file = instructionsFile(id, root);
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, text);
+  replaceFileSync(tmp, file);
+}
+
 export function readInstructions(id: string, root = PROJECTS_DIR): string {
   try {
     return fs.readFileSync(instructionsFile(id, root), "utf8");
@@ -136,7 +145,7 @@ export function removeThread(projectId: string, sessionId: string, root = PROJEC
 
 export function readThread(projectId: string, sessionId: string, root = PROJECTS_DIR): ProjectThread | undefined {
   const raw = readJson(threadFile(projectId, sessionId, root));
-  return raw && { title: text(raw.title), cwd: text(raw.cwd), model: text(raw.model), effort: text(raw.effort) };
+  return raw && { title: text(raw.title), cwd: text(raw.cwd), model: text(raw.model), effort: text(raw.effort), ...(raw.moved === true && { moved: true }) };
 }
 
 export function listThreads(projectId: string, root = PROJECTS_DIR): string[] {

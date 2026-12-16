@@ -185,7 +185,10 @@ function editItem(id: string, tool: string, input: Input): Extract<Item, { kind:
   };
 }
 
-function toolSummary(input: Input): string {
+function toolSummary(name: string, input: Input): string {
+  if (name === "Skill" && str(input.skill)) {
+    return `(/${str(input.skill).replace(/^\//, "")})`;
+  }
   const value = input.description ?? input.file_path ?? input.command ?? input.pattern ?? input.query ?? input.url ?? input.prompt ?? input.path;
   const text = str(value).replace(/\s+/g, " ").trim();
   return text.length > 140 ? `${text.slice(0, 140)}…` : text;
@@ -377,7 +380,7 @@ export function buildItems(messages: SDKMessage[]): Item[] {
         items.push(card);
       }
     } else {
-      const item: Extract<Item, { kind: "tool" }> = { kind: "tool", id, name, summary: toolSummary(input), pending: true };
+      const item: Extract<Item, { kind: "tool" }> = { kind: "tool", id, name, summary: toolSummary(name, input), pending: true };
       waiting.set(id, (result) => Object.assign(item, { pending: false, error: result.isError ? result.text : undefined }));
       items.push(item);
     }

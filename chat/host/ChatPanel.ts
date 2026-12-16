@@ -15,6 +15,11 @@ import { commentsPrompt, fileDiff, listChanges } from "./review";
 import { SideQuestion } from "./sideQuestion";
 import { agentMessages, taskOutput } from "./tasks";
 import { shellTaskOutput } from "./usage";
+import { affectsCodeColors, editorCodeColors } from "./editorTheme";
+
+function showTurnUsage(): boolean {
+  return vscode.workspace.getConfiguration("argus.chat").get<boolean>("showTurnUsage", true);
+}
 
 export class ChatPanel implements vscode.Disposable {
   private readonly panel: vscode.WebviewPanel;
@@ -54,7 +59,12 @@ export class ChatPanel implements vscode.Disposable {
       this.panel.webview.onDidReceiveMessage((message: WebviewMessage) => void this.handle(message)),
       this.panel.onDidDispose(() => this.dispose()),
       this.panel.onDidChangeViewState((event) => event.webviewPanel.active && this.focusEmitter.fire()),
-      vscode.workspace.onDidChangeConfiguration((event) => event.affectsConfiguration("argus.keepAwake") && this.post({ type: "keepAwake", mode: keepAwakeMode() }))
+      vscode.workspace.onDidChangeConfiguration((event) => {
+        if (event.affectsConfiguration("argus.keepAwake")) this.post({ type: "keepAwake", mode: keepAwakeMode() });
+        if (event.affectsConfiguration("argus.chat.showTurnUsage")) this.post({ type: "turnUsage", show: showTurnUsage() });
+        if (affectsCodeColors(event)) this.post({ type: "codeColors", colors: editorCodeColors() });
+      }),
+      vscode.window.onDidChangeActiveColorTheme(() => this.post({ type: "codeColors", colors: editorCodeColors() }))
     );
     this.watchSessions();
   }
@@ -100,9 +110,10 @@ export class ChatPanel implements vscode.Disposable {
     return this.ready ? this.sendAll(added) : this.whenReady;
   }
 
-  public postOverview(sessionId: string): void {
+  // `clear` also tells a chat whose project was deleted that it has no overview any more.
+  public postOverview(sessionId: string, clear = false): void {
     const overview = this.manager.overview(sessionId);
-    if (overview) {
+    if (overview || clear) {
       this.post({ type: "overview", sessionId, overview });
     }
   }
@@ -179,6 +190,8 @@ export class ChatPanel implements vscode.Disposable {
     this.sendLayout();
     this.post({ type: "groups", groups: this.manager.groups() });
     this.post({ type: "keepAwake", mode: keepAwakeMode() });
+    this.post({ type: "turnUsage", show: showTurnUsage() });
+    this.post({ type: "codeColors", colors: editorCodeColors() });
     this.post({ type: "rail", sessions: this.manager.rail() });
     for (const id of ids) {
       const session = this.manager.session(id);
@@ -252,8 +265,17 @@ export class ChatPanel implements vscode.Disposable {
       await this.manager.setThreadArchived(message.threadId, message.archived);
       return;
     }
-    if (message.type === "openProjectSettings") {
-      await this.manager.openProjectSettings(message.projectId);
+    if (message.type === "projectAction") {
+      await this.manager.projectAction(message.action);
+      return;
+    }
+    if (message.type === "showBeside") {
+      // Only a conversation in its own tab has room beside it; in a grid the thread opens in its own tab.
+      if (this.view === "single" && message.sessionId === this.ids[0]) {
+        await this.manager.showBeside(this, message.threadId);
+      } else if (message.threadId) {
+        await this.manager.open(message.threadId);
+      }
       return;
     }
     if (message.type === "grid") {

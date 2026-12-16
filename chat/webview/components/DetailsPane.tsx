@@ -7,6 +7,7 @@ import { sessionFiles } from "../sessionFiles";
 import { post, setUi, useSession } from "../store";
 import { formatDuration } from "../workflow";
 import { CacheCountdown, ContextMeter, formatTokens, prLabel } from "./Header";
+import { Pick } from "./Pick";
 import "./details.css";
 
 interface AgentRun {
@@ -225,19 +226,7 @@ function PluginSection({ sessionId, section }: { sessionId: string; section: Non
         return (
           <div class="det-row det-select" key={item.id}>
             <span class="muted">{item.label}</span>
-            <label class="det-pick">
-              <span class="det-pick-text">{item.options.find((option) => option.value === item.value)?.label ?? item.value}</span>
-              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">
-                <path d="M6 9l6 6 6-6" />
-              </svg>
-            <select aria-label={item.label} value={item.value} onChange={(event) => act(item, event.currentTarget.value)}>
-              {item.options.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-            </label>
+            <Pick label={item.label} value={item.value} options={item.options} onChange={(value) => act(item, value)} />
           </div>
         );
       case "button":

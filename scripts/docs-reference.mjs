@@ -19,7 +19,8 @@ const GROUPS = [
   ["argus.usage.", "Plan usage"],
   ["argus.keepAwake.", "Keep awake"],
   ["argus.plugins.", "Plugins"],
-  ["argus.whatsNew.", "What's New"]
+  ["argus.whatsNew.", "What's New"],
+  ["argus.telemetry.", "Usage counts"]
 ];
 
 const properties = Object.assign({}, ...[pkg.contributes.configuration].flat().map((group) => group.properties));

@@ -1,5 +1,5 @@
 import type { SessionCard } from "../types";
-import { listProjects, listThreads, PROJECTS_DIR, type ArgusProject, type ProjectRole } from "./argusProjects.ts";
+import { addThread, listProjects, listThreads, PROJECTS_DIR, readThread, removeThread, type ArgusProject, type ProjectRole } from "./argusProjects.ts";
 
 export type ThreadGroupId = "review" | "waiting" | "working" | "idle" | "resolved";
 
@@ -73,7 +73,8 @@ export function waitingReason(card: Pick<SessionCard, "interrupted" | "record">)
 type BoardCard = Pick<SessionCard, "column"> & { record: Pick<SessionCard["record"], "sessionId"> };
 
 // The board shows a project as its conversation alone, in the busiest column any of its threads is in.
-export function boardCards<T extends BoardCard>(cards: T[], index: ProjectIndex, threadsOf: (threadIds: string[]) => Pick<SessionCard, "column">[]): T[] {
+// A finished thread you haven't opened doesn't count as needing you: its report already went to the conversation.
+export function boardCards<T extends BoardCard>(cards: T[], index: ProjectIndex, threadsOf: (threadIds: string[]) => (Pick<SessionCard, "column"> & { record: Pick<SessionCard["record"], "state"> })[]): T[] {
   const shown = new Set(cards.map((card) => card.record.sessionId));
   const hidden = new Set<string>();
   const busiest = new Map<string, "needs-you" | "working" | undefined>();
@@ -83,7 +84,7 @@ export function boardCards<T extends BoardCard>(cards: T[], index: ProjectIndex,
       continue;
     }
     threadIds.forEach((id) => hidden.add(id));
-    const columns = threadsOf(threadIds).map((thread) => thread.column);
+    const columns = threadsOf(threadIds).map((thread) => (thread.column === "needs-you" && thread.record.state === "done" ? undefined : thread.column));
     busiest.set(conversation, columns.includes("needs-you") ? "needs-you" : columns.includes("working") ? "working" : undefined);
   }
   return cards
@@ -92,4 +93,31 @@ export function boardCards<T extends BoardCard>(cards: T[], index: ProjectIndex,
       const column = busiest.get(card.record.sessionId);
       return !column || card.column === "archived" || card.column === "needs-you" ? card : { ...card, column };
     });
+}
+
+type MovableCard = { record: Pick<SessionCard["record"], "sessionId" | "cwd" | "title"> };
+
+// Makes existing sessions threads of a project; `elsewhere` is a session running in another Claude process.
+export function moveIntoProject(projectId: string, cards: MovableCard[], index: ProjectIndex, elsewhere: (sessionId: string) => boolean, root = PROJECTS_DIR): { moved: string[]; skipped: string[] } {
+  const moved: string[] = [];
+  const skipped: string[] = [];
+  for (const { record } of cards) {
+    const name = record.title || record.sessionId;
+    const member = index.membership.get(record.sessionId);
+    if (member?.role === "conversation") {
+      skipped.push(`${name}: it is a project conversation`);
+    } else if (member?.project.id === projectId) {
+      skipped.push(`${name}: already in the project`);
+    } else if (elsewhere(record.sessionId)) {
+      skipped.push(`${name}: it is running in another Claude Code process, such as a terminal; close it there first`);
+    } else {
+      const old = member && readThread(member.project.id, record.sessionId, root);
+      if (member) {
+        removeThread(member.project.id, record.sessionId, root);
+      }
+      addThread(projectId, record.sessionId, { title: record.title, cwd: record.cwd, model: old?.model, effort: old?.effort, moved: true }, root);
+      moved.push(record.sessionId);
+    }
+  }
+  return { moved, skipped };
 }

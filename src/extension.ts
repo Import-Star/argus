@@ -31,6 +31,7 @@ import { UsageStatusBar } from "./providers/UsageStatusBar";
 import { WelcomePanel } from "./providers/WelcomePanel";
 import { WhatsNewPanel } from "./providers/WhatsNewPanel";
 import { UsageService } from "./services/UsageService";
+import { flushTelemetry, registerCommand, startTelemetry } from "./services/telemetry";
 import { ArgusApi, SessionCard, SessionRecord } from "./types";
 import * as os from "os";
 import * as path from "path";
@@ -49,6 +50,8 @@ function cardOf(arg: unknown): SessionCard | undefined {
 }
 
 export function activate(context: vscode.ExtensionContext): ArgusApi {
+  // First: What's New replaces the version it saw last when it opens, further down.
+  startTelemetry(context, WhatsNewPanel.previousVersion(context));
   // Set only when running inside Argus Desktop (see desktopHost.ts).
   const desktop = getDesktopHost();
   // Lets uninstall in another Argus app (or this one) know the Claude Code hooks are still in use.
@@ -108,7 +111,7 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
     projectOverview: (sessionId) => projectsTab.overviewFor(sessionId),
     onDidChangeProjectOverview: (listener) => projectsTab.onDidChangeOverview(listener),
     setThreadArchived: (sessionId, archived) => projectsTab.setThreadArchived(sessionId, archived),
-    openProjectSettings: (projectId) => projectsTab.openSettings(projectId),
+    projectAction: (action) => projectsTab.act(action),
     composeProjects: (record) => compose.forSession(record),
     onDidChangeCompose: compose.onDidChange,
     chatExtensions,
@@ -158,7 +161,7 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   context.subscriptions.push(new KeepAwake(sessions));
 
   const register = (command: string, handler: (...args: unknown[]) => unknown) =>
-    context.subscriptions.push(vscode.commands.registerCommand(command, handler));
+    context.subscriptions.push(registerCommand(command, handler));
 
   const applyUsageSetting = () => {
     const config = vscode.workspace.getConfiguration("argus.usage");
@@ -210,7 +213,7 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   registerClaudeSetup(context);
   chat.apply();
   register("argus.chat.new", () => chat.host?.open());
-  registerProjectCommands(context, chat);
+  registerProjectCommands(context, chat, sessions);
   register("argus.chat.openGrid", () => chat.host?.openGrid());
   register("argus.chat.copyLink", (context) => vscode.env.clipboard.writeText((context as { url: string }).url));
   register("argus.chat.copyLinkText", (context) => vscode.env.clipboard.writeText((context as { text: string }).text));
@@ -375,4 +378,6 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   return api;
 }
 
-export function deactivate(): void {}
+export function deactivate(): Promise<void> {
+  return flushTelemetry();
+}

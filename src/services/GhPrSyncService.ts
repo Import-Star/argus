@@ -99,6 +99,19 @@ export class GhPrSyncService {
     return result;
   }
 
+  // The URL of the PR whose head is `branch`, in the repo checked out at `dir` unless `repo` names another.
+  public async prForBranch(dir: string, branch: string, repo?: string): Promise<string | undefined> {
+    try {
+      const ghPath = await this.findGhPath();
+      const args = ["pr", "list", "--head", branch, "--state", "all", "--limit", "1", "--json", "url", "--jq", ".[0].url", ...(repo ? ["--repo", repo] : [])];
+      const { stdout } = await execFileAsync(ghPath, args, { cwd: dir, timeout: 30000 });
+      return stdout.trim() || undefined;
+    } catch (error) {
+      output.appendLine(`${new Date().toISOString()} PR lookup for branch ${branch} in ${dir} failed: ${error instanceof Error ? error.message : String(error)}`);
+      return undefined;
+    }
+  }
+
   private async findGhPath(): Promise<string> {
     // Return cached path if we've already searched
     if (this.ghPath !== undefined) {

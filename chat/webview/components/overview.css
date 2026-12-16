@@ -31,7 +31,7 @@
 }
 
 .ov-col-needs-you {
-  border-left-color: var(--coral);
+  border-left-color: var(--accent);
 }
 
 .ov-col-working,
@@ -69,7 +69,7 @@
 }
 
 .ov-state {
-  color: var(--coral);
+  color: var(--accent-text);
 }
 
 .ov-last {
@@ -87,4 +87,57 @@
 
 .ov-over {
   color: var(--danger);
+}
+
+.ov-shown {
+  background: var(--row-hover);
+  border-color: var(--accent);
+}
+
+.ov-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+}
+
+.ov-field input {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--input);
+  color: var(--text);
+  font: inherit;
+}
+
+.ov-field input:focus {
+  outline: 0;
+  border-color: var(--accent);
+}
+
+.ov-folder {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.ov-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ov-check input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.ov-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }

@@ -49,6 +49,7 @@ Every Argus setting, as it appears in VS Code's Settings and on the Control Cent
 | `argus.chat.claudePath` | `""` | Path to the `claude` executable Argus chat runs. Empty: `claude` on your PATH, then `~/.local/bin`, where Claude Code's installer puts it. On Windows it must be `claude.exe`: a `.cmd` such as npm's can't be started, so Argus looks for `claude.exe` instead. **Argus: Install or Update Claude Code** installs it. |
 | `argus.chat.askForFolder` | `false` | In a window with several workspace folders, ask which folder each new Argus chat starts in. Off: new chats start in the first workspace folder, like the Claude Code extension. |
 | `argus.chat.textOnlyDefault` | `false` | Open chats in Text only view (your messages and Claude's replies, tool calls hidden). The Text only button in a chat still switches it, and each chat remembers its own choice. |
+| `argus.chat.showTurnUsage` | `true` | End each Argus chat reply with its turn's token counts and cost (`18 in · 8.1k out · cache 3115.8k read, 10.2k written · $1.97`). Off hides that line in every chat. Changes apply to open chats straight away. |
 | `argus.chat.hiddenModels` | `[]` | Models to leave out of the chat's model picker, by name as shown (e.g. `Haiku 4.5`) or id (e.g. `claude-opus-4-6`, `haiku`). A chat's current model always stays listed. Applies to chats opened after the change. |
 | `argus.chat.preferWidgets` | `false` | Tell Claude to show a widget whenever a visual would explain something better than text (comparisons, timelines, status, step-by-step flows), not only for things you interact with. Applies to new chats: an existing chat keeps the instructions it started with. |
 | `argus.chat.backgroundIdleMinutes` | `60` | How long a chat with no open tab keeps its Claude process after it goes idle. While it runs, other agents can message it and its timers keep firing. A chat that is working or waiting on you is never stopped. `0` stops it as soon as its turn ends. |
@@ -88,3 +89,9 @@ Every Argus setting, as it appears in VS Code's Settings and on the Control Cent
 | Setting | Default | Description |
 | --- | --- | --- |
 | `argus.whatsNew.showOnUpdate` | `true` | Open **What's New** once after Argus updates, with the new version's release notes. **Argus: What's New** opens it any time. |
+
+## Usage counts
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `argus.telemetry.enabled` | `true` | Send anonymous usage counts to Import Star's PostHog: once a day that Argus is in use, installs and updates, and the name of each Argus command you run, with the Argus, editor and OS versions. Never file names, paths, prompts or code. Follows VS Code's `telemetry.telemetryLevel` too: when that is `off`, nothing is sent. Builds from source never send anything. |

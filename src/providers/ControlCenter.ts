@@ -5,7 +5,7 @@ import type { SearchRegistry } from "../services/search";
 
 const ACTIVE_TAB_KEY = "argus.controlCenter.activeTab";
 
-// media/logo-mono.svg inlined (an <img> can't take currentColor), so the header mark picks up the coral accent.
+// media/logo-mono.svg inlined (an <img> can't take currentColor), so the header mark picks up the accent colour.
 export const MARK_SVG =
   `<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">` +
   `<defs><path id="argus-mark-eye" d="M-2.3 0C-1.3-1.7 1.3-1.7 2.3 0C1.3 1.7-1.3 1.7-2.3 0Z"/></defs>` +

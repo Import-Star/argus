@@ -29,6 +29,9 @@ running there warns you first, since two processes would write to one transcript
 
 ## Working in a chat
 
+With a screen reader, the chat reads out the start of each reply when Claude finishes, or that Claude needs your
+permission. The working line says "Working" instead of changing verbs, and the status bar items have spoken labels.
+
 - **Rewind to here** restores files and the conversation to a message. **Fork from here** starts a new chat from it.
 - Cmd/Ctrl+F searches the transcript, folded tool output included.
 - **Ask aside** (Cmd/Ctrl+;) asks a side question without adding it to the transcript. It's answered from the
@@ -40,7 +43,14 @@ running there warns you first, since two processes would write to one transcript
   stops it and Ctrl+B moves it to the background. Its output goes to Claude: straight away, or with your next message
   if Claude Code's `respondToBashCommands` setting is `false`.
 - Type `@` to add files to a message.
-- Each reply shows its turn's cost, and code blocks and replies have copy buttons.
+- Each reply ends with its turn's tokens and cost, e.g. `18 in · 8.1k out · cache 3115.8k read, 10.2k written ·
+  $1.97`. The tokens are the main agent's; the cost includes subagents. Turn `argus.chat.showTurnUsage` off to hide
+  that line in every chat; open chats update straight away. Code blocks and replies have copy buttons.
+- Code in the chat (code blocks, edit cards and the Review pane) takes its colours from your editor theme and your
+  `editor.tokenColorCustomizations`, and changes when you switch theme. Argus reads the theme's file and picks the
+  colour for each kind of code highlight.js marks, so a few kinds, such as function calls, can differ from the
+  editor. Themes in the old `.tmTheme` format, and semantic token colours, aren't read: those get VS Code's Dark+ or
+  Light+ colours.
 - Type `/` for the session's slash commands (see [Slash commands](slash-commands.md)), and paste or drop files to
   attach them.
 - Type `#` to pick another session on the board. It's added as `#"<name>"`. For a running session that's the name
@@ -110,11 +120,14 @@ Windows talk to the process over a local socket only: `~/.claude/argus/chat.sock
 Windows. Each connection must send a random token from `~/.claude/argus/chat-daemon.json`, which only your user can
 read. The process exits about 10 seconds after its last chat stops and no window is connected. After an Argus
 update, the old process keeps its chats running until they are all idle, then exits. Windows reconnect to the new
-one and resume their chats. If the update changed how windows talk to the process, a window can't use the old one,
-so Argus chat waits and shows a warning with **Restart Now**. Clicking it ends the old process from the window at
-once, whichever version it is, together with its chats' Claude processes and everything they started, such as a
-background command that never finishes. Whenever the process exits while a chat is still working or has background
-tasks, it stops that chat's Claude process and everything below it too, so nothing is left running. Its log is `~/.claude/argus/chat-daemon.log`.
+one and resume their chats. Until then the Sessions tab shows a notice that chats are still on the older version,
+with **Restart Chats Now** to switch at once. If the update changed how windows talk to the process, a window can't
+use the old one, so Argus chat waits and shows a warning with **Restart Now**; the Sessions tab shows the same notice,
+which stays after the warning is gone. **Restart Chats Now** asks first, while the warning's **Restart Now** restarts
+straight away. Either one ends the old process from the window at once, whichever version it is, together with its
+chats' Claude processes and everything they started, such as a background command that never finishes. Whenever the
+process exits while a chat is still working or has background tasks, it stops that chat's Claude process and everything
+below it too, so nothing is left running. Its log is `~/.claude/argus/chat-daemon.log`.
 
 ## Start a chat from a link
 

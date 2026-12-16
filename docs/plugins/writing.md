@@ -203,8 +203,10 @@ these classes, so use them instead of redefining them: `.mono`, `kbd`, `button`,
 `button.link`, `.statusline` (`.n`, `.right`), `.row` (`.l1`, `.l2`, `.title`, `.t`, `.actions`, `.activity`),
 `.glyph` (`.spin`, `.ok`, `.bad`, `.dot`), `.chips`, `.chip` (`.pr-open`, `.pr-merged`, `.pr-closed`),
 `.empty-line`, `.sync-error`, `.muted`, `.badge`. Anything else goes in your own `style` stylesheet, scoped under
-`[data-tab-root="<your-id>"]`. An element with class `t` and `data-since="<epoch ms>"` is re-rendered every
-second as elapsed time; add `data-precise="true"` for seconds.
+`[data-tab-root="<your-id>"]`. To follow the user's accessibility settings, check the `body` classes
+VS Code sets: `vscode-high-contrast` (use `--vscode-contrastBorder`) and `vscode-reduce-motion` (no animations).
+The core turns off animations itself under `vscode-reduce-motion`. An element with class `t` and
+`data-since="<epoch ms>"` is re-rendered every second as elapsed time; add `data-precise="true"` for seconds.
 
 **The rule**: `handle.post()` is dropped while the Control Center panel is closed, so a tab script must post
 `{ type: "ready" }` on mount and the extension side must answer with full state — never assume your first `post`

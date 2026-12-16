@@ -16,6 +16,10 @@
   const TIMER_GLYPH = { wakeup: "⏰", cron: "⏰", command: "⧗", monitor: "⧗", agent: "⑂" };
 
   const isMac = /Mac/.test(navigator.platform || navigator.userAgent);
+  const HANDOVER_NOTICES = {
+    blocked: "Argus chat can't start until the older background process finishes its running chats and background tasks.",
+    waiting: "An Argus update starts once every chat is idle. Until then, chats run on the older version."
+  };
 
   window.argus.registerTab("sessions", {
     mount(root, ctx) {
@@ -30,6 +34,7 @@
         refreshedAt: undefined,
         refreshing: false,
         tracking: "",
+        handover: "",
         query: saved.query || "",
         selected: undefined,
         // Sessions picked for a bulk action (ctrl/cmd-click, shift-click or x), and the last one picked.
@@ -65,7 +70,9 @@
         this.state.refreshing = Boolean(message.refreshing);
         this.state.archiving = new Set(message.archiving || []);
         this.state.chat = Boolean(message.chat);
+        this.state.projects = Boolean(message.projects);
         this.state.tracking = typeof message.tracking === "string" ? message.tracking : "";
+        this.state.handover = message.handover === "blocked" || message.handover === "waiting" ? message.handover : "";
         const ids = new Set(this.state.cards.map((card) => card.record.sessionId));
         for (const id of this.state.picked) if (!ids.has(id)) this.state.picked.delete(id);
         this.render();
@@ -249,6 +256,7 @@
       return `<div class="bulk-bar"><span class="mono">${picked.length} selected</span>
         ${toArchive ? `<button id="bulk-archive" class="primary">Archive ${toArchive} <kbd>e</kbd></button>` : ""}
         ${toUnarchive ? `<button id="bulk-unarchive">Unarchive ${toUnarchive}</button>` : ""}
+        ${this.state.projects ? `<button id="bulk-project">Move to project…</button>` : ""}
         <button id="bulk-all">Select all shown</button>
         <button id="bulk-clear">Clear <kbd>esc</kbd></button></div>`;
     },
@@ -558,6 +566,7 @@
           <button id="refresh-sessions" class="icon${this.state.refreshing ? " refreshing" : ""}" title="${this.state.refreshing ? "Refreshing PR states…" : "Refresh PR states"}" aria-busy="${this.state.refreshing}" ${this.state.refreshing ? "disabled" : ""}><span class="refresh-glyph">↻</span></button>
         </div>
         ${this.state.tracking ? `<div class="tracking-notice" role="status"><span>⚠ ${esc(this.state.tracking)}</span><button id="set-up-tracking" class="primary">Set Up Session Tracking</button></div>` : ""}
+        ${this.state.handover ? `<div class="tracking-notice" role="status"><span>⚠ ${esc(HANDOVER_NOTICES[this.state.handover])}</span><button id="restart-chats" class="primary">Restart Chats Now</button></div>` : ""}
         ${this.bulkBar()}
         ${this.statusLine()}
         ${this.renderBoard()}
@@ -693,6 +702,10 @@
       this.root.querySelector("#group-repo")?.addEventListener("click", () => this.toggleGroupBy("repo"));
       this.root.querySelector("#group-project")?.addEventListener("click", () => this.toggleGroupBy("project"));
       this.root.querySelector("#bulk-archive")?.addEventListener("click", () => this.archivePicked());
+      this.root.querySelector("#bulk-project")?.addEventListener("click", () => {
+        this.ctx.post({ type: "moveToProject", sessionIds: this.pickedCards().map((card) => card.record.sessionId) });
+        this.clearPicked();
+      });
       this.root.querySelector("#bulk-unarchive")?.addEventListener("click", () => this.unarchivePicked());
       this.root.querySelector("#bulk-clear")?.addEventListener("click", () => this.clearPicked());
       this.root.querySelector("#bulk-all")?.addEventListener("click", () => {
@@ -701,6 +714,7 @@
       });
       this.root.querySelector("#refresh-sessions")?.addEventListener("click", () => this.ctx.post({ type: "refreshSessions" }));
       this.root.querySelector("#set-up-tracking")?.addEventListener("click", () => this.ctx.post({ type: "setUpTracking" }));
+      this.root.querySelector("#restart-chats")?.addEventListener("click", () => this.ctx.post({ type: "restartChats" }));
     }
   });
 

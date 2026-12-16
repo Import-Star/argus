@@ -2,6 +2,87 @@
 
 First public release.
 
+## 0.29.0
+
+### Highlights
+
+- **Argus follows your theme, high contrast and reduce motion.** The Control Center and Argus chat take their
+  accent, button and focus colours from your VS Code theme, add borders in high contrast themes, and stop
+  animating when `workbench.reduceMotion` is on.
+
+  ![Two Sessions board cards with borders in a high contrast dark theme](media/whats-new/0.29.0-high-contrast.png)
+
+- **Move existing chats into a project.** Select chats on the Sessions board and press **Move to project…**, or run
+  **Argus: Move Chats to Project…**, and they become threads of the project, with its setup from their next start.
+  **Ask for Summaries** then has the project conversation ask each one where it's up to.
+
+  ![The Sessions board's bulk bar with Move to project… next to Archive](media/whats-new/0.29.0-move-to-project.png)
+
+- **Argus chat works with a screen reader.** When Claude finishes a reply, the chat reads out its start, or that
+  Claude needs your permission. The status bar items have spoken labels, and the working line says "Working"
+  instead of changing verbs.
+- **Argus now sends anonymous usage counts.** Release builds tell us how many people use Argus and which of its
+  commands they run, never file names, paths, prompts or code. Turn `argus.telemetry.enabled` off, or set VS Code's
+  `telemetry.telemetryLevel` to `off`, and nothing is sent.
+
+### Changes
+
+- Argus now follows VS Code's accessibility settings: its webviews use your theme's accent, button and focus colours instead of a fixed orange, add borders in high contrast themes, and stop animating when `workbench.reduceMotion` is on.
+- With a screen reader, Argus chat reads out the start of each reply when Claude finishes, or that Claude needs your permission. The status bar items have spoken labels, and Tab stays inside the chat and plugin search box while it's open. With a screen reader on, the working line says "Working" instead of changing verbs.
+- A new project conversation's starter draft now asks Claude to recommend folders and instructions for you to confirm and to start one thread that explores the code, as Claude Code's Setup recommendations do.
+- Show a notice in the Sessions tab while an Argus update waits for every chat to be idle, or while Argus chat can't start until the older background process stops, with **Restart Chats Now** to switch at once.
+- Fix a chat showing as ended when a newer background process sends it an event this window doesn't know.
+- **Argus: Move Chats to Project…** makes chats that started before a project its threads, from the command palette, a session's right-click menu or the Sessions board's bulk bar. Moved chats get the project setup when their process next starts, and **Ask for Summaries** has the project conversation ask each one where it's up to.
+- **Argus: New Project** now lists the window's workspace folders, ticked, as the project's folders.
+- Release builds now send anonymous usage counts to PostHog: once a day that Argus is in use, installs and updates, and the name of each Argus command you run. Never file names, paths, prompts or code. Turn it off with `argus.telemetry.enabled` or VS Code's `telemetry.telemetryLevel`; a build from source sends nothing.
+
+## 0.28.0
+
+### Highlights
+
+- **Chat code in your editor theme's colours.** Code blocks, edit cards and the Review pane in Argus chat now use
+  your editor theme's syntax colours, including `editor.tokenColorCustomizations`, and change when you switch theme.
+
+  ![A diff and a code block in Argus chat in a dark theme's colours](media/whats-new/0.28.0-theme-colors.png)
+
+- **Projects open as their conversation (alpha).** The Overview pane beside a project's conversation now holds its
+  threads, context and settings. Press a thread to open it next to the conversation in the same tab and reply there.
+
+  ![A project conversation with a thread open beside it and the Overview pane's Threads tab](media/whats-new/0.28.0-projects.png)
+
+### Changes
+
+- Colour code in Argus chat with your editor theme's syntax colours, including `editor.tokenColorCustomizations`, instead of always using Dark+ or Light+.
+- Fix un-highlighted text in chat code blocks being almost invisible on light and high-contrast light themes.
+- Show a Skill row in the chat as `Skill (/skill-name)`, the way you would type it, instead of `Skill skill-name`.
+- Add `argus.chat.showTurnUsage` to hide the token and cost line at the end of each Argus chat reply. It's on by default.
+- A project opens as its conversation: the chat's header has a project picker, and the Overview pane beside it gains a **Settings** tab with the project's name, goal, models, folders, Pause, Archive and Delete.
+- A project thread opens beside its conversation in the same tab, with its own message box, so the conversation stays on screen. Press its row again to close it, or move it to its own tab.
+- The Control Center's Projects tab is now a short list of projects with a count of each one's threads by state; its thread lists and settings form moved to the conversation's Overview pane.
+- Link a PR to its session card when the `gh pr create` output was cut before the URL, e.g. piped through `tail -1`. Argus notes the branch and looks the PR up with `gh pr list`.
+- Link PRs opened with `gh pr create` from the PowerShell tool, not only from Bash. Argus asks you to run **Argus: Set Up Session Tracking** again, which changes the PostToolUse hook in `~/.claude/settings.json` to match `Bash|PowerShell`.
+- `message_thread` resumes a closed thread in the folder it started in, even after that folder is removed from the project.
+- A thread that starts a Workflow or other background task reports when the turn that reads its result ends, not the moment the task finishes with its earlier "started" message.
+- A project's card on the Sessions board no longer stays in Needs you because a finished thread is unread; only a thread waiting on a prompt, question or plan puts it there.
+
+## 0.27.1
+
+- Show the skill name on a Skill tool card in the chat, e.g. **Skill** `review-pr`.
+
+## 0.27.0
+
+### Highlights
+
+- **See background agents while they work.** The chat's Details pane lists each background agent with its worktree
+  branch, run time and the commands it started, and **Report** shows what a finished agent handed back. Board cards
+  show a badge for each running one.
+
+  ![The Background section of the Details pane with running and finished agents](media/whats-new/0.27.0-background-agents.png)
+
+### Changes
+
+- Show a session's background agents while they work, including while one waits on commands of its own and after a chat reloads. The chat's Details pane lists each with its worktree branch, run time and the commands it started, and **Report** shows the report a finished agent handed back. Board cards show a badge for each running background agent with how long it has run.
+
 ## 0.26.0
 
 ### Highlights
