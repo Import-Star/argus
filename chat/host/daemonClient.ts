@@ -6,6 +6,7 @@ import * as vscode from "vscode";
 import { DAEMON_PROTOCOL, encodeFrame, frameReader, type ClientRequest, type DaemonFrame, type HelloResult } from "../../src/chat/daemonProtocol";
 import { daemonPaths } from "../../src/chat/daemonPaths";
 import { killProcessTree } from "../../src/chat/processTree";
+import type { Handover } from "../../src/chat/types";
 
 const CONNECT_TIMEOUT_MS = 10_000;
 const RETRY_MS = 200;
@@ -53,8 +54,30 @@ export class DaemonClient implements vscode.Disposable {
   // The older daemon this window is waiting on, while it waits.
   private outdatedPid?: number;
   private lostConnection = false;
+  private handoverState?: Handover;
+  private readonly handoverEmitter = new vscode.EventEmitter<void>();
+  public readonly onDidChangeHandover = this.handoverEmitter.event;
 
   constructor(private readonly extensionUri: vscode.Uri, private readonly log: (line: string) => void) {}
+
+  public get handover(): Handover | undefined {
+    return this.handoverState;
+  }
+
+  // Ends the older background process now, with its chats' Claude processes and their background tasks.
+  public async restartOlder(): Promise<void> {
+    if (this.handoverState === "blocked") {
+      this.restartRequested = true;
+      await this.stopPreviousDaemon();
+    } else if (this.handoverState === "waiting" && this.socket) {
+      const { token } = JSON.parse(fs.readFileSync(daemonPaths().info, "utf8")) as { token: string };
+      await this.write(this.socket, { op: "hello", token, protocol: DAEMON_PROTOCOL, ...this.ownBuild(), restart: true }).catch((error: unknown) => {
+        if (!(error instanceof ConnectionLostError)) {
+          throw error;
+        }
+      });
+    }
+  }
 
   public attach(sessionId: string, listener: SessionListener): void {
     this.listeners.set(sessionId, listener);
@@ -85,6 +108,7 @@ export class DaemonClient implements vscode.Disposable {
   public dispose(): void {
     this.disposed = true;
     this.socket?.end();
+    this.handoverEmitter.dispose();
   }
 
   private write<T>(socket: net.Socket, request: ClientRequest): Promise<T> {
@@ -121,13 +145,16 @@ export class DaemonClient implements vscode.Disposable {
         this.lostConnection = false;
         this.outdatedPid = undefined;
         this.warnedOutdated = false;
+        this.setHandover(hello.build !== own.build && hello.builtAt < own.builtAt ? "waiting" : undefined);
         return socket;
       }
       socket.destroy();
       if (hello.builtAt > own.builtAt) {
+        this.setHandover(undefined);
         throw new Error("Argus was updated in another window. Reload this window to keep using Argus chat.");
       }
       this.outdatedPid = this.daemonPid();
+      this.setHandover("blocked");
       this.warnOutdated();
       await sleep(OUTDATED_RETRY_MS);
     }
@@ -199,8 +226,7 @@ export class DaemonClient implements vscode.Disposable {
         .showWarningMessage("Argus chat is waiting for the previous background process to finish its running chats and background tasks before it can start.", restart)
         .then((choice) => {
           if (choice === restart) {
-            this.restartRequested = true;
-            void this.stopPreviousDaemon();
+            void this.restartOlder();
           }
         });
     }
@@ -241,6 +267,13 @@ export class DaemonClient implements vscode.Disposable {
     }
   }
 
+  private setHandover(state: Handover | undefined): void {
+    if (state !== this.handoverState) {
+      this.handoverState = state;
+      this.handoverEmitter.fire();
+    }
+  }
+
   private onFrame(frame: DaemonFrame): void {
     if ("id" in frame) {
       const entry = this.pending.get(frame.id);
@@ -274,6 +307,7 @@ export class DaemonClient implements vscode.Disposable {
     }
     this.socket = undefined;
     this.connection = undefined;
+    this.setHandover(undefined);
     this.rejectPending(new ConnectionLostError());
     this.lostConnection = true;
     if (this.listeners.size > 0) {
