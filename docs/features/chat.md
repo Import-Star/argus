@@ -120,10 +120,11 @@ update, the old process keeps its chats running until they are all idle, then ex
 one and resume their chats. Until then the Sessions tab shows a notice that chats are still on the older version,
 with **Restart Chats Now** to switch at once. If the update changed how windows talk to the process, a window can't
 use the old one, so Argus chat waits and shows a warning with **Restart Now**; the Sessions tab shows the same notice,
-which stays after the warning is gone. Either button asks first, then ends the old process from the window at
-once, whichever version it is, together with its chats' Claude processes and everything they started, such as a
-background command that never finishes. Whenever the process exits while a chat is still working or has background
-tasks, it stops that chat's Claude process and everything below it too, so nothing is left running. Its log is `~/.claude/argus/chat-daemon.log`.
+which stays after the warning is gone. **Restart Chats Now** asks first, while the warning's **Restart Now** restarts
+straight away. Either one ends the old process from the window at once, whichever version it is, together with its
+chats' Claude processes and everything they started, such as a background command that never finishes. Whenever the
+process exits while a chat is still working or has background tasks, it stops that chat's Claude process and everything
+below it too, so nothing is left running. Its log is `~/.claude/argus/chat-daemon.log`.
 
 ## Start a chat from a link
 

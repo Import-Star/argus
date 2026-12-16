@@ -76,13 +76,14 @@ and are listed in `plugins/marketplace.json`; each builds on its own and isn't p
 
 ## Rules
 
-- Don't bump `DAEMON_PROTOCOL` (`src/chat/daemonProtocol.ts`) for additions. A bump means a window can't use the
-  running background process, so after the update it can't reach its chats until every chat in every window is idle,
-  or the user ends them all with **Restart Chats Now**. A new op, session method, event or optional `OpenOptions` field
-  doesn't need one: the daemon answers an unknown op or method with an error, `ChatSession.onEvent` ignores an
-  unknown event, and the window must treat an error from an older daemon as the feature being unavailable, as
-  `QUERY_UNSUPPORTED` does. Bump only when an existing frame changes meaning or gains a required field, and say why in
-  the PR.
+- Don't bump `DAEMON_PROTOCOL` (`src/chat/daemonProtocol.ts`) for a new op, session method or optional `OpenOptions`
+  field. A bump means a window can't use the running background process, so after the update it can't reach its
+  chats until every chat in every window is idle, or the user ends them all with **Restart Chats Now**. The daemon
+  answers an unknown op or method with an error and ignores an unknown field, and the window must treat an error from
+  an older daemon as the feature being unavailable, as `QUERY_UNSUPPORTED` does. A new event does need a bump: windows
+  from before `ChatSession.onEvent` ignored unknown events mark the chat as ended on one, and they keep using a
+  newer background process that has the same protocol. Also bump when an existing frame changes meaning or gains a
+  required field, and say why in the PR.
 - `api/*.d.ts` is the public plugin contract: changes must stay backwards compatible, or bump `API_VERSION` in
   `PluginHost.ts`.
 - Plugins must only use the API, never import core code.
