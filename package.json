@@ -183,6 +183,10 @@
         "title": "Argus: Edit Project Instructions"
       },
       {
+        "command": "argus.projects.moveToProject",
+        "title": "Argus: Move Chats to Project…"
+      },
+      {
         "command": "argus.chat.signIn",
         "title": "Argus: Sign In to Claude"
       },
@@ -427,6 +431,10 @@
         {
           "command": "argus.projects.editInstructions",
           "when": "config.argus.projects.enabled"
+        },
+        {
+          "command": "argus.projects.moveToProject",
+          "when": "config.argus.projects.enabled"
         }
       ],
       "webview/context": [
@@ -475,6 +483,11 @@
           "command": "argus.sessions.rename",
           "when": "view == argusSessions && viewItem =~ /session/",
           "group": "inline@0"
+        },
+        {
+          "command": "argus.projects.moveToProject",
+          "when": "view == argusSessions && viewItem =~ /session/ && viewItem =~ /active/ && config.argus.projects.enabled",
+          "group": "project@0"
         },
         {
           "command": "argus.sessions.markRead",
