@@ -198,7 +198,7 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   registerClaudeSetup(context);
   chat.apply();
   register("argus.chat.new", () => chat.host?.open());
-  registerProjectCommands(context, chat);
+  registerProjectCommands(context, chat, sessions);
   register("argus.chat.openGrid", () => chat.host?.openGrid());
   register("argus.chat.copyLink", (context) => vscode.env.clipboard.writeText((context as { url: string }).url));
   register("argus.chat.copyLinkText", (context) => vscode.env.clipboard.writeText((context as { text: string }).text));

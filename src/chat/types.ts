@@ -54,7 +54,9 @@ export interface ChatHost extends vscode.Disposable {
   open(sessionId?: string, prompt?: string, column?: vscode.ViewColumn, options?: NewChatOptions, draft?: string): Promise<void>;
   // Starts a new chat in the project: its folders, model and instructions apply.
   openInProject(projectId: string): Promise<void>;
-  openConversation(projectId: string): Promise<void>;
+  openConversation(projectId: string, prompt?: string): Promise<void>;
+  // Restarts an idle Argus chat so it picks up a project it just joined; a busy one picks it up on its next start.
+  restartIfIdle(sessionId: string): boolean;
   // Stops the turn a session is running; resolves when the session has none or isn't running.
   interruptSession(sessionId: string): Promise<void>;
   openGrid(sessionIds?: string[], groupId?: string): void;

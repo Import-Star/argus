@@ -374,14 +374,23 @@ export class ChatManager implements vscode.Disposable {
   }
 
   // The project's one conversation: created on first use, then reopened from its stored session id.
-  public async openConversation(projectId: string): Promise<void> {
+  public restartIfIdle(sessionId: string): boolean {
+    const session = this.sessions.get(sessionId);
+    if (!session?.stoppable) {
+      return false;
+    }
+    session.relaunch();
+    return true;
+  }
+
+  public async openConversation(projectId: string, prompt?: string): Promise<void> {
     const project = readProject(projectId);
     if (!project || !this.claudeReady()) {
       return;
     }
     const existing = project.conversationSessionId && (this.sessions.get(project.conversationSessionId) ?? this.revive(project.conversationSessionId));
     if (existing) {
-      await this.show(existing);
+      await this.show(existing, prompt);
       return;
     }
     const cwd = project.conversationCwd ?? project.folders[0] ?? vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? os.homedir();
@@ -395,7 +404,7 @@ export class ChatManager implements vscode.Disposable {
     }
     const defaults = this.defaults(cwd, sessionId);
     const first = !project.conversationSessionId;
-    await this.show(this.add(new ChatSession(this.client, { sessionId, cwd, resume: hasTranscript(sessionId), ...defaults, model: project.conversationModel ?? defaults.model, title: `${project.name} conversation` })), undefined, undefined, first ? FIRST_TURN_DRAFT : undefined);
+    await this.show(this.add(new ChatSession(this.client, { sessionId, cwd, resume: hasTranscript(sessionId), ...defaults, model: project.conversationModel ?? defaults.model, title: `${project.name} conversation` })), prompt, undefined, first && !prompt ? FIRST_TURN_DRAFT : undefined);
   }
 
   private async show(session: ChatSession | undefined, prompt?: string, column?: vscode.ViewColumn, draft?: string): Promise<void> {

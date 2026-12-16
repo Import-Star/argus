@@ -3,6 +3,28 @@ import * as vscode from "vscode";
 import type { ChatLoader } from "../chat/loader";
 import { registerCommand } from "./telemetry";
 import { createProject, instructionsFile, listProjects, readProject } from "./argusProjects";
+import { indexProjects, moveIntoProject } from "./projectThreads";
+import type { SessionStore } from "./SessionStore";
+import type { SessionCard } from "../types";
+
+const SUMMARY_PROMPT = "I moved these existing chats into the project as threads. Ask each one with message_thread for a short summary of its state: what it was working on, what's done, its branch and pull request if any, and what's left. Then tell me what each said.";
+
+// The window's folders, ticked; other folders come from a folder dialog.
+async function pickFolders(): Promise<string[] | undefined> {
+  const open = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
+  const other = { label: "$(folder-opened) Choose other folders…", folder: "" };
+  const items = [...open.map((folder) => ({ label: folder, folder, picked: true })), other];
+  const picked = open.length === 0 ? [other] : await vscode.window.showQuickPick(items, { canPickMany: true, title: "Folders the project's chats can work in", placeHolder: "This window's folders are ticked" });
+  if (!picked) {
+    return undefined;
+  }
+  const chosen = picked.filter((item) => item !== other).map((item) => item.folder);
+  if (!picked.includes(other)) {
+    return chosen;
+  }
+  const extra = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: true, openLabel: "Add Project Folders", title: "Folders the project's chats can work in (optional)" });
+  return [...chosen, ...(extra ?? []).map((folder) => folder.fsPath).filter((folder) => !chosen.includes(folder))];
+}
 
 async function pickProject(arg: unknown): Promise<string | undefined> {
   if (typeof arg === "string") {
@@ -28,7 +50,7 @@ async function editInstructions(id: string): Promise<void> {
   await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(file));
 }
 
-export function registerProjectCommands(context: vscode.ExtensionContext, chat: ChatLoader): void {
+export function registerProjectCommands(context: vscode.ExtensionContext, chat: ChatLoader, sessions: SessionStore): void {
   const register = (command: string, handler: (arg?: unknown) => unknown) => context.subscriptions.push(registerCommand(command, handler));
   register("argus.projects.new", async () => {
     const name = (await vscode.window.showInputBox({ prompt: "Project name", validateInput: (value) => (value.trim() ? undefined : "Enter a name") }))?.trim();
@@ -40,8 +62,11 @@ export function registerProjectCommands(context: vscode.ExtensionContext, chat: 
       return;
     }
     const goal = goalInput.trim();
-    const folders = await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: false, canSelectMany: true, openLabel: "Add Project Folders", title: "Folders the project's chats can work in (optional)" });
-    const project = createProject({ name, goal, folders: (folders ?? []).map((folder) => folder.fsPath) });
+    const folders = await pickFolders();
+    if (!folders) {
+      return;
+    }
+    const project = createProject({ name, goal, folders });
     const choice = await vscode.window.showInformationMessage(`Argus: created project ${project.name}.`, "Edit Instructions", "New Chat");
     if (choice === "Edit Instructions") {
       await editInstructions(project.id);
@@ -59,6 +84,34 @@ export function registerProjectCommands(context: vscode.ExtensionContext, chat: 
     const id = await pickProject(arg);
     if (id) {
       await chat.host?.openConversation(id);
+    }
+  });
+  // From a board card, the board's bulk bar (session ids), or the palette, which lists the board's sessions.
+  register("argus.projects.moveToProject", async (arg) => {
+    const cards = sessions.getCards().filter((card) => card.column !== "archived");
+    const node = arg as { kind?: string; card?: SessionCard } | undefined;
+    const ids = Array.isArray(arg) ? arg.filter((id): id is string => typeof id === "string") : node?.kind === "session" && node.card ? [node.card.record.sessionId] : undefined;
+    const chosen = ids
+      ? sessions.cardsFor(ids)
+      : (await vscode.window.showQuickPick(cards.map((card) => ({ label: card.record.title || "New chat", description: card.repo, card })), { canPickMany: true, title: "Move chats into a project" }))?.map((item) => item.card);
+    if (!chosen?.length) {
+      return;
+    }
+    const id = await pickProject(undefined);
+    const project = id && readProject(id);
+    if (!project) {
+      return;
+    }
+    const { moved, skipped } = moveIntoProject(project.id, chosen, indexProjects(), (sessionId) => Boolean(cards.find((card) => card.record.sessionId === sessionId)?.open) && !chat.host?.isChatSession(sessionId));
+    const waiting = moved.filter((sessionId) => chat.host?.isChatSession(sessionId) && !chat.host.restartIfIdle(sessionId));
+    const lines = [
+      moved.length ? `Moved ${moved.length} chat${moved.length === 1 ? "" : "s"} into ${project.name}.` : `Nothing moved into ${project.name}.`,
+      waiting.length ? `${waiting.length} still working: ${waiting.length === 1 ? "it gets" : "they get"} the project setup when restarted.` : "",
+      ...skipped.map((reason) => `Skipped ${reason}.`)
+    ].filter(Boolean);
+    const ask = moved.length ? await vscode.window.showInformationMessage(lines.join(" "), "Ask for Summaries", "Open Conversation") : void vscode.window.showWarningMessage(lines.join(" "));
+    if (ask) {
+      await chat.host?.openConversation(project.id, ask === "Ask for Summaries" ? SUMMARY_PROMPT : undefined);
     }
   });
   register("argus.projects.editInstructions", async (arg) => {

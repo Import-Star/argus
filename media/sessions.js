@@ -65,6 +65,7 @@
         this.state.refreshing = Boolean(message.refreshing);
         this.state.archiving = new Set(message.archiving || []);
         this.state.chat = Boolean(message.chat);
+        this.state.projects = Boolean(message.projects);
         this.state.tracking = typeof message.tracking === "string" ? message.tracking : "";
         const ids = new Set(this.state.cards.map((card) => card.record.sessionId));
         for (const id of this.state.picked) if (!ids.has(id)) this.state.picked.delete(id);
@@ -249,6 +250,7 @@
       return `<div class="bulk-bar"><span class="mono">${picked.length} selected</span>
         ${toArchive ? `<button id="bulk-archive" class="primary">Archive ${toArchive} <kbd>e</kbd></button>` : ""}
         ${toUnarchive ? `<button id="bulk-unarchive">Unarchive ${toUnarchive}</button>` : ""}
+        ${this.state.projects ? `<button id="bulk-project">Move to project…</button>` : ""}
         <button id="bulk-all">Select all shown</button>
         <button id="bulk-clear">Clear <kbd>esc</kbd></button></div>`;
     },
@@ -693,6 +695,10 @@
       this.root.querySelector("#group-repo")?.addEventListener("click", () => this.toggleGroupBy("repo"));
       this.root.querySelector("#group-project")?.addEventListener("click", () => this.toggleGroupBy("project"));
       this.root.querySelector("#bulk-archive")?.addEventListener("click", () => this.archivePicked());
+      this.root.querySelector("#bulk-project")?.addEventListener("click", () => {
+        this.ctx.post({ type: "moveToProject", sessionIds: this.pickedCards().map((card) => card.record.sessionId) });
+        this.clearPicked();
+      });
       this.root.querySelector("#bulk-unarchive")?.addEventListener("click", () => this.unarchivePicked());
       this.root.querySelector("#bulk-clear")?.addEventListener("click", () => this.clearPicked());
       this.root.querySelector("#bulk-all")?.addEventListener("click", () => {
