@@ -89,6 +89,15 @@ and are listed in `plugins/marketplace.json`; each builds on its own and isn't p
   `argus.plugins.config.<plugin-id>`; its commands still carry the `argus.` prefix.
 - Control Center webview code (`media/host.js`, `media/sessions.js`, `media/settings.js` and each plugin's tab
   script) is plain JS with a strict CSP (no inline scripts). Escape interpolated text with `ctx.esc()`.
+- Webview accessibility (check new UI in the `*-hc` screens of `npm run snapshots`):
+  - New CSS takes colours from variables, never a bare hex or `rgba()`: `--accent` for borders, `--accent-text` for
+    text, `--accent-fill` with `--on-accent` for filled buttons, `--accent-soft` for tints, or `--vscode-*`.
+  - A selected state needs a border or fill, not only `--accent-soft`: it is transparent in high contrast.
+  - JS-driven motion (timers that swap glyphs, smooth scrolling) checks `body.vscode-reduce-motion`; CSS motion is
+    already off under it. Don't use `prefers-reduced-motion`: it ignores VS Code's `workbench.reduceMotion`.
+  - Don't set `outline: 0` without a visible `--accent` border on the element or its container.
+  - New status bar items set `name` and `accessibilityInformation`. A state change the user should hear without
+    looking goes in an `aria-live` region.
 - Do not log, store or transmit the user's local Claude OAuth token (the CI review's `CLAUDE_CODE_OAUTH_TOKEN` secret
   is separate); only `src/services/UsageService.ts` reads it.
 - Update the relevant README and add a `changes/<branch>.md` entry (see `changes/README.md`) when behaviour

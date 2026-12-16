@@ -169,7 +169,7 @@
 }
 
 .wf-column-active {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .wf-step {
@@ -190,7 +190,7 @@
 
 .wf-column-active .wf-step {
   border-color: var(--accent);
-  background: var(--coral-soft);
+  background: var(--accent-soft);
 }
 
 .wf-column-count {
@@ -214,7 +214,7 @@
 
 .wf-agent[aria-current="true"] {
   border-color: var(--accent);
-  background: var(--coral-soft);
+  background: var(--accent-soft);
 }
 
 .wf-agent-failed {

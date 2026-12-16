@@ -114,7 +114,7 @@
 }
 
 .det-link:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .det-chip {
