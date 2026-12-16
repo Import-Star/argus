@@ -2,6 +2,23 @@
 
 First public release.
 
+## 0.30.0
+
+### Highlights
+
+- **The project conversation can set up the project for you.** It can add folders and replace the project's
+  instructions, and shows each change in a Setup recommendations card: untick what you don't want, then press
+  **Update setup**.
+
+  ![The Setup recommendations card with two folders and new instructions to confirm](media/whats-new/0.30.0-setup-recommendations.png)
+
+### Changes
+
+- The project conversation can add folders to the project and replace its instructions with a new `update_setup` tool. Each call shows a Setup recommendations card where you untick what you don't want and press Update setup, in every permission mode.
+- Fix a second line showing inside the chat input box while it has focus.
+- Fix Argus chat restarting over and over, dropping every chat, when VS Code and the Argus desktop app have different versions of Argus open at once. The older one now starts the newer chat background process and asks for a reload.
+- Fix new chats always starting at the top-level effort from Claude Code's settings (e.g. xhigh). They now use the effort saved for that model, or let Claude Code pick when the model has none saved.
+
 ## 0.29.0
 
 ### Highlights
