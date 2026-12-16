@@ -2,6 +2,47 @@
 
 First public release.
 
+## 0.29.1
+
+### Highlights
+
+- **The project conversation can change its own setup.** Claude adds folders to the project and rewrites its
+  instructions with the new `update_setup` tool. Each change shows on a **Setup recommendations** card: untick what
+  you don't want and press **Update setup**, in every permission mode.
+
+  ![The Setup recommendations card with two folders and new instructions, one folder unticked](media/whats-new/0.29.1-setup.png)
+
+- **Argus follows your theme, high contrast and reduce motion.** The Control Center and Argus chat take their
+  accent, button and focus colours from your VS Code theme, add borders in high contrast themes, and stop
+  animating when `workbench.reduceMotion` is on.
+
+  ![Two Sessions board cards with borders in a high contrast dark theme](media/whats-new/0.29.0-high-contrast.png)
+
+- **Move existing chats into a project.** Select chats on the Sessions board and press **Move to project…**, or run
+  **Argus: Move Chats to Project…**, and they become threads of the project, with its setup from their next start.
+  **Ask for Summaries** then has the project conversation ask each one where it's up to.
+
+  ![The Sessions board's bulk bar with Move to project… next to Archive](media/whats-new/0.29.0-move-to-project.png)
+
+- **Argus chat works with a screen reader.** When Claude finishes a reply, the chat reads out its start, or that
+  Claude needs your permission. The status bar items have spoken labels, and the working line says "Working"
+  instead of changing verbs.
+- **Argus now sends anonymous usage counts.** Release builds tell us how many people use Argus and which of its
+  commands they run, never file names, paths, prompts or code. Turn `argus.telemetry.enabled` off, or set VS Code's
+  `telemetry.telemetryLevel` to `off`, and nothing is sent.
+
+### Changes
+
+- The project conversation can add folders to the project and replace its instructions with a new `update_setup` tool. Each call shows a Setup recommendations card where you untick what you don't want and press Update setup, in every permission mode.
+- Argus now follows VS Code's accessibility settings: its webviews use your theme's accent, button and focus colours instead of a fixed orange, add borders in high contrast themes, and stop animating when `workbench.reduceMotion` is on.
+- With a screen reader, Argus chat reads out the start of each reply when Claude finishes, or that Claude needs your permission. The status bar items have spoken labels, and Tab stays inside the chat and plugin search box while it's open. With a screen reader on, the working line says "Working" instead of changing verbs.
+- A new project conversation's starter draft now asks Claude to recommend folders and instructions for you to confirm and to start one thread that explores the code, as Claude Code's Setup recommendations do.
+- Show a notice in the Sessions tab while an Argus update waits for every chat to be idle, or while Argus chat can't start until the older background process stops, with **Restart Chats Now** to switch at once.
+- Fix a chat showing as ended when a newer background process sends it an event this window doesn't know.
+- **Argus: Move Chats to Project…** makes chats that started before a project its threads, from the command palette, a session's right-click menu or the Sessions board's bulk bar. Moved chats get the project setup when their process next starts, and **Ask for Summaries** has the project conversation ask each one where it's up to.
+- **Argus: New Project** now lists the window's workspace folders, ticked, as the project's folders.
+- Release builds now send anonymous usage counts to PostHog: once a day that Argus is in use, installs and updates, and the name of each Argus command you run. Never file names, paths, prompts or code. Turn it off with `argus.telemetry.enabled` or VS Code's `telemetry.telemetryLevel`; a build from source sends nothing.
+
 ## 0.29.0
 
 ### Highlights

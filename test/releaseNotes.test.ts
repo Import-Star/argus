@@ -109,4 +109,37 @@ describe("notesFor", () => {
     // An update within one minor version keeps the folded view.
     assert.deepEqual(notesFor(releases, "3.0.1", "3.0.0").missed, []);
   });
+  it("shows notes a patch release repeats from its minor version once", () => {
+    const releases = parseChangelog(`## 1.2.1
+
+### Highlights
+
+- **New thing.**
+- **Big thing.**
+
+### Changes
+
+- Patch fix.
+- Minor fix.
+
+## 1.2.0
+
+### Highlights
+
+- **Big thing.**
+
+### Changes
+
+- Minor fix.
+
+## 1.1.0
+
+- Old change.
+`);
+    const current = notesFor(releases, "1.2.1")?.current;
+    assert.deepEqual(current?.highlights, [{ text: "**New thing.**" }, { text: "**Big thing.**" }]);
+    assert.deepEqual(current?.changes, [{ text: "Patch fix." }, { text: "Minor fix." }]);
+    const missed = notesFor(releases, "1.2.1", "1.0.0").missed;
+    assert.deepEqual(missed.map((release) => [release.version, release.highlights.length, release.changes.length]), [["1.2.1", 2, 2], ["1.2.0", 0, 0], ["1.1.0", 0, 1]]);
+  });
 });

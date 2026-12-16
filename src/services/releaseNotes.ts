@@ -86,10 +86,18 @@ export function notesFor(releases: Release[], version: string, since?: string): 
   while (releases[end] && minor(releases[end]) === minor(releases[index])) {
     end++;
   }
-  const line = releases.slice(index, end);
+  const line = dropRepeats(releases.slice(index, end));
   const current = line.length ? { version: line[0].version, highlights: line.flatMap((release) => release.highlights), changes: line.flatMap((release) => release.changes) } : undefined;
   const rest = releases.slice(end);
   const missed = since ? rest.filter((release) => isNewer(release.version, since)) : [];
   // With missed releases, each release since `since` is listed under its own version, current minor line included.
-  return { current, missed: missed.length ? [...line, ...missed] : [], earlier: rest.filter((release) => !missed.includes(release)) };
+  return { current, missed: missed.length ? dropRepeats([...line, ...missed]) : [], earlier: rest.filter((release) => !missed.includes(release)) };
+}
+
+// A patch release can repeat its minor version's notes (0.29.1 repeats 0.29.0), so when releases are shown together,
+// a highlight or change already shown in a newer one is left out of the older one.
+function dropRepeats(releases: Release[]): Release[] {
+  const seen = new Set<string>();
+  const fresh = (items: ReleaseItem[]) => items.filter((item) => !seen.has(item.text) && seen.add(item.text));
+  return releases.map((release) => ({ ...release, highlights: fresh(release.highlights), changes: fresh(release.changes) }));
 }
