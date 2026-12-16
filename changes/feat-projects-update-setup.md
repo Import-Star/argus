@@ -1,0 +1,1 @@
+- The project conversation can add folders to the project and replace its instructions with a new `update_setup` tool. Each call shows a Setup recommendations card where you untick what you don't want and press Update setup, in every permission mode.

@@ -298,6 +298,14 @@ async function permissionSteps(page) {
   }
 }
 
+async function setupSteps(page) {
+  await page.getByLabel("Add folder /work/acme-shared").uncheck();
+  await page.getByRole("button", { name: "Update setup" }).click();
+  const sent = await page.evaluate(() => window.__posted.filter((message) => message.type === "permission").at(-1));
+  const wanted = { behavior: "allow", updatedInput: { folders: ["/work/acme-api"], instructions: "Work on a new branch per thread and open a draft PR when the checks pass.\nRun `yarn test` in the package you changed before reporting.\nAsk before touching the payments client." } };
+  if (JSON.stringify(sent?.decision) !== JSON.stringify(wanted)) throw new Error(`unexpected setup decision: ${JSON.stringify(sent)}`);
+}
+
 async function questionSteps(page) {
   await page.locator(".perm-card.question").focus();
   await page.keyboard.press("1");
@@ -445,6 +453,7 @@ const SCREENS = [
   { name: "chat", ...CHAT_PAGE, expect: { todos: ".tr-todos", diffCard: ".tr-diff", agent: ".tr-row strong", streaming: ".tr-cursor", cache: ".det-row[title=\"Prompt cache expires if idle\"]", effort: ".cmp-effort .on", details: ".det-section", agentsChip: ".hdr-agents", agentDots: ".hdr-agent-dots .hdr-dot" } },
   { name: "chat-narrow", ...CHAT_PAGE, width: 900, fixture: "chat", expect: { agentsChip: ".hdr-agents", header: ".chat-header" } },
   { name: "permission", ...CHAT_PAGE, steps: permissionSteps, expect: { permission: ".perm-card", command: ".perm-code", actions: ".perm-actions button" } },
+  { name: "setup", ...CHAT_PAGE, steps: setupSteps, expect: { card: '.perm-card[aria-label="Setup recommendations"]', items: ".setup-item", text: ".perm-code" } },
   { name: "chat-hc", ...CHAT_PAGE, theme: "hc", fixture: "chat", expect: { effort: ".cmp-effort .on", details: ".det-section" } },
   { name: "permission-hc", ...CHAT_PAGE, theme: "hc", fixture: "permission", steps: permissionSteps, expect: { permission: ".perm-card" } },
   { name: "question", ...CHAT_PAGE, steps: questionSteps, expect: { card: ".perm-card.question", answered: ".q-row", options: ".q-option", recommended: ".q-badge", receipt: ".tr-answer-list dd" } },

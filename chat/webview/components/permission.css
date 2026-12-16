@@ -407,3 +407,15 @@
   padding: 2px 8px;
   font-size: 12px;
 }
+
+.setup-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.setup-item input {
+  margin: 0;
+  accent-color: var(--accent);
+}
