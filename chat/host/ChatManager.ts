@@ -49,7 +49,7 @@ function gitBranch(folder: string): string | undefined {
 }
 
 // Put in the project conversation's composer the first time it is created, not sent.
-const FIRST_TURN_DRAFT = "Look over this project's folders and goal, then propose the first threads and anything the project instructions should say. Don't start any thread until I say go.";
+const FIRST_TURN_DRAFT = "Look over this project's goal and folders. Recommend folders to add and anything the project instructions should say, for me to confirm. Then start one thread that explores the code and proposes next steps.";
 
 export class ChatManager implements vscode.Disposable {
   private readonly branches = new BranchCache(gitBranch);
