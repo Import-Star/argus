@@ -1,0 +1,2 @@
+- Show a notice in the Sessions tab while an Argus update waits for every chat to be idle, or while Argus chat can't start until the older background process stops, with **Restart Chats Now** to switch at once.
+- Fix a chat showing as ended when a newer background process sends it an event this window doesn't know.
