@@ -529,12 +529,13 @@ export function Transcript({ sessionId, compact }: { sessionId: string; compact?
   const hits = useRef<Range[]>([]);
   const jump = useRef(false);
   const [away, setAway] = useState(false);
-  const [announcement, setAnnouncement] = useState("");
+  const [announcement, setAnnouncement] = useState({ text: "", count: 0 });
   const wasWorking = useRef(working);
 
   useEffect(() => {
     if (wasWorking.current && !working) {
-      setAnnouncement(session.permissions.length > 0 ? "Claude needs your permission" : replyAnnouncement(items));
+      const text = session.permissions.length > 0 ? "Claude needs your permission" : replyAnnouncement(items);
+      setAnnouncement((last) => ({ text, count: last.count + 1 }));
     }
     wasWorking.current = working;
   }, [working]);
@@ -742,7 +743,7 @@ export function Transcript({ sessionId, compact }: { sessionId: string; compact?
         </div>
       </div>
       <div class="sr-only" aria-live="polite">
-        {announcement}
+        <span key={announcement.count}>{announcement.text}</span>
       </div>
       <div key={sessionId} class="chat-overlay" />
       {searching && <TranscriptSearch query={query} current={current} total={total} inputRef={searchBox} onQuery={searchFor} onStep={step} onClose={closeSearch} />}
