@@ -20,6 +20,7 @@ Argus keeps your work on this machine. Release builds send anonymous usage count
 | `~/.claude/argus/chat.sock` | Local socket the chat background process listens on (macOS and Linux). Windows uses a named pipe instead. |
 | `~/.claude/argus/chat-daemon.json` | Random token that windows send to connect to the chat background process. Readable only by your user. |
 | `~/.claude/argus/chat-daemon.log` | Log of the chat background process. |
+| `~/.claude/argus/chat-daemon-newest.json` | Path of the newest chat background process script that has run, so a window on an older Argus version starts that one. |
 | `~/.claude/sessions/<pid>.json` | Claude Code's own registry of open sessions (read only). |
 | `~/.claude/projects/**/*.jsonl` | Claude Code's session and sub-agent transcripts (read only), for token use and search. Only new lines are read, kept in memory and never written anywhere. |
 | `~/.claude/projects/**/subagents/agent-*.meta.json` | Claude Code's note on each sub-agent (read only): its description, type, model, worktree and branch, and whether it has finished. Read for open sessions, to show their background agents. |

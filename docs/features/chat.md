@@ -120,7 +120,8 @@ Windows talk to the process over a local socket only: `~/.claude/argus/chat.sock
 Windows. Each connection must send a random token from `~/.claude/argus/chat-daemon.json`, which only your user can
 read. The process exits about 10 seconds after its last chat stops and no window is connected. After an Argus
 update, the old process keeps its chats running until they are all idle, then exits. Windows reconnect to the new
-one and resume their chats. Until then the Sessions tab shows a notice that chats are still on the older version,
+one and resume their chats. When two versions of Argus are open at once, such as VS Code and the desktop app, a
+window on the older one starts the newer process rather than its own, then asks you to reload it. Until then the Sessions tab shows a notice that chats are still on the older version,
 with **Restart Chats Now** to switch at once. If the update changed how windows talk to the process, a window can't
 use the old one, so Argus chat waits and shows a warning with **Restart Now**; the Sessions tab shows the same notice,
 which stays after the warning is gone. **Restart Chats Now** asks first, while the warning's **Restart Now** restarts
