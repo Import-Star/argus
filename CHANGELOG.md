@@ -6,12 +6,26 @@ First public release.
 
 ### Highlights
 
+- **Argus follows your theme, high contrast and reduce motion.** The Control Center and Argus chat take their
+  accent, button and focus colours from your VS Code theme, add borders in high contrast themes, and stop
+  animating when `workbench.reduceMotion` is on.
+
+  ![Two Sessions board cards with borders in a high contrast dark theme](media/whats-new/0.29.0-high-contrast.png)
+
+- **Argus chat works with a screen reader.** When Claude finishes a reply, the chat reads out its start, or that
+  Claude needs your permission. The status bar items have spoken labels, and the working line says "Working"
+  instead of changing verbs.
 - **Argus now sends anonymous usage counts.** Release builds tell us how many people use Argus and which of its
   commands they run, never file names, paths, prompts or code. Turn `argus.telemetry.enabled` off, or set VS Code's
   `telemetry.telemetryLevel` to `off`, and nothing is sent.
 
 ### Changes
 
+- Argus now follows VS Code's accessibility settings: its webviews use your theme's accent, button and focus colours instead of a fixed orange, add borders in high contrast themes, and stop animating when `workbench.reduceMotion` is on.
+- With a screen reader, Argus chat reads out the start of each reply when Claude finishes, or that Claude needs your permission. The status bar items have spoken labels, and Tab stays inside the chat and plugin search box while it's open. With a screen reader on, the working line says "Working" instead of changing verbs.
+- A new project conversation's starter draft now asks Claude to recommend folders and instructions for you to confirm and to start one thread that explores the code, as Claude Code's Setup recommendations do.
+- Show a notice in the Sessions tab while an Argus update waits for every chat to be idle, or while Argus chat can't start until the older background process stops, with **Restart Chats Now** to switch at once.
+- Fix a chat showing as ended when a newer background process sends it an event this window doesn't know.
 - Release builds now send anonymous usage counts to PostHog: once a day that Argus is in use, installs and updates, and the name of each Argus command you run. Never file names, paths, prompts or code. Turn it off with `argus.telemetry.enabled` or VS Code's `telemetry.telemetryLevel`; a build from source sends nothing.
 
 ## 0.28.0

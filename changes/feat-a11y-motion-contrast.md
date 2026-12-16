@@ -1,1 +1,0 @@
-- Argus now follows VS Code's accessibility settings: its webviews use your theme's accent, button and focus colours instead of a fixed orange, add borders in high contrast themes, and stop animating when `workbench.reduceMotion` is on.

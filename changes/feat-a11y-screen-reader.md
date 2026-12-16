@@ -1,1 +1,0 @@
-- With a screen reader, Argus chat reads out the start of each reply when Claude finishes, or that Claude needs your permission. The status bar items have spoken labels, and the search box is announced as a dialog. With a screen reader on, the working line says "Working" instead of changing verbs.
