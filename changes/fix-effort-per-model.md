@@ -1,0 +1,1 @@
+- Fix new chats always starting at the top-level effort from Claude Code's settings (e.g. xhigh). They now use the effort saved for that model, or let Claude Code pick when the model has none saved.

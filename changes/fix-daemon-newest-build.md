@@ -1,0 +1,1 @@
+- Fix Argus chat restarting over and over, dropping every chat, when VS Code and the Argus desktop app have different versions of Argus open at once. The older one now starts the newer chat background process and asks for a reload.

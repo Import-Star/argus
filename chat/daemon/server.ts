@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "crypto";
 import * as fs from "fs";
 import * as net from "net";
 import * as path from "path";
+import { recordNewestScript } from "../../src/chat/daemonBuild";
 import { daemonPaths } from "../../src/chat/daemonPaths";
 import { DAEMON_PROTOCOL, QUERY_UNSUPPORTED, SESSION_METHODS, encodeFrame, frameReader, type ClientFrame, type DaemonFrame, type HelloResult, type OpenOptions } from "../../src/chat/daemonProtocol";
 import { killProcessTree } from "../../src/chat/processTree";
@@ -281,6 +282,11 @@ async function handle(client: Client, frame: ClientFrame): Promise<unknown> {
       if (frame.build !== build && frame.builtAt > builtAt && frame.builtAt > (nextBuiltAt ?? 0)) {
         nextScript = frame.script;
         nextBuiltAt = frame.builtAt;
+        try {
+          recordNewestScript(paths.newest, { script: frame.script, builtAt: frame.builtAt });
+        } catch (error) {
+          log(`couldn't record the newest script: ${error instanceof Error ? error.message : String(error)}`);
+        }
         setImmediate(checkRestart);
       }
       if (frame.restart && frame.builtAt > builtAt) {
@@ -440,6 +446,11 @@ export async function startDaemon(): Promise<void> {
     }
     fs.writeFileSync(paths.info, JSON.stringify({ pid: process.pid, token, build, protocol: DAEMON_PROTOCOL }), { mode: 0o600 });
     log(`listening pid=${process.pid} build=${build}`);
+    try {
+      recordNewestScript(paths.newest, { script: __filename, builtAt: builtAt });
+    } catch (error) {
+      log(`couldn't record the newest script: ${error instanceof Error ? error.message : String(error)}`);
+    }
     checkExit();
   });
 }
