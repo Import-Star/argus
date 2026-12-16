@@ -1,2 +1,0 @@
-- **Argus: Move Chats to Project…** makes chats that started before a project its threads, from the command palette, a session's right-click menu or the Sessions board's bulk bar. Moved chats get the project setup when their process next starts, and **Ask for Summaries** has the project conversation ask each one where it's up to.
-- **Argus: New Project** now lists the window's workspace folders, ticked, as the project's folders.

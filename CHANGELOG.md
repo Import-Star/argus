@@ -12,6 +12,12 @@ First public release.
 
   ![Two Sessions board cards with borders in a high contrast dark theme](media/whats-new/0.29.0-high-contrast.png)
 
+- **Move existing chats into a project.** Select chats on the Sessions board and press **Move to project…**, or run
+  **Argus: Move Chats to Project…**, and they become threads of the project, with its setup from their next start.
+  **Ask for Summaries** then has the project conversation ask each one where it's up to.
+
+  ![The Sessions board's bulk bar with Move to project… next to Archive](media/whats-new/0.29.0-move-to-project.png)
+
 - **Argus chat works with a screen reader.** When Claude finishes a reply, the chat reads out its start, or that
   Claude needs your permission. The status bar items have spoken labels, and the working line says "Working"
   instead of changing verbs.
@@ -26,6 +32,8 @@ First public release.
 - A new project conversation's starter draft now asks Claude to recommend folders and instructions for you to confirm and to start one thread that explores the code, as Claude Code's Setup recommendations do.
 - Show a notice in the Sessions tab while an Argus update waits for every chat to be idle, or while Argus chat can't start until the older background process stops, with **Restart Chats Now** to switch at once.
 - Fix a chat showing as ended when a newer background process sends it an event this window doesn't know.
+- **Argus: Move Chats to Project…** makes chats that started before a project its threads, from the command palette, a session's right-click menu or the Sessions board's bulk bar. Moved chats get the project setup when their process next starts, and **Ask for Summaries** has the project conversation ask each one where it's up to.
+- **Argus: New Project** now lists the window's workspace folders, ticked, as the project's folders.
 - Release builds now send anonymous usage counts to PostHog: once a day that Argus is in use, installs and updates, and the name of each Argus command you run. Never file names, paths, prompts or code. Turn it off with `argus.telemetry.enabled` or VS Code's `telemetry.telemetryLevel`; a build from source sends nothing.
 
 ## 0.28.0

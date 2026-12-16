@@ -154,6 +154,11 @@ async function boardSteps(page) {
   await page.locator(".lane-label").first().waitFor();
 }
 
+async function bulkMoveSteps(page) {
+  for (const title of ["Add dark mode toggle", "Add subtract to math.ts"]) await page.locator(".row", { hasText: title }).first().click({ modifiers: ["ControlOrMeta"] });
+  await page.locator("#bulk-project").waitFor();
+}
+
 async function findingsSteps(page) {
   await page.locator(".tr-finding .tr-fold").first().click();
   await page.locator(".tr-finding-rows dt").first().waitFor();
@@ -451,6 +456,7 @@ const SCREENS = [
   { name: "grid", ...CHAT_PAGE, whatsNew: { file: "0.17.0-agents.png", clip: (page) => [page.locator(".grid-bar"), page.locator(".grid-tiles")] }, expect: { tiles: ".grid-tile", needsYou: ".grid-tile.needs", summary: ".grid-needs", groupName: ".grid-group", addAgent: ".add-agent.split" } },
   { name: "board", ...CENTER_PAGE, height: 1200, tab: "sessions", messages: () => fixture("board").messages, steps: boardSteps, whatsNew: { file: "0.25.0-needs-you.png", clip: (page) => [page.locator(".scol").first()] }, expect: { cards: ".row", permission: ".pending-code", question: ".pending-q", columns: ".scol", group: ".row.group", agents: ".row.group .agent", groupPending: ".row.group .agent-pending .pending-code", agentTimer: '.chip.timer[title*="branch worktree-agent-a9"]' } },
   { name: "board-hc", ...CENTER_PAGE, height: 1200, tab: "sessions", theme: "hc", messages: () => fixture("board").messages, steps: boardSteps, whatsNew: { file: "0.29.0-high-contrast.png", clip: (page) => [page.locator(".row", { hasText: "Migrate billing to ECS" }), page.locator(".row", { hasText: "Add dark mode toggle" })] }, expect: { cards: ".row", permission: ".pending-code" } },
+  { name: "board-move", ...CENTER_PAGE, height: 1200, tab: "sessions", messages: () => fixture("board").messages.map((message) => (message.message?.type === "sessions" ? { ...message, message: { ...message.message, projects: true } } : message)), steps: bulkMoveSteps, whatsNew: { file: "0.29.0-move-to-project.png", clip: (page) => [page.locator(".bulk-bar .mono"), page.locator("#bulk-clear")] }, expect: { bar: "#bulk-project", picked: ".row.picked" } },
   { name: "workflow", ...CHAT_PAGE, steps: workflowSteps, expect: { card: ".wf-card", pane: ".wf-pane", phases: ".wf-column", failed: ".wf-agent-failed", detail: ".wf-detail" } },
   { name: "workflow-conversation", ...CHAT_PAGE, fixture: "workflow", steps: workflowConversationSteps, expect: { conversation: ".wf-conversation", user: ".wf-conversation .tr-user", bash: ".wf-conversation .tr-bash-cmd" } },
   { name: "findings", ...CHAT_PAGE, steps: findingsSteps, expect: { card: ".tr-finding", file: ".tr-finding-file", severity: ".tr-sev", rows: ".tr-finding-rows dt", actions: ".tr-finding-actions button" } },
