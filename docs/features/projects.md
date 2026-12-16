@@ -28,8 +28,9 @@ It is a local copy of Claude Code's cloud Projects, so a chat on this machine ca
   defaults. **Your default** permission mode is whatever Claude Code's settings give, which lets threads edit files and run
   commands without asking unless you have set it otherwise; pick **Ask before edits** to make them ask.
 - **Argus: Open Project Conversation** opens the project's one conversation, creating it the first time; its message
-  box then holds a draft asking Claude to look over the project and propose the first threads, which is sent only if you
-  send it. The conversation is told to coordinate: answer quick questions itself, start one thread per unrelated task
+  box then holds a draft, sent only if you send it. It asks Claude to recommend folders to add and what the
+  project instructions should say, for you to confirm, then to start one thread that explores the code and proposes
+  next steps. This follows Claude Code's Setup recommendations, which also suggest scheduled tasks; Argus has none. The conversation is told to coordinate: answer quick questions itself, start one thread per unrelated task
   with a prompt that holds the whole task, send a follow-up to the thread that owns the work, say which thread got
   what, wait for a go-ahead when you ask for proposals first, keep to limits you give it, and save your preferences and
   decisions to the project notes. A thread is told to end each turn with a short report (what it did, how it checked,
