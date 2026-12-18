@@ -526,6 +526,7 @@
     "package:vsix": "npx @vscode/vsce package --no-dependencies",
     "test": "tsc -p tsconfig.test.json && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test test/*.test.ts",
     "watch:chat": "node scripts/build-chat.mjs --watch",
+    "build:chat-ui": "node scripts/build-chat.mjs && tsc -p chat-ui/tsconfig.json",
     "snapshots": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/snapshots.mjs",
     "snapshots:whats-new": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/snapshots.mjs --whats-new",
     "docs:reference": "node scripts/docs-reference.mjs",

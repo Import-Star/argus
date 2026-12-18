@@ -332,7 +332,7 @@
 
 .review-gap-btn:hover,
 .review-gap-btn:focus-visible {
-  color: var(--vscode-textLink-foreground, inherit);
+  color: var(--accent-text, inherit);
   text-decoration: underline;
 }
 
@@ -343,7 +343,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--row);
-  font-family: var(--vscode-font-family, sans-serif);
+  font-family: var(--font, sans-serif);
   font-size: 13px;
   line-height: 1.5;
   white-space: normal;

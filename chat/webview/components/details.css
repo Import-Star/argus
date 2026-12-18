@@ -284,8 +284,8 @@
 }
 
 .det-pick option {
-  background: var(--vscode-dropdown-background, var(--bg));
-  color: var(--vscode-dropdown-foreground, var(--text));
+  background: var(--menu-bg, var(--bg));
+  color: var(--menu-fg, var(--text));
 }
 
 .det-bg-branch {

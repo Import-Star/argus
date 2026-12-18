@@ -161,8 +161,8 @@
 }
 
 .cmp-pill option {
-  background: var(--vscode-dropdown-background, var(--bg));
-  color: var(--vscode-dropdown-foreground, var(--text));
+  background: var(--menu-bg, var(--bg));
+  color: var(--menu-fg, var(--text));
 }
 
 .cmp-effort {
@@ -251,7 +251,7 @@
   overflow-y: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--vscode-quickInput-background, var(--row));
+  background: var(--popup-bg, var(--row));
   padding: 4px;
   z-index: 5;
 }

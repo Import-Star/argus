@@ -1,0 +1,85 @@
+# Publishes the chat UI package (chat-ui/, @importstar/argus-chat-ui) to npmjs.com with Trusted Publishing (OIDC, no
+# stored token), then tags the commit chat-ui-vX.Y.Z. Start it by hand from main (Actions > Publish Chat UI > Run
+# workflow) after the PR that bumps version in chat-ui/package.json has merged. The `npm` environment makes the repo
+# owner approve each run and only lets main use it; the package's trusted publisher on npmjs.com names this workflow
+# and that environment, so the publish only works from here.
+name: Publish Chat UI
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only build and pack the package and show what it would contain. No publish or tag
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: publish-chat-ui
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build and publish to npm
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: npm
+    permissions:
+      contents: write # create the chat-ui-vX.Y.Z tag
+      id-token: write # Trusted Publishing: npm exchanges this OIDC token for a publish token
+    env:
+      DRY_RUN: ${{ inputs.dry_run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: Check this is a new version
+        run: |
+          name="$(node -p "require('./chat-ui/package.json').name")"
+          version="$(node -p "require('./chat-ui/package.json').version")"
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "$name@$version is already on npm. Bump version in chat-ui/package.json first." >&2
+            exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/chat-ui-v$version" >/dev/null; then
+            echo "chat-ui-v$version is already tagged. Bump version in chat-ui/package.json first." >&2
+            exit 1
+          fi
+          # Trusted Publishing needs npm 11.5.1 or later.
+          npm_version="$(npm --version)"
+          if [ "$(printf '%s\n%s\n' 11.5.1 "$npm_version" | sort -V | head -n 1)" != 11.5.1 ]; then
+            echo "npm $npm_version is too old for Trusted Publishing (needs 11.5.1 or later)." >&2
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Build and test
+        run: |
+          npm ci
+          npm run build:chat-ui
+          npm test
+
+      - name: Pack
+        working-directory: chat-ui
+        run: npm pack --dry-run
+
+      - name: Publish to npm
+        if: env.DRY_RUN != 'true'
+        working-directory: chat-ui
+        run: npm publish
+
+      - name: Tag chat-ui-v${{ env.VERSION }}
+        if: env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: gh api "repos/$REPO/git/refs" -f ref="refs/tags/chat-ui-v$VERSION" -f sha="$SHA"

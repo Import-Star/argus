@@ -1,37 +1,10 @@
 :root {
-  --bg: var(--vscode-editor-background);
-  --panel: var(--vscode-sideBar-background, var(--vscode-editor-background));
-  --row: var(--vscode-editorWidget-background);
-  --row-hover: var(--vscode-list-hoverBackground);
-  --input: var(--vscode-input-background, var(--row));
-  --border: var(--vscode-widget-border, var(--vscode-panel-border, rgba(128, 128, 128, 0.35)));
-  --text: var(--vscode-foreground);
-  --strong: var(--vscode-editor-foreground, var(--vscode-foreground));
-  --muted: var(--vscode-descriptionForeground);
-  --dim: var(--vscode-disabledForeground, var(--vscode-descriptionForeground));
-  --accent: var(--vscode-focusBorder, #0078d4);
   --accent-soft: color-mix(in srgb, var(--accent) 13%, transparent);
-  --accent-text: var(--vscode-textLink-foreground, var(--accent));
-  --accent-fill: var(--vscode-button-background, var(--accent));
-  --accent-hover: var(--vscode-button-hoverBackground, var(--accent-fill));
-  --on-accent: var(--vscode-button-foreground, #fff);
-  --green: var(--vscode-charts-green, #7fb77e);
-  --blue: var(--vscode-charts-blue, #6ea8e0);
-  --amber: var(--vscode-charts-yellow, #e0b35a);
-  --danger: var(--vscode-errorForeground, #f14c4c);
-  --add-bg: var(--vscode-diffEditor-insertedLineBackground, rgba(127, 183, 126, 0.12));
-  --del-bg: var(--vscode-diffEditor-removedLineBackground, rgba(244, 135, 113, 0.12));
-  --mono: var(--vscode-editor-font-family, "SF Mono", Menlo, monospace);
   --radius: 8px;
 }
 
 body.vscode-high-contrast {
-  --accent: var(--vscode-contrastActiveBorder, var(--vscode-focusBorder));
   --accent-soft: transparent;
-  --accent-fill: var(--accent);
-  --accent-hover: var(--accent);
-  --on-accent: var(--vscode-editor-background);
-  --border: var(--vscode-contrastBorder);
 }
 
 body.vscode-reduce-motion *,
@@ -42,7 +15,7 @@ body.vscode-reduce-motion *::after {
 }
 
 :focus-visible {
-  outline: 1px solid var(--vscode-focusBorder);
+  outline: 1px solid var(--focus);
   outline-offset: -1px;
 }
 
@@ -63,7 +36,7 @@ body {
 }
 
 body {
-  font-family: var(--vscode-font-family, -apple-system, "Segoe UI", sans-serif);
+  font-family: var(--font, -apple-system, "Segoe UI", sans-serif);
   font-size: 13px;
   color: var(--text);
   background: var(--bg);
@@ -295,7 +268,7 @@ code,
 }
 
 .tr-reply-action[data-active="true"] {
-  color: var(--vscode-focusBorder, inherit);
+  color: var(--focus, inherit);
 }
 
 .tr-action-active,
@@ -309,7 +282,7 @@ code,
 
 .copy-btn.copied {
   opacity: 1;
-  color: var(--vscode-testing-iconPassed, #3fb950);
+  color: var(--success, #3fb950);
 }
 
 /* ```mermaid blocks: drawn as a diagram, with the source one click away. */
@@ -327,7 +300,7 @@ code,
   padding: 12px;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: var(--vscode-editor-background);
+  background: var(--bg);
 }
 
 .mermaid-diagram svg {
@@ -346,5 +319,5 @@ code,
 .mermaid-error {
   margin-bottom: 4px;
   font-size: 11px;
-  color: var(--vscode-errorForeground);
+  color: var(--danger);
 }

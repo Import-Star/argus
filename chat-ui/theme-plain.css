@@ -1,0 +1,77 @@
+/* A starting theme for hosts outside VS Code: light on body.vscode-light, dark on body.vscode-dark.
+   Copy it and change the values to match your app. */
+body.vscode-light {
+  --bg: #ffffff;
+  --panel: #f6f6f6;
+  --row: #f2f2f2;
+  --row-hover: #ebebeb;
+  --input: #ffffff;
+  --border: #d9d9d9;
+  --text: #1f1f1f;
+  --strong: #000000;
+  --muted: #666666;
+  --dim: #999999;
+  --accent: #1f1f1f;
+  --accent-text: #0b57d0;
+  --accent-fill: #1f1f1f;
+  --accent-hover: #3a3a3a;
+  --on-accent: #ffffff;
+  --green: #2e7d32;
+  --blue: #1565c0;
+  --amber: #b26a00;
+  --danger: #c62828;
+  --success: #2e7d32;
+  --add-bg: rgba(46, 125, 50, 0.1);
+  --del-bg: rgba(198, 40, 40, 0.1);
+  --code-bg: #f0f0f0;
+  --code-fg: #1f1f1f;
+  --menu-bg: #ffffff;
+  --menu-fg: #1f1f1f;
+  --popup-bg: #ffffff;
+  --find-match: rgba(255, 200, 0, 0.35);
+  --find-current: rgba(255, 140, 0, 0.6);
+  --focus: #1f1f1f;
+  --font: -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-size: 14px;
+  --mono: "SF Mono", Menlo, Consolas, monospace;
+  background: var(--bg);
+  color: var(--text);
+}
+
+body.vscode-dark {
+  --bg: #161616;
+  --panel: #1c1c1c;
+  --row: #222222;
+  --row-hover: #2a2a2a;
+  --input: #1c1c1c;
+  --border: #3a3a3a;
+  --text: #e6e6e6;
+  --strong: #ffffff;
+  --muted: #a0a0a0;
+  --dim: #707070;
+  --accent: #e6e6e6;
+  --accent-text: #8ab4f8;
+  --accent-fill: #e6e6e6;
+  --accent-hover: #ffffff;
+  --on-accent: #161616;
+  --green: #7fb77e;
+  --blue: #6ea8e0;
+  --amber: #e0b35a;
+  --danger: #f28b82;
+  --success: #7fb77e;
+  --add-bg: rgba(127, 183, 126, 0.12);
+  --del-bg: rgba(244, 135, 113, 0.12);
+  --code-bg: #242424;
+  --code-fg: #e6e6e6;
+  --menu-bg: #1c1c1c;
+  --menu-fg: #e6e6e6;
+  --popup-bg: #222222;
+  --find-match: rgba(224, 179, 90, 0.35);
+  --find-current: rgba(217, 119, 87, 0.7);
+  --focus: #e6e6e6;
+  --font: -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-size: 14px;
+  --mono: "SF Mono", Menlo, Consolas, monospace;
+  background: var(--bg);
+  color: var(--text);
+}

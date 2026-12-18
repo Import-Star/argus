@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
+import { features } from "../features";
 import type { ComponentChildren } from "preact";
 import { EFFORT_LEVELS, PERMISSION_MODE_CHOICES as MODES, type EffortLevel, type PermissionMode } from "../../../src/chat/protocol";
 import { hasKeys } from "../keys";
@@ -64,6 +65,12 @@ function Pick({ label, value, onChange, class: extra, children, text }: { label:
   );
 }
 
+function placeholder(working: boolean): string {
+  const on = features();
+  const tips = [on.fileMentions && "@ to add files", on.agentMentions && "# to name an agent", !working && on.shell && "! to run a shell command"].filter(Boolean);
+  return [working ? "Queue a follow-up" : "Message Claude", ...tips].join(", ");
+}
+
 // Survives the composer unmounting, e.g. when the grid focuses one agent and drops the other tiles.
 const unsent = new Map<string, string>();
 
@@ -83,14 +90,15 @@ export function Composer({ sessionId, compact }: { sessionId: string; compact?: 
   const suggestTimer = useRef<number | undefined>(undefined);
 
   const working = meta?.status === "working";
-  const shellMode = text.startsWith("!");
+  const on = features();
+  const shellMode = on.shell && text.startsWith("!");
   const foreground = shells.find((run) => run.status === "running");
   const model = meta?.models.find((option) => option.value === meta.model) ?? (meta?.model ? undefined : meta?.models[0]);
   // A model missing from the list (an explicit id) still gets the control; the CLI downgrades what it can't use.
   const efforts = model ? model.efforts : meta?.models.length ? ALL_EFFORTS : [];
   const suggestions = (mention?.trigger === "@" || mention?.trigger === "/") && fileSuggestions?.query === mention.query ? fileSuggestions.files : [];
   const agents = mention?.trigger === "#" ? filterByName(rail.filter((entry) => entry.sessionId !== sessionId).map((entry) => ({ ...entry, name: entry.name ?? entry.title })), mention.query) : [];
-  const slashQuery = !slashOff ? SLASH.exec(text)?.[1] : undefined;
+  const slashQuery = !slashOff && on.slashCommands ? SLASH.exec(text)?.[1] : undefined;
   const commands = slashQuery === undefined ? [] : filterByName(meta?.commands ?? [], slashQuery);
   const options = commands.length ? commands.map((command) => command.name) : agents.length ? agents.map((agent) => agent.name) : suggestions;
   // While the slash or @ menu is open the textarea acts as a combobox. Preact 11's types only allow role="textbox"
@@ -167,7 +175,7 @@ export function Composer({ sessionId, compact }: { sessionId: string; compact?: 
   }
 
   function updateMention(value: string, caret: number) {
-    if (value.startsWith("!")) {
+    if (on.shell && value.startsWith("!")) {
       const token = PATH.exec(value.slice(0, caret))?.[1];
       setMention(token ? { trigger: "/", query: token, start: caret - token.length, end: caret } : undefined);
       setActive(0);
@@ -178,7 +186,7 @@ export function Composer({ sessionId, compact }: { sessionId: string; compact?: 
       return;
     }
     const match = MENTION.exec(value.slice(0, caret));
-    if (!match) {
+    if (!match || (match[2] === "@" ? !on.fileMentions : !on.agentMentions)) {
       setMention(undefined);
       return;
     }
@@ -450,7 +458,7 @@ export function Composer({ sessionId, compact }: { sessionId: string; compact?: 
           class="cmp-input"
           rows={compact ? 1 : 2}
           value={text}
-          placeholder={hint ? hint : foreground ? `Running ${foreground.command}: Esc to stop, Ctrl+B to run in the background` : working ? "Queue a follow-up, @ to add files, # to name an agent" : "Message Claude, @ to add files, # to name an agent, ! to run a shell command"}
+          placeholder={hint ? hint : foreground ? `Running ${foreground.command}: Esc to stop, Ctrl+B to run in the background` : placeholder(working)}
           aria-expanded={options.length ? true : undefined}
           aria-activedescendant={options.length ? `cmp-${sessionId}-opt-${active}` : undefined}
           onInput={(event) => {
@@ -467,25 +475,27 @@ export function Composer({ sessionId, compact }: { sessionId: string; compact?: 
           onDragOver={(event) => event.dataTransfer?.types.includes("Files") && event.preventDefault()}
         />
         <div class="cmp-bar">
-          <button type="button" class="ghost cmp-icon" aria-label="Add file" onClick={addMention}>
-            <PaperclipIcon />
-          </button>
+          {on.fileMentions && (
+            <button type="button" class="ghost cmp-icon" aria-label="Add file" onClick={addMention}>
+              <PaperclipIcon />
+            </button>
+          )}
           {meta && (
             <>
-              <Pick label="Permission mode" text={modeLabel ?? meta.permissionMode} value={meta.permissionMode} onChange={(value) => post({ type: "setPermissionMode", sessionId, mode: value as PermissionMode })}>
+              {on.permissionModes && <Pick label="Permission mode" text={modeLabel ?? meta.permissionMode} value={meta.permissionMode} onChange={(value) => post({ type: "setPermissionMode", sessionId, mode: value as PermissionMode })}>
                 {modes.map((mode) => (
                   <option key={mode.value} value={mode.value}>
                     {mode.label}
                   </option>
                 ))}
-              </Pick>
-              <Pick label="Model" text={models.find((option) => option.value === meta.model)?.displayName ?? meta.model ?? "Model"} value={meta.model ?? ""} onChange={(value) => post({ type: "setModel", sessionId, model: value })}>
+              </Pick>}
+              {on.modelPicker && <Pick label="Model" text={models.find((option) => option.value === meta.model)?.displayName ?? meta.model ?? "Model"} value={meta.model ?? ""} onChange={(value) => post({ type: "setModel", sessionId, model: value })}>
                 {models.map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.displayName}
                   </option>
                 ))}
-              </Pick>
+              </Pick>}
             </>
           )}
           {efforts.length > 0 && (

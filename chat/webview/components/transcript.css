@@ -84,10 +84,10 @@
 }
 
 .tr-text code {
-  background: var(--vscode-textPreformat-background, #7f7f7f26);
+  background: var(--code-bg, #7f7f7f26);
   padding: 2px 4px;
   border-radius: 3px;
-  color: var(--vscode-textPreformat-foreground, var(--text));
+  color: var(--code-fg, var(--text));
   font-size: 0.9em;
   word-break: break-word;
 }
@@ -570,12 +570,12 @@
   padding: 2px 10px;
   border-radius: 999px;
   /* It floats over the transcript, and theme colours can be see-through, so lay them over the solid editor colour. */
-  background: linear-gradient(var(--row), var(--row)), var(--vscode-editor-background);
+  background: linear-gradient(var(--row), var(--row)), var(--bg);
   color: var(--muted);
 }
 
 .tr-pill[aria-pressed="true"] {
-  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--vscode-editor-background);
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--bg);
   border-color: var(--accent);
   color: var(--strong);
 }
@@ -771,12 +771,12 @@
 }
 
 ::highlight(tr-hit) {
-  background-color: var(--vscode-editor-findMatchHighlightBackground, rgba(224, 179, 90, 0.35));
+  background-color: var(--find-match, rgba(224, 179, 90, 0.35));
   color: inherit;
 }
 
 ::highlight(tr-hit-current) {
-  background-color: var(--vscode-editor-findMatchBackground, rgba(217, 119, 87, 0.7));
+  background-color: var(--find-current, rgba(217, 119, 87, 0.7));
   color: inherit;
 }
 

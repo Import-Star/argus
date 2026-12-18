@@ -7,9 +7,36 @@ import { post, setUi } from "../store";
 import type { Item } from "../transcript";
 import "./htmlWidget.css";
 
+// Widgets are told to use VS Code's variable names. Outside VS Code these are filled from the chat's own colours.
+const WIDGET_VARS: Record<string, string> = {
+  "--vscode-foreground": "--text",
+  "--vscode-descriptionForeground": "--muted",
+  "--vscode-errorForeground": "--danger",
+  "--vscode-textLink-foreground": "--accent-text",
+  "--vscode-font-family": "--font",
+  "--vscode-font-size": "--font-size",
+  "--vscode-editor-font-family": "--mono",
+  "--vscode-editor-background": "--bg",
+  "--vscode-panel-border": "--border",
+  "--vscode-button-background": "--accent-fill",
+  "--vscode-button-foreground": "--on-accent",
+  "--vscode-button-hoverBackground": "--accent-hover",
+  "--vscode-input-background": "--input",
+  "--vscode-input-foreground": "--text",
+  "--vscode-input-border": "--border"
+};
+
 function themeVars(): string {
   const computed = getComputedStyle(document.documentElement);
-  return [...computed].filter((name) => name.startsWith("--vscode-")).map((name) => `${name}:${computed.getPropertyValue(name)}`).join(";");
+  const vars = new Map<string, string>();
+  for (const [name, source] of Object.entries(WIDGET_VARS)) {
+    const value = computed.getPropertyValue(source).trim();
+    if (value) vars.set(name, value);
+  }
+  for (const name of computed) {
+    if (name.startsWith("--vscode-")) vars.set(name, computed.getPropertyValue(name));
+  }
+  return [...vars].map(([name, value]) => `${name}:${value}`).join(";");
 }
 
 // A widget taller than the chat doesn't scroll itself, so a #link inside it has to scroll the transcript instead.

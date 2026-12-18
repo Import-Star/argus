@@ -517,6 +517,9 @@ const SCREENS = [
   { name: "search-center", ...CENTER_PAGE, tab: "sessions", messages: () => fixture("board").messages, steps: argusSearchSteps, expect: { box: ".argus-search-box", rows: ".argus-search-row" } },
   { name: "search-light", ...CHAT_PAGE, theme: "light", fixture: "chat", steps: argusSearchSteps, expect: { box: ".argus-search-box" } },
   { name: "code-colors", ...CHAT_PAGE, fixture: "code-theme", messages: withCodeColors(MOCHA), whatsNew: { file: "0.28.0-theme-colors.png", clip: (page) => [page.locator(".tr-diff"), page.locator(".code-block")] }, expect: { block: ".code-block pre .hljs-keyword", diff: ".tr-diff" } },
+  // The chat UI package in a plain web page, with the features that need a local Claude Code turned off.
+  { name: "chat-ui", html: "chat-ui.html", fixture: "chat", lib: true, expect: { reply: ".tr-text", composer: ".chat-composer", details: ".det-section" }, absent: { askAside: ".hdr-end button[aria-label=\"Ask aside\"]", review: "button[aria-label=\"Review changes\"]", archive: "button[aria-label=\"Archive\"]", rename: ".hdr-rename", addFile: "button[aria-label=\"Add file\"]", mode: "select[aria-label=\"Permission mode\"]", fork: "button[aria-label=\"Fork from here\"]" } },
+  { name: "chat-ui-mermaid", html: "chat-ui.html", fixture: "mermaid", lib: true, steps: mermaidSteps, expect: { diagrams: ".mermaid-diagram:not([hidden]) svg", toggle: ".mermaid-toggle:not([hidden])", error: ".mermaid-error:not([hidden])" } },
   { name: "code-colors-light-default", ...CHAT_PAGE, theme: "light", fixture: "code-theme", messages: withCodeColors(null), expect: { block: ".code-block pre .hljs-keyword", diff: ".tr-diff" } }
 ];
 
@@ -531,6 +534,15 @@ async function shoot(browser, screen, errors) {
   const tab = screen.tab;
   await page.addInitScript(`window.__SNAPSHOT_NOW = ${NOW};${tab ? `window.__argusTabs = ${JSON.stringify(TABS)}; window.__argusActive = ${JSON.stringify(tab)};` : ""}`);
   await page.goto(pathToFileURL(path.join(root, "scripts", "snapshots", screen.html)).href);
+  if (screen.lib) {
+    // file:// pages can't import modules, so the built package goes in inline.
+    const lib = readFileSync(path.join(root, "chat-ui", "dist", "index.js"), "utf8").replace(/^\/\/# sourceMappingURL=.*$/m, "");
+    const off = Object.fromEntries(["rewind", "fork", "shell", "fileMentions", "agentMentions", "slashCommands", "review", "aside", "rename", "archive", "addAgent", "permissionModes", "modelPicker"].map((key) => [key, false]));
+    await page.addScriptTag({ type: "module", content: `${lib}
+const api = acquireVsCodeApi();
+const chat = mountChat(document.getElementById("root"), { host: { post: (message) => api.postMessage(message) }, features: ${JSON.stringify(off)}, mermaidUrl: ${JSON.stringify(pathToFileURL(path.join(root, "chat-ui", "dist", "mermaid.js")).href)} });
+window.addEventListener("message", (event) => chat.receive(event.data));` });
+  }
   const data = tab ? undefined : fixture(screen.fixture ?? screen.name);
   if (tab) {
     const mark = readFileSync(path.join(root, "media", "logo-mono.svg"), "utf8").replace(/<title>.*?<\/title>/s, "").replace('width="24" height="24"', 'width="16" height="16"');
@@ -554,6 +566,9 @@ async function shoot(browser, screen, errors) {
   for (const [label, selector] of Object.entries(screen.expect)) {
     counts[label] = await page.locator(selector).count();
     if (counts[label] === 0) fail(`missing ${label} (${selector})`);
+  }
+  for (const [label, selector] of Object.entries(screen.absent ?? {})) {
+    if ((await page.locator(selector).count()) > 0) fail(`${label} should be hidden (${selector})`);
   }
   const loading = await page.evaluate(() => /Loading/.test(document.body.innerText));
   if (loading) fail("a loading placeholder is visible");

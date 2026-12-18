@@ -1,0 +1,12 @@
+{
+  "extends": "../chat/tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "rootDir": "..",
+    "outDir": "dist/types"
+  },
+  "include": [],
+  "files": ["../chat/webview/mount.tsx", "../chat/webview/global.d.ts"]
+}

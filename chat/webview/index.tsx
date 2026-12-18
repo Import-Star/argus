@@ -1,22 +1,27 @@
-import { render } from "preact";
 import type { HostMessage } from "../../src/chat/protocol";
-import { App } from "./App";
-import "./chat.css";
+import "./theme-vscode.css";
+// Before search.css: the chat's styles load in the same order as before it became a package.
+import { mountChat } from "./mount";
 import "../../media/search.js";
 import "../../media/search.css";
 import { onExtensionMessage } from "./extensions";
 import { startMermaid } from "./mermaid";
-import { dispatch, post } from "./store";
+import { post } from "./store";
 
+declare function acquireVsCodeApi(): { postMessage(message: unknown): void; setState(state: unknown): void };
+const vscodeApi = acquireVsCodeApi();
+
+const chat = mountChat(document.getElementById("root")!, {
+  host: { post: (message) => vscodeApi.postMessage(message), saveState: (state) => vscodeApi.setState(state) }
+});
 window.argusSearch.init(post);
 window.addEventListener("message", (event: MessageEvent<HostMessage>) => {
   if (event.data.type === "extension") {
     onExtensionMessage(event.data.id, event.data.message);
   } else if (!window.argusSearch.onMessage(event.data)) {
-    dispatch(event.data);
+    chat.receive(event.data);
   }
 });
-render(<App />, document.getElementById("root")!);
 // Plugin chat extension scripts come after this bundle: say ready once they have run and registered.
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", () => post({ type: "ready" }));
@@ -26,27 +31,12 @@ if (document.readyState === "loading") {
 startMermaid();
 
 // VS Code's webview drops Cmd+C, so copies go through the host clipboard.
-function copy(text: string, button?: HTMLElement) {
-  post({ type: "copy", text });
-  if (button) {
-    button.classList.add("copied");
-    window.setTimeout(() => button.classList.remove("copied"), 1200);
-  }
-}
-
-document.addEventListener("click", (event) => {
-  const button = (event.target as HTMLElement).closest<HTMLElement>(".copy-btn");
-  if (button) {
-    copy(button.dataset.copy ?? button.closest(".code-block")?.querySelector("pre")?.textContent ?? "", button);
-  }
-});
-
 document.addEventListener("keydown", (event) => {
   const field = document.activeElement?.closest("input, textarea");
   const text = window.getSelection()?.toString() ?? "";
   if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "c" && !field && text) {
     event.preventDefault();
-    copy(text);
+    post({ type: "copy", text });
   }
 });
 

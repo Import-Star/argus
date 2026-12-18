@@ -2,3 +2,5 @@ node_modules/
 out/
 *.vsix
 .claude/
+chat-ui/dist/
+chat-ui/LICENSE
