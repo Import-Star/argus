@@ -1,6 +1,6 @@
 {
   "name": "@importstar/argus-chat-ui",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Argus's chat UI for web apps: the transcript, message box, permission cards and widgets, mounted with mountChat().",
   "license": "MIT",
   "keywords": [
