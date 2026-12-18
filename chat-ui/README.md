@@ -4,7 +4,7 @@ The chat Argus draws in VS Code (transcript, message box, message queue, permiss
 widgets) as an ES module another web app can mount. Argus builds its own chat panel from the same code, so a fix in
 one is a fix in both.
 
-It isn't published yet: `private` is set in `package.json` until we decide how Relay installs it.
+It isn't published yet: `package.json` is marked `private`.
 
 ## Build
 
