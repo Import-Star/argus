@@ -32,6 +32,7 @@ npm run compile      # tsc for src, the hook's type-check, the chat bundles (scr
 npm test             # node --test over test/*.test.ts
 npm run package:vsix  # npx @vscode/vsce package --no-dependencies
 npm run snapshots    # render the Sessions board, Settings and chat to out/snapshots/*.png (Playwright)
+npm run build:chat-ui  # the chat UI package for web apps, with its types, to chat-ui/dist (chat-ui/README.md)
 npm run docs:reference  # regenerate docs/settings.md and docs/commands.md from package.json
 ```
 
@@ -133,6 +134,11 @@ chat/daemon/projects.ts          the project conversation's thread tools: start_
 chat/daemon/server.ts            socket server, idle rule, restart when idle
 chat/daemon/main.ts              daemon entry point
 chat/webview/                    the chat UI (Preact), bundled by scripts/build-chat.mjs
+chat/webview/index.tsx           the VS Code entry: acquireVsCodeApi, theme-vscode.css, search, plugin extensions, Mermaid
+chat/webview/mount.tsx           mountChat(root, { host, features }): the entry the chat UI package exports
+chat/webview/features.ts         what the host can back (rewind, shell, review...); Argus turns everything on
+chat/webview/theme-vscode.css    the chat's colour and font variables, taken from the VS Code theme
+chat-ui/                         the chat UI package for web apps: package.json, theme-plain.css, README; built to chat-ui/dist
 src/chat/                        chat pieces the window uses: local slash commands, sign-in (claudeLogin.ts), panels
 src/diffReview/                  diff review
 src/services/claudeSetup.ts      finds, installs and updates Claude Code

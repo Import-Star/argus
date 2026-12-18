@@ -1,4 +1,5 @@
 import type { ComponentChildren } from "preact";
+import { features } from "../features";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { runReplyAction, useReplyActions } from "../extensions";
 import { highlightCode, languageFor } from "../highlight";
@@ -466,20 +467,23 @@ export function Row({ item, sessionId, cwd, forceOpen }: { item: Item; sessionId
 
 function RowActions({ item, sessionId, rewindable, first }: { item: Item; sessionId: string; rewindable: boolean; first: boolean }) {
   const uuid = messageUuid(item);
-  if (!uuid || first) {
+  const on = features();
+  if (!uuid || first || !(on.fork || (on.rewind && rewindable && item.kind === "user"))) {
     return null;
   }
   const text = item.kind === "user" ? item.text : undefined;
   return (
     <div class="tr-actions" role="group" aria-label="Message actions">
-      {text !== undefined && rewindable && (
+      {text !== undefined && rewindable && features().rewind && (
         <button type="button" aria-label="Rewind to here" title="Rewind to here" onClick={() => post({ type: "rewind", sessionId, userMessageId: uuid, text })}>
           <Icon d={REWIND} />
         </button>
       )}
-      <button type="button" aria-label="Fork from here" title="Fork from here" onClick={() => post({ type: "fork", sessionId, messageId: uuid, before: text !== undefined, draft: text })}>
-        <Icon d={FORK} />
-      </button>
+      {features().fork && (
+        <button type="button" aria-label="Fork from here" title="Fork from here" onClick={() => post({ type: "fork", sessionId, messageId: uuid, before: text !== undefined, draft: text })}>
+          <Icon d={FORK} />
+        </button>
+      )}
     </div>
   );
 }

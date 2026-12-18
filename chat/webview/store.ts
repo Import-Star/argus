@@ -7,11 +7,21 @@ import { noteArrival } from "./backgroundTasks";
 import { EMPTY_REVIEW, type ReviewState } from "./review";
 import { rewindMessages } from "./rewind";
 
-declare function acquireVsCodeApi(): { postMessage(message: unknown): void; setState(state: unknown): void };
-const vscodeApi = acquireVsCodeApi();
+// Where the chat sends its messages: VS Code's webview API in Argus, a server connection in a web app.
+export interface ChatHost {
+  post(message: WebviewMessage): void;
+  // Keeps the layout across a reload, where the host can.
+  saveState?(state: unknown): void;
+}
+
+let host: ChatHost | undefined;
+
+export function setHost(next: ChatHost): void {
+  host = next;
+}
 
 export function post(message: WebviewMessage): void {
-  vscodeApi.postMessage(message);
+  host?.post(message);
 }
 
 export type SidePane = "details" | "plan" | "review" | "workflow" | "panel";
@@ -105,7 +115,7 @@ export function updateReview(sessionId: string, update: (review: ReviewState) =>
 export function dispatch(message: HostMessage): void {
   switch (message.type) {
     case "layout":
-      vscodeApi.setState({ view: message.view, sessionIds: message.sessionIds, groupId: message.groupId });
+      host?.saveState?.({ view: message.view, sessionIds: message.sessionIds, groupId: message.groupId });
       set({ ...state, view: message.view, sessionIds: message.sessionIds, groupId: message.groupId });
       return;
     case "keepAwake":

@@ -7,8 +7,9 @@ type Mermaid = {
   render(id: string, source: string): Promise<{ svg: string }>;
 };
 
+// In Argus, mermaid.js sits beside this bundle. The chat UI package gets its address from the host instead.
 const self = document.currentScript as HTMLScriptElement | null;
-const bundleUrl = self?.src ? new URL("mermaid.js", self.src).href : "";
+let bundleUrl = self?.src ? new URL("mermaid.js", self.src).href : "";
 
 let loading: Promise<Mermaid> | undefined;
 // Rendered diagrams by theme and source: transcript HTML is replaced as replies stream, so blocks are redrawn often.
@@ -88,9 +89,13 @@ function drawAll(root: ParentNode): void {
   root.querySelectorAll<HTMLElement>(".mermaid-block:not([data-state])").forEach((block) => void draw(block));
 }
 
-// Rendered markdown is set through innerHTML in several places, so watch the page rather than each component.
-export function startMermaid(): void {
-  new MutationObserver((records) => {
+// Rendered markdown is set through innerHTML in several places, so watch the chat rather than each component.
+// Returns a function that stops watching.
+export function startMermaid(root: HTMLElement = document.body, url?: string): () => void {
+  if (url) {
+    bundleUrl = url;
+  }
+  const observer = new MutationObserver((records) => {
     for (const record of records) {
       record.addedNodes.forEach((node) => {
         if (node instanceof HTMLElement) {
@@ -101,10 +106,11 @@ export function startMermaid(): void {
         }
       });
     }
-  }).observe(document.body, { childList: true, subtree: true });
-  drawAll(document);
+  });
+  observer.observe(root, { childList: true, subtree: true });
+  drawAll(root);
 
-  document.addEventListener("click", (event) => {
+  const onClick = (event: MouseEvent) => {
     const toggle = (event.target as HTMLElement | null)?.closest<HTMLElement>(".mermaid-toggle");
     const block = toggle?.parentElement;
     if (!toggle || !block) {
@@ -119,5 +125,10 @@ export function startMermaid(): void {
     code.hidden = !showSource;
     diagram.hidden = showSource;
     toggle.textContent = showSource ? "Show diagram" : "Show source";
-  });
+  };
+  root.addEventListener("click", onClick);
+  return () => {
+    observer.disconnect();
+    root.removeEventListener("click", onClick);
+  };
 }

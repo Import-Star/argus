@@ -14,7 +14,7 @@
 }
 
 .daemon-dot.on {
-  background: var(--vscode-testing-iconPassed, #3fb950);
+  background: var(--success, #3fb950);
 }
 
 .daemon-fields {
@@ -39,7 +39,7 @@
   overflow: auto;
   border: 1px solid var(--border);
   border-radius: 4px;
-  font-family: var(--vscode-editor-font-family, monospace);
+  font-family: var(--mono, monospace);
   font-size: 11px;
   white-space: pre-wrap;
 }

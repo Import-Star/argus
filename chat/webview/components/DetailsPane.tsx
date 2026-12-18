@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
+import { features } from "../features";
 import type { CardInfo, ChangeScope, PlanUsageWindow, PluginItem, SDKMessage } from "../../../src/chat/protocol";
 import { backgroundTasks, withAgents, type BackgroundTask } from "../backgroundTasks";
 import { lastPlan } from "../plan";
@@ -241,10 +242,16 @@ function PluginSection({ sessionId, section }: { sessionId: string; section: Non
 }
 
 function openReview(sessionId: string, scope: ChangeScope, file?: string): void {
+  if (!features().review) {
+    return;
+  }
   setUi(sessionId, { side: "review", reviewScope: scope, reviewFile: file, worktree: undefined });
 }
 
 function DiffButton({ label, onClick }: { label: string; onClick(): void }) {
+  if (!features().review) {
+    return null;
+  }
   return (
     <button type="button" class="det-diff" aria-label={label} onClick={onClick}>
       Diff

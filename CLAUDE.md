@@ -24,7 +24,9 @@ and are listed in `plugins/marketplace.json`; each builds on its own and isn't p
 
 - `src/` — the extension host: `extension.ts` wires everything, `services/` holds the logic, `providers/` the views
   and status bar items, `diffReview/` diff review.
-- `chat/host/` (Node) and `chat/webview/` (Preact) — Argus chat, bundled by `scripts/build-chat.mjs`.
+- `chat/host/` (Node) and `chat/webview/` (Preact) — Argus chat, bundled by `scripts/build-chat.mjs`. The webview is
+  also built as the chat UI package for web apps (`chat-ui/`, `npm run build:chat-ui`): it reaches VS Code only
+  through `chat/webview/index.tsx`, and UI that needs a local Claude Code checks `features()`. See `chat-ui/README.md`.
 - `media/` — Control Center webview scripts and CSS (plain JS). `hooks/session-tracker.ts` — the Claude Code hook.
 - `api/index.d.ts` and `api/webview.d.ts` — the plugin API, extension side and webview side.
 - `src/services/PluginHost.ts` — finds, loads and reloads plugin folders. `src/services/marketplace.ts` installs,
@@ -99,7 +101,9 @@ and are listed in `plugins/marketplace.json`; each builds on its own and isn't p
   script) is plain JS with a strict CSP (no inline scripts). Escape interpolated text with `ctx.esc()`.
 - Webview accessibility (check new UI in the `*-hc` screens of `npm run snapshots`):
   - New CSS takes colours from variables, never a bare hex or `rgba()`: `--accent` for borders, `--accent-text` for
-    text, `--accent-fill` with `--on-accent` for filled buttons, `--accent-soft` for tints, or `--vscode-*`.
+    text, `--accent-fill` with `--on-accent` for filled buttons, `--accent-soft` for tints, or `--vscode-*`. Chat
+    webview CSS (`chat/webview/`) never uses `--vscode-*` directly, since the chat UI package runs outside VS Code: use
+    the chat's own variables, and add a new one to both `chat/webview/theme-vscode.css` and `chat-ui/theme-plain.css`.
   - A selected state needs a border or fill, not only `--accent-soft`: it is transparent in high contrast.
   - JS-driven motion (timers that swap glyphs, smooth scrolling) checks `body.vscode-reduce-motion`; CSS motion is
     already off under it. Don't use `prefers-reduced-motion`: it ignores VS Code's `workbench.reduceMotion`.
