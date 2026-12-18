@@ -22,6 +22,10 @@ To release an official plugin, bump `version` in its `argus-plugin.json`, merge,
 attaches `<id>-<version>.tar.gz` to a `<id>-vX.Y.Z` GitHub release and prints the `marketplace.json` entry in the
 job summary. Add that entry in a pull request; the Plugins tab offers the new version once it merges.
 
+The chat UI package (`chat-ui/`, `@importstar/argus-chat-ui` on npm) has its own version. Bump it in
+`chat-ui/package.json`, merge, then run **Publish Chat UI** (`.github/workflows/publish-chat-ui.yml`) from `main`. See
+[chat-ui/README.md](chat-ui/README.md#releasing).
+
 ## Build it
 
 From the repo root:

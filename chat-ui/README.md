@@ -4,7 +4,9 @@ The chat Argus draws in VS Code (transcript, message box, message queue, permiss
 widgets) as an ES module another web app can mount. Argus builds its own chat panel from the same code, so a fix in
 one is a fix in both.
 
-It isn't published yet: `package.json` is marked `private`.
+```bash
+npm install @importstar/argus-chat-ui
+```
 
 ## Build
 
@@ -109,6 +111,15 @@ mountChat(root, { host, features, mermaidUrl });
 
 Without `mermaidUrl`, a ` ```mermaid ` block stays as code. A page with a Content Security Policy must allow that
 script.
+
+## Releasing
+
+Bump `version` in `chat-ui/package.json` in a pull request. After it merges, run **Publish Chat UI**
+(`.github/workflows/publish-chat-ui.yml`) from `main` and approve the `npm` environment. It refuses a version that's
+already on npm, builds and tests, publishes with npm Trusted Publishing (no stored token, with provenance) and tags
+the commit `chat-ui-vX.Y.Z`. Tick `dry_run` to only build and list what the package would contain.
+
+The package's version is its own: it doesn't follow the extension's.
 
 ## Not in the package
 

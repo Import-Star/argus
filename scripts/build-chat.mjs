@@ -61,6 +61,8 @@ const mermaid = {
 
 mkdirSync("chat-ui/dist", { recursive: true });
 copyFileSync("chat-ui/theme-plain.css", "chat-ui/dist/theme-plain.css");
+// npm packs a LICENSE only from the package's own folder.
+copyFileSync("LICENSE", "chat-ui/LICENSE");
 
 // The package ships its own copy, which the host serves and names in mountChat's mermaidUrl.
 const libraryMermaid = { ...mermaid, outfile: "chat-ui/dist/mermaid.js" };

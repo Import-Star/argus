@@ -69,6 +69,9 @@ and are listed in `plugins/marketplace.json`; each builds on its own and isn't p
   Marketplace release as it is (retry it with Re-run failed jobs). Never create releases or tags by hand. Tick
   `dry_run` to only build the `.vsix` and check the Open VSX version and token.
   A tagged version is released: later changes go in `changes/`, never into a version heading.
+- The chat UI package (`chat-ui/`) is released on its own: bump `version` in `chat-ui/package.json` when its code
+  changes in a way a host would notice, then, only when asked, run **Publish Chat UI** (`.github/workflows/publish-chat-ui.yml`)
+  from `main` and approve the `npm` environment. It publishes to npm with Trusted Publishing and tags `chat-ui-vX.Y.Z`.
 - Every pull request runs **CI** (`.github/workflows/ci.yml`: `npm ci`, `npm run compile`, `npm test` on Windows,
   macOS and Linux). All three must pass before it can merge. Run `npm run compile` locally too: `npm test` alone
   doesn't type-check the chat webview.
