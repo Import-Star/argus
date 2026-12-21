@@ -102,7 +102,7 @@ The project conversation's side pane is an **Overview** with four tabs; **Thread
 
 - **Threads**: every thread grouped by state, with a count per group:
   - **Ready for review**: an open PR is linked and nothing else needs you.
-  - **Waiting on you**: a permission, a question, an unread finished reply or an interrupted chat. The row says which.
+  - **Waiting on you**: a permission, a question or an interrupted chat. The row says which. A finished thread you haven't opened goes under Ready for review, Idle or Resolved, because its report already went to the conversation.
   - **Working**, **Idle**, and **Resolved** (archived on the board, or idle for more than a week; **resolve** archives a chat, **unarchive** brings it back).
 
   A row shows the title, what it is waiting on or its last message, the folder or worktree, its PRs with their state, and its age. A chat that has no session record yet isn't listed. With no threads it says Claude starts them when you hand it work.

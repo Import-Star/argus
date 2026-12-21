@@ -46,16 +46,6 @@
                 "since": "@now-600000",
                 "where": "acme-api",
                 "prs": []
-              },
-              {
-                "sessionId": "t3",
-                "title": "Fix rounding in order totals",
-                "column": "needs-you",
-                "reason": "finished",
-                "since": "@now-1800000",
-                "where": "acme-web / fix-rounding",
-                "lastMessage": "Totals now round half up; two tests updated.",
-                "prs": []
               }
             ]
           },
@@ -77,6 +67,15 @@
             "id": "idle",
             "label": "Idle",
             "threads": [
+              {
+                "sessionId": "t3",
+                "title": "Fix rounding in order totals",
+                "column": "idle",
+                "since": "@now-1800000",
+                "where": "acme-web / fix-rounding",
+                "lastMessage": "Totals now round half up; two tests updated.",
+                "prs": []
+              },
               {
                 "sessionId": "t5",
                 "title": "Draft release notes",

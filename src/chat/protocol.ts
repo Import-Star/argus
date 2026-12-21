@@ -113,7 +113,7 @@ export interface ProjectThreadRow {
   sessionId: string;
   title: string;
   column: string;
-  reason?: "interrupted" | "permission" | "question" | "finished";
+  reason?: "interrupted" | "permission" | "question";
   since: number;
   where: string;
   lastMessage?: string;

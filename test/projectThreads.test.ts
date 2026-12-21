@@ -3,13 +3,13 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { describe, it } from "node:test";
-import type { PrSummary, SessionColumn } from "../src/types.ts";
+import type { PrSummary, SessionColumn, SessionState } from "../src/types.ts";
 import { addThread, createProject, listThreads, readThread, writeProject } from "../src/services/argusProjects.ts";
 import { boardCards, groupThreads, indexProjects, moveIntoProject, threadGroup } from "../src/services/projectThreads.ts";
 
 const NOW = Date.UTC(2026, 0, 20);
 const DAY = 24 * 60 * 60 * 1000;
-const card = (column: SessionColumn, prs: string[] = [], idleDays = 0) => ({ column, prs: prs.map((state) => ({ state }) as PrSummary), record: { updatedAt: NOW - idleDays * DAY } });
+const card = (column: SessionColumn, prs: string[] = [], idleDays = 0, state: SessionState = "permission") => ({ column, prs: prs.map((state) => ({ state }) as PrSummary), record: { updatedAt: NOW - idleDays * DAY, state } });
 
 describe("threadGroup", () => {
   it("puts a thread in review only while a PR is open", () => {
@@ -33,6 +33,11 @@ describe("threadGroup", () => {
   it("lists groups in a fixed order and leaves empty ones out", () => {
     const groups = groupThreads([card("archived"), card("idle"), card("needs-you")], NOW);
     assert.deepEqual(groups.map((group) => group.id), ["waiting", "idle", "resolved"]);
+  });
+  it("leaves a finished thread you haven't opened out of waiting: its report already went to the conversation", () => {
+    assert.equal(threadGroup(card("needs-you", [], 0, "done"), NOW), "idle");
+    assert.equal(threadGroup(card("needs-you", ["OPEN"], 0, "done"), NOW), "review");
+    assert.equal(threadGroup(card("needs-you", [], 8, "done"), NOW), "resolved");
   });
 });
 

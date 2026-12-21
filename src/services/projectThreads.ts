@@ -1,4 +1,4 @@
-import type { SessionCard } from "../types";
+import type { SessionCard, SessionColumn } from "../types";
 import { addThread, listProjects, listThreads, PROJECTS_DIR, readThread, removeThread, type ArgusProject, type ProjectRole } from "./argusProjects.ts";
 
 export type ThreadGroupId = "review" | "waiting" | "working" | "idle" | "resolved";
@@ -11,19 +11,28 @@ export const THREAD_GROUPS: { id: ThreadGroupId; label: string }[] = [
   { id: "resolved", label: "Resolved" }
 ];
 
-type GroupableCard = Pick<SessionCard, "column" | "prs"> & { record: Pick<SessionCard["record"], "updatedAt"> };
+type GroupableCard = Pick<SessionCard, "column" | "prs"> & { record: Pick<SessionCard["record"], "updatedAt" | "state"> };
 
 export const RESOLVED_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 
+// A finished thread you haven't opened doesn't need you: its report already went to the conversation.
+export function threadColumn(card: Pick<GroupableCard, "column" | "prs"> & { record: Pick<SessionCard["record"], "state"> }): SessionColumn {
+  if (card.column !== "needs-you" || card.record.state !== "done") {
+    return card.column;
+  }
+  return card.prs.some((pr) => pr.state === "OPEN") ? "pr-open" : "idle";
+}
+
 // Not the board's pr-open column, which also holds a PR that was just merged or closed. Idle for a week counts as resolved, shown only.
 export function threadGroup(card: GroupableCard, now = Date.now()): ThreadGroupId {
-  if (card.column === "archived") {
+  const column = threadColumn(card);
+  if (column === "archived") {
     return "resolved";
   }
-  if (card.column === "needs-you") {
+  if (column === "needs-you") {
     return "waiting";
   }
-  if (card.column === "working" || card.column === "scheduled") {
+  if (column === "working" || column === "scheduled") {
     return "working";
   }
   if (card.prs.some((pr) => pr.state === "OPEN")) {
@@ -63,17 +72,16 @@ export function indexProjects(root = PROJECTS_DIR): ProjectIndex {
 }
 
 // Why a thread is in "Waiting on you".
-export function waitingReason(card: Pick<SessionCard, "interrupted" | "record">): "interrupted" | "permission" | "question" | "finished" {
+export function waitingReason(card: Pick<SessionCard, "interrupted" | "record">): "interrupted" | "permission" | "question" {
   if (card.interrupted) {
     return "interrupted";
   }
-  return card.record.state === "permission" || card.record.state === "question" ? card.record.state : "finished";
+  return card.record.state === "permission" ? "permission" : "question";
 }
 
 type BoardCard = Pick<SessionCard, "column"> & { record: Pick<SessionCard["record"], "sessionId"> };
 
 // The board shows a project as its conversation alone, in the busiest column any of its threads is in.
-// A finished thread you haven't opened doesn't count as needing you: its report already went to the conversation.
 export function boardCards<T extends BoardCard>(cards: T[], index: ProjectIndex, threadsOf: (threadIds: string[]) => (Pick<SessionCard, "column"> & { record: Pick<SessionCard["record"], "state"> })[]): T[] {
   const shown = new Set(cards.map((card) => card.record.sessionId));
   const hidden = new Set<string>();
