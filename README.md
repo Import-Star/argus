@@ -238,7 +238,8 @@ is `~/.claude/argus/chat-daemon.log`.
 - With `argus.chat.prActivity` on, when a PR sync finds new comments or a new merge conflict on an open PR, Argus
   sends them to the Argus chat that opened or linked the PR, reopening it in the background if it was closed. The
   chat decides what to do from your instructions. Bots and your own `gh` account are left out, and comment text
-  arrives marked as untrusted, since anyone can comment on a public repo.
+  arrives marked as untrusted, since anyone can comment on a public repo. A chat that bypasses permission prompts
+  gets only the number of new comments and their links, never their text.
 
 **Agents.** Run several agents on one task, side by side.
 

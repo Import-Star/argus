@@ -124,9 +124,10 @@ changed or its merge state moved, so the extra `gh` calls are few.
   instructions: CLAUDE.md, project instructions and so on.
 
 Anyone can comment on a public repo, so comment text is untrusted. Argus puts it between markers with a random tag a
-comment can't guess, and says in the message that the text is data, not instructions. That lowers the risk of a
-comment steering the chat but can't remove it: think twice before turning this on for chats that bypass
-permissions on public repos.
+comment can't guess, and says in the message that the text is data, not instructions. A chat that runs without
+permission prompts (bypass permissions) never gets comment text: its message has the number of new comments and a
+link to each, and the conflict notice as usual. This is the same rule that holds back a prompting thread's report
+from a bypass project conversation.
 
 Only chats that ran in Argus since this feature arrived are known to be Argus chats: Argus marks a session when its
 chat starts. Sessions from a terminal never get these messages.
