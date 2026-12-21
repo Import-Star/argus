@@ -140,7 +140,7 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   const treeView = vscode.window.createTreeView("argusSessions", { treeDataProvider: tree });
   tree.attach(treeView);
   const status = new AttentionStatusBar(sessions);
-  context.subscriptions.push(new AttentionNotifier(sessions, (sessionId) => chat.host?.isViewing(sessionId) ?? false));
+  context.subscriptions.push(new AttentionNotifier(sessions, (sessionId) => chat.host?.isViewing(sessionId) ?? false, (sessionId) => chat.host?.isPromptOnScreen(sessionId) ?? false));
 
   context.subscriptions.push(sessions, compose, controlCenter, treeView, tree, status, sessionsTabHandle, ...sessionsTab.disposables);
   context.subscriptions.push(new KeepAwake(sessions));

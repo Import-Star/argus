@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { describe, it } from "node:test";
-import { applySetup, projectThreads, reportBody, reportMessage, shouldReport, type ThreadHost, type ThreadSession } from "../chat/daemon/projects.ts";
+import { applySetup, projectThreads, reportBody, reportMessage, shouldReport, threadPromptsFor, type ThreadHost, type ThreadSession } from "../chat/daemon/projects.ts";
 import type { OpenOptions } from "../src/chat/daemonProtocol.ts";
 import { addThread, createProject, listThreads, readInstructions, readProject, readThread } from "../src/services/argusProjects.ts";
 
@@ -146,6 +146,39 @@ describe("thread reports", () => {
     assert.equal((origin("default", "bypassPermissions") as unknown as { kind: string }).kind, "task-notification");
     assert.doesNotMatch(reportMessage("t1", "Fix it", "Done.", "default", "bypassPermissions").text, /Done\./);
     assert.equal(reportMessage("t1", "Fix it", "Done.\n", "default", "default").text, 'Report from thread "Fix it":\n\nDone.');
+  });
+});
+
+describe("thread prompts", () => {
+  const request = (id: string, createdAt: number) => ({ id, toolName: "Bash", input: { command: "npm test" }, createdAt });
+  const roles: Record<string, { project: { id: string }; role: string }> = {
+    conv: { project: { id: "acme" }, role: "conversation" },
+    a: { project: { id: "acme" }, role: "thread" },
+    b: { project: { id: "acme" }, role: "thread" },
+    other: { project: { id: "globex" }, role: "thread" }
+  };
+  const sessions = [
+    { sessionId: "conv", title: "Acme conversation", pending: [request("c1", 1)] },
+    { sessionId: "b", title: "Docs", pending: [request("b1", 3)] },
+    { sessionId: "a", pending: [request("a1", 2)] },
+    { sessionId: "other", title: "Other", pending: [request("o1", 0)] },
+    { sessionId: "loose", title: "Loose", pending: [request("l1", 0)] }
+  ];
+
+  it("gives a conversation only its own project's thread prompts, oldest first", () => {
+    const prompts = threadPromptsFor("conv", sessions, (id) => roles[id]);
+    assert.deepEqual(
+      prompts.map((prompt) => [prompt.threadId, prompt.title, prompt.request.id]),
+      [
+        ["a", "Untitled", "a1"],
+        ["b", "Docs", "b1"]
+      ]
+    );
+  });
+
+  it("gives a chat that isn't a project conversation none", () => {
+    assert.deepEqual(threadPromptsFor("a", sessions, (id) => roles[id]), []);
+    assert.deepEqual(threadPromptsFor("loose", sessions, (id) => roles[id]), []);
   });
 });
 

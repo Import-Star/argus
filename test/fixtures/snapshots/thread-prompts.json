@@ -1,0 +1,67 @@
+{
+  "messages": [
+    {
+      "type": "threadPrompts",
+      "sessionId": "11111111-0000-4000-8000-000000000001",
+      "prompts": [
+        {
+          "threadId": "t2",
+          "title": "Migrate payment client to v3",
+          "request": {
+            "id": "tp-bash",
+            "toolName": "Bash",
+            "toolUseId": "toolu_tp1",
+            "input": {
+              "command": "yarn workspace @acme/api add @acme/payments-client@3 && yarn workspace @acme/api test payments",
+              "description": "Upgrade the payments client and run its tests"
+            },
+            "alwaysLabel": "Bash(yarn workspace:*)",
+            "createdAt": "@now-600000"
+          }
+        },
+        {
+          "threadId": "t4",
+          "title": "Audit unused feature flags",
+          "request": {
+            "id": "tp-ask",
+            "toolName": "AskUserQuestion",
+            "toolUseId": "toolu_tp2",
+            "input": {
+              "questions": [
+                {
+                  "question": "Remove the flags that have been fully on for 90 days, or only list them?",
+                  "header": "Old flags",
+                  "options": [
+                    {
+                      "label": "List them only (Recommended)",
+                      "description": "Write the list to the thread's report; change no code."
+                    },
+                    {
+                      "label": "Remove them",
+                      "description": "Delete each flag and its off branch, one commit per flag."
+                    }
+                  ],
+                  "multiSelect": false
+                }
+              ]
+            },
+            "createdAt": "@now-300000"
+          }
+        },
+        {
+          "threadId": "t5",
+          "title": "Draft release notes",
+          "request": {
+            "id": "tp-plan",
+            "toolName": "ExitPlanMode",
+            "toolUseId": "toolu_tp3",
+            "input": {
+              "plan": "# Release notes for 2.4\n\n1. Collect merged PRs since `v2.3.0` from `git log`.\n2. Group them under Features, Fixes and Internal.\n3. Write `docs/releases/2.4.md` and link it from `CHANGELOG.md`."
+            },
+            "createdAt": "@now-120000"
+          }
+        }
+      ]
+    }
+  ]
+}
