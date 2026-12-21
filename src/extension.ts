@@ -257,7 +257,6 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
     }
   });
   register("argus.sessions.importChats", async () => {
-    // Older records would be deleted by the retention cleanup straight away, so only look back that far.
     const days = sessions.retentionDays();
     const records = await vscode.window.withProgress(
       { location: vscode.ProgressLocation.Notification, title: "Argus: looking for Claude Code chats…" },
@@ -278,7 +277,7 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
       `Import ${records.length} Claude Code chat${records.length === 1 ? "" : "s"} from the last ${days} days?`,
       {
         modal: true,
-        detail: "They appear on the board as idle (or archived), with their titles and last prompts. Each window shows only chats from its own folders unless argus.sessions.scope is \"all\". Older chats are left out because argus.sessions.retentionDays would remove them."
+        detail: "They appear on the board as idle (or archived), with their titles and last prompts. Each window shows only chats from its own folders unless argus.sessions.scope is \"all\". It only looks back argus.sessions.retentionDays days."
       },
       "Import",
       archive
