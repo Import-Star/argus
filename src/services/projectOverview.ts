@@ -4,14 +4,15 @@ import { MAX_INSTRUCTIONS } from "../chat/projectPrompt.ts";
 import type { ProjectOverview, ProjectThreadRow } from "../chat/protocol.ts";
 import type { SessionCard } from "../types";
 import { instructionsFile, PROJECTS_DIR, notesDir, readInstructions, type ArgusProject } from "./argusProjects.ts";
-import { groupThreads, waitingReason } from "./projectThreads.ts";
+import { groupThreads, threadColumn, waitingReason } from "./projectThreads.ts";
 
 export function threadRow(card: SessionCard): ProjectThreadRow {
+  const column = threadColumn(card);
   return {
     sessionId: card.record.sessionId,
     title: card.record.title || "New chat",
-    column: card.column,
-    reason: card.column === "needs-you" ? waitingReason(card) : undefined,
+    column,
+    reason: column === "needs-you" ? waitingReason(card) : undefined,
     since: card.record.stateSince,
     where: card.worktree ? `${card.repo} / ${card.worktree}` : card.repo,
     lastMessage: card.column === "working" || card.column === "archived" ? undefined : card.record.lastMessage,

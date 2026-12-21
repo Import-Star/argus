@@ -12,7 +12,7 @@ import { projectOfSession, readThread } from "../../src/services/argusProjects";
 import { activityMessage, hasEvents, newActivity, pruneSeen, type PrActivity, type PrActivitySeen } from "../../src/services/prActivity";
 import { replaceFileSync } from "../../src/services/paths";
 import { AgentSession } from "./AgentSession";
-import { projectThreads, reportBody, reportMessage, sessionOptions, shouldReport, withholdsText } from "./projects";
+import { projectThreads, reportBody, reportMessage, sessionOptions, shouldReport, threadPromptsFor, withholdsText } from "./projects";
 
 const EXIT_GRACE_MS = 10_000;
 const MAX_LOG_BYTES = 5 * 1024 * 1024;
@@ -199,11 +199,28 @@ function createEntry(options: OpenOptions): Entry {
       checkRestart();
     } else if (message.type === "sdk" && message.message.type === "result") {
       reportBack(entry, "result");
+    } else if (message.type === "permission" || message.type === "permissionResolved") {
+      pushThreadPrompts(sessionId);
     }
   });
   entries.set(sessionId, entry);
   log(`open ${sessionId} cwd=${options.cwd}`);
   return entry;
+}
+
+function threadPrompts(conversationId: string) {
+  const sessions = [...entries.values()].map(({ session }) => ({ sessionId: session.sessionId, title: session.meta.title, pending: session.pendingRequests() }));
+  return threadPromptsFor(conversationId, sessions, (id) => projectOfSession(id));
+}
+
+// A thread's prompts also show in its project conversation, so the user can answer them there.
+function pushThreadPrompts(threadId: string): void {
+  const membership = projectOfSession(threadId);
+  const target = membership?.role === "thread" ? membership.project.conversationSessionId : undefined;
+  const conversation = target ? entries.get(target) : undefined;
+  if (target && conversation) {
+    forEach(conversation, { event: "message", sessionId: target, message: { type: "threadPrompts", sessionId: target, prompts: threadPrompts(target) } });
+  }
 }
 
 // Runs here because every window with the chat open sees its turns end, so a window would report once each, or never with none.
@@ -330,7 +347,7 @@ async function handle(client: Client, frame: ClientFrame): Promise<unknown> {
       clearTimeout(entry.idleTimer);
       const state = entry.session.state();
       entry.lastState = JSON.stringify(state);
-      return state;
+      return { ...state, threadPrompts: threadPrompts(frame.options.sessionId) };
     }
     case "detach":
       unsubscribe(client, frame.sessionId);

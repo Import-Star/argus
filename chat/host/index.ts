@@ -14,6 +14,7 @@ export const activateChat: ActivateChat = (context, deps) => {
     review: (sessionId, target) => manager.review(sessionId, target),
     isChatSession: (sessionId) => manager.isChatSession(sessionId),
     isViewing: (sessionId) => manager.isViewing(sessionId),
+    isPromptOnScreen: (sessionId) => manager.isPromptOnScreen(sessionId),
     pendingFor: (sessionId) => manager.pendingFor(sessionId),
     respond: (sessionId, id, decision) => manager.respond(sessionId, id, decision),
     send: (sessionId, text) => manager.send(sessionId, text),

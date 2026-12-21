@@ -262,6 +262,18 @@ export class ChatManager implements vscode.Disposable {
     return vscode.window.state.focused && [...this.panels].some((panel) => panel.active && panel.sessionIds.includes(sessionId));
   }
 
+  // True while the session's prompt is on screen: in its own chat, or for a project thread, as a card in its conversation.
+  public isPromptOnScreen(sessionId: string): boolean {
+    const membership = projectOfSession(sessionId);
+    const conversation = membership?.role === "thread" ? membership.project.conversationSessionId : undefined;
+    return this.isViewing(sessionId) || (conversation !== undefined && this.isViewing(conversation));
+  }
+
+  // Answers a thread's prompt from the card in its conversation; the thread may have no tab in this window.
+  public callThread(threadId: string, method: "respond" | "setPermissionMode", ...args: unknown[]): void {
+    this.client.request({ op: "call", sessionId: threadId, method, args }).catch((error) => this.log.appendLine(`${method} ${threadId}: ${error instanceof Error ? error.message : String(error)}`));
+  }
+
   public isChatSession(sessionId: string): boolean {
     return this.sessions.has(sessionId);
   }

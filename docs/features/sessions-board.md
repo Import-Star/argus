@@ -81,10 +81,11 @@ brings it back.
 
 A warning when a session needs permission or asks a question, and an info message when it finishes. The **Open
 Session** button jumps straight to the session. No popup shows for a session whose chat is already in front of
-you. Nor does one show for a session you interrupted, or for sessions already waiting when the window opens. Set `argus.notifications` to `input` (permission and questions only) or `off`.
+you, or for a project thread's prompt while its project conversation is in front of you, which shows it as a card. Nor does one show for a session you interrupted, or for sessions already waiting when the window opens. Set `argus.notifications` to `input` (permission and questions only) or `off`.
 
 ## Old sessions
 
-Argus keeps a record for each session. Once a session is closed and hasn't changed for `argus.sessions.retentionDays`
-days (30 by default), its record is deleted and it leaves the board. **Argus: Import Existing Claude Chats** adds chats
+Argus keeps a record for each session. Once a session is archived and closed, its record is deleted
+`argus.sessions.retentionDays` days (30 by default) after it was archived, and it leaves the board. Sessions that aren't
+archived stay however old they are. **Argus: Import Existing Claude Chats** adds chats
 from Claude Code's own transcripts from within that many days, as idle or archived.

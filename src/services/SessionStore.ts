@@ -9,7 +9,7 @@ import { output } from "./log";
 import { searchTerms, snippet } from "./search";
 import { TranscriptIndex, TranscriptRef } from "./TranscriptIndex";
 import { addToGroup, CardGroup, groupCards, GroupOf, pruneGroups, removeFromGroup } from "./sessionGroups";
-import { columnFor, isArchivedManually, isInterrupted, LiveChat, needsYouRank, RegistryEntry, seenReplies, withLiveChats } from "./sessionColumn";
+import { columnFor, isArchivedManually, isArchiveExpired, isInterrupted, LiveChat, needsYouRank, RegistryEntry, seenReplies, withLiveChats } from "./sessionColumn";
 import { describeCwd, existingWorktrees, replaceFileSync } from "./paths";
 import { windowFilter } from "./windowScope";
 
@@ -444,10 +444,11 @@ export class SessionStore implements vscode.Disposable {
     return Math.max(1, vscode.workspace.getConfiguration("argus").get<number>("sessions.retentionDays", 30));
   }
 
-  // Deletes session record files for sessions that are not open (no live registry entry) once they have been
-  // untouched for longer than argus.sessions.retentionDays. Runs at startup and hourly.
+  // Deletes record files of archived sessions that are not open, argus.sessions.retentionDays after they were
+  // archived. Runs at startup and hourly.
   private cleanupOldSessions(): void {
     const registry = this.readRegistry();
+    const { archived } = this.readBoardState();
     const cutoff = Date.now() - this.retentionDays() * 86_400_000;
     let files: string[];
     try {
@@ -464,7 +465,7 @@ export class SessionStore implements vscode.Disposable {
       const full = path.join(SESSIONS_DIR, file);
       try {
         const record = JSON.parse(fs.readFileSync(full, "utf8")) as SessionRecord;
-        if (record.updatedAt < cutoff) {
+        if (isArchiveExpired(record, archived[sessionId], cutoff)) {
           fs.rmSync(full, { force: true });
           fs.rmSync(path.join(SESSIONS_DIR, `${sessionId}.prs`), { force: true });
           fs.rmSync(path.join(SESSIONS_DIR, `${sessionId}.pr-branches`), { force: true });

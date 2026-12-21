@@ -325,6 +325,26 @@ async function questionSteps(page) {
 }
 
 const SESSION_ID = "11111111-0000-4000-8000-000000000001";
+
+async function threadPromptSteps(page) {
+  const posted = (type) => page.evaluate((wanted) => window.__posted.filter((message) => message.type === wanted).at(-1), type);
+  const bash = page.locator(".thread-prompt", { hasText: "Migrate payment client to v3" });
+  await bash.getByRole("button", { name: "Allow once" }).click();
+  const allowed = await posted("permission");
+  if (allowed?.sessionId !== "t2" || allowed.id !== "tp-bash" || allowed.decision?.behavior !== "allow") throw new Error(`unexpected thread answer: ${JSON.stringify(allowed)}`);
+  await page.locator(".thread-prompt", { hasText: "Draft release notes" }).getByRole("button", { name: "Approve, ask before edits" }).click();
+  const mode = await posted("setPermissionMode");
+  if (mode?.sessionId !== "t5" || mode.mode !== "default") throw new Error(`unexpected plan approval: ${JSON.stringify(mode)}`);
+  await bash.getByRole("button", { name: "Open thread" }).click();
+  const beside = await posted("showBeside");
+  if (beside?.sessionId !== SESSION_ID || beside.threadId !== "t2") throw new Error(`unexpected open thread: ${JSON.stringify(beside)}`);
+  await page.evaluate((ids) => window.__harness.play([{ type: "layout", view: "single", sessionIds: ids }]), [SESSION_ID, "t2"]);
+  await page.locator(".chat-beside").waitFor();
+  if ((await page.locator(".chat-main .thread-prompt").count()) !== 2) throw new Error("the card of the thread shown beside should be left out");
+  await page.evaluate((ids) => window.__harness.play([{ type: "layout", view: "single", sessionIds: ids }]), [SESSION_ID]);
+}
+
+
 const panelMessage = (name) => ({ type: "panel", sessionId: SESSION_ID, panel: fixture("panels").panels[name] });
 const panelBase = (name) => () => [...fixture("panels").base, panelMessage(name)];
 
@@ -473,6 +493,7 @@ const SCREENS = [
   { name: "details", ...CHAT_PAGE, steps: detailsSteps, whatsNew: { file: "0.20.0-compose.png", clip: (page) => [page.locator(".det-section", { hasText: "Docker Compose" })] }, expect: { limits: ".det-limit", warn: ".det-meter.warn", background: ".det-bg", output: ".det-bg-output", stop: ".det-bg-actions button[aria-label^=Stop]", finished: '.det-bg svg[aria-label="done"]', branch: ".det-bg-branch", report: '.det-bg-actions button[aria-label^="Show report"]' } },
   { name: "details-background", ...CHAT_PAGE, fixture: "details", steps: detailsSteps, whatsNew: { file: "0.27.0-background-agents.png", clip: (page) => [page.locator(".det-section", { hasText: "Background" })] }, expect: { background: ".det-bg" } },
   { name: "overview", ...CHAT_PAGE, fixture: "overview", messages: () => [...fixture("chat").messages, ...fixture("overview").messages], steps: overviewSteps, expect: { switcher: ".hdr-title .det-pick", tabs: ".ov-tabs [role=tab]", groups: ".ov-bar ~ .det .det-section", rows: ".ov-row", chips: ".ov-chips .det-chip", resolve: ".ov-row .det-diff" } },
+  { name: "thread-prompts", ...CHAT_PAGE, height: 1500, fixture: "overview", messages: () => [...fixture("chat").messages, ...fixture("overview").messages, ...fixture("thread-prompts").messages], steps: threadPromptSteps, expect: { cards: ".thread-prompt", command: ".thread-prompt .perm-code", question: ".thread-prompt .perm-card.question", plan: ".thread-prompt .perm-plan" } },
   { name: "overview-light", ...CHAT_PAGE, theme: "light", messages: () => [...fixture("chat").messages, ...fixture("overview").messages], fixture: "overview", expect: { rows: ".ov-row" } },
   { name: "overview-thread", ...CHAT_PAGE, width: 1700, fixture: "overview", messages: () => [...fixture("chat").messages, ...fixture("overview").messages, ...fixture("overview-thread").messages], whatsNew: { file: "0.28.0-projects.png", clip: (page) => [page.locator("body")] }, expect: { thread: ".chat-beside", head: ".beside-head .hdr-pill", reply: ".chat-beside .tr-text", composer: ".chat-beside .chat-composer", shown: ".ov-row.ov-shown" } },
   { name: "history", ...CHAT_PAGE, steps: historySteps, expect: { actions: ".tr-actions", usage: ".tr-usage", user: ".tr-user" } },

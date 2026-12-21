@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "preact/hooks";
 import type { Panel } from "../../src/chat/panels";
-import type { CardInfo, ChangeScope, ChatGroup, ChatMeta, FileChange, FileDiff, HostMessage, PermissionRequest, PlanUsage, ProjectOverview, QueuedMessage, RailSession,SDKMessage, ShellRun, WebviewMessage } from "../../src/chat/protocol";
+import type { CardInfo, ChangeScope, ChatGroup, ChatMeta, FileChange, FileDiff, HostMessage, PermissionRequest, PlanUsage, ProjectOverview, QueuedMessage, RailSession,SDKMessage, ShellRun, ThreadPrompt, WebviewMessage } from "../../src/chat/protocol";
 
 import type { CodeColors } from "../../src/chat/themeColors";
 import { noteArrival } from "./backgroundTasks";
@@ -48,6 +48,8 @@ export interface SessionState {
   overview?: ProjectOverview;
   messages: SDKMessage[];
   permissions: PermissionRequest[];
+  // A project conversation's: the prompts its threads wait on.
+  threadPrompts: ThreadPrompt[];
   fileSuggestions?: { query: string; files: string[] };
   changes?: { scope: ChangeScope; prUrl?: string; worktree?: string; base?: string; files: FileChange[]; error?: string; stale?: string };
   diffs: Record<string, FileDiff>;
@@ -88,7 +90,7 @@ function applyCodeColors(colors: CodeColors | null): void {
 }
 
 function emptySession(): SessionState {
-  return { messages: [], permissions: [], diffs: {}, taskOutputs: {}, agentMessages: {}, queue: [], shells: [], shellHistory: [], review: EMPTY_REVIEW, ui: { side: "details", reviewScope: "base" } };
+  return { messages: [], permissions: [], threadPrompts: [], diffs: {}, taskOutputs: {}, agentMessages: {}, queue: [], shells: [], shellHistory: [], review: EMPTY_REVIEW, ui: { side: "details", reviewScope: "base" } };
 }
 
 function set(next: State): void {
@@ -157,6 +159,9 @@ export function dispatch(message: HostMessage): void {
       return;
     case "permissionResolved":
       updateSession(message.sessionId, (session) => ({ ...session, permissions: session.permissions.filter((request) => request.id !== message.id) }));
+      return;
+    case "threadPrompts":
+      updateSession(message.sessionId, (session) => ({ ...session, threadPrompts: message.prompts }));
       return;
     case "fileSuggestions":
       updateSession(message.sessionId, (session) => ({ ...session, fileSuggestions: { query: message.query, files: message.files } }));

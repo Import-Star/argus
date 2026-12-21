@@ -2,7 +2,7 @@ import { randomUUID } from "crypto";
 import * as fs from "fs";
 import { getSessionInfo, getSessionMessages, type SDKMessageOrigin } from "@anthropic-ai/claude-agent-sdk";
 import type { OpenOptions } from "../../src/chat/daemonProtocol.ts";
-import { threadReportText, type ChatMeta, type EffortLevel, type PermissionMode } from "../../src/chat/protocol.ts";
+import { threadReportText, type ChatMeta, type EffortLevel, type PermissionMode, type PermissionRequest, type ThreadPrompt } from "../../src/chat/protocol.ts";
 import { addThread, listThreads, readProject, readThread, removeThread, threadSetup, writeInstructions, writeProject, type ArgusProject } from "../../src/services/argusProjects.ts";
 import { textOf } from "../../src/chat/conversationText.ts";
 import { readClaudeSettings } from "../../src/services/claudeSettings.ts";
@@ -98,6 +98,26 @@ export function reportMessage(threadId: string, title: string, body: string, thr
     return { text: `Thread ${threadId} "${title}" has a report for you, but it runs with permission prompts and you don't, so Argus did not send it. Use list_threads to read its last message.`, origin: { kind: "task-notification" } };
   }
   return { text: threadReportText(title, body.trim()), origin: { kind: "peer", from: threadId, name: title, fromMode: bypass ? "bypass" : "prompting" } };
+}
+
+// Every prompt the threads of a project conversation's project wait on, oldest first; empty for any other chat.
+export function threadPromptsFor(
+  conversationId: string,
+  sessions: Iterable<{ sessionId: string; title?: string; pending: PermissionRequest[] }>,
+  membership: (sessionId: string) => { project: { id: string }; role: string } | undefined
+): ThreadPrompt[] {
+  const conversation = membership(conversationId);
+  if (conversation?.role !== "conversation") {
+    return [];
+  }
+  const prompts: ThreadPrompt[] = [];
+  for (const session of sessions) {
+    const thread = session.pending.length > 0 ? membership(session.sessionId) : undefined;
+    if (thread?.role === "thread" && thread.project.id === conversation.project.id) {
+      prompts.push(...session.pending.map((request) => ({ threadId: session.sessionId, title: session.title ?? "Untitled", request })));
+    }
+  }
+  return prompts.sort((a, b) => a.request.createdAt - b.request.createdAt);
 }
 
 // What the project conversation's tools do. Threads get the conversation's own claude path, env and idle time.
@@ -228,7 +248,7 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
       const { status } = session.meta;
       session.send(text, [], undefined, true);
       if (status === "needs-you") {
-        return `Queued for thread ${threadId}: it is waiting on an approval, so the message is delivered once the user answers it in the Projects tab.`;
+        return `Queued for thread ${threadId}: it is waiting on an approval, so the message is delivered once the user answers it, in the thread or in its card in this chat.`;
       }
       return status === "working" ? `Queued for thread ${threadId}: it is working, so the message is delivered when its turn ends.` : `Sent to thread ${threadId}.`;
     }

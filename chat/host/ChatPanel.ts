@@ -208,10 +208,15 @@ export class ChatPanel implements vscode.Disposable {
       for (const request of session.pendingRequests()) {
         this.post({ type: "permission", sessionId: id, request });
       }
+      this.post({ type: "threadPrompts", sessionId: id, prompts: session.threadPrompts() });
       this.post({ type: "queue", sessionId: id, items: session.queued() });
       this.post({ type: "shells", sessionId: id, runs: session.shell.items() });
       this.post({ type: "shellHistory", sessionId: id, commands: this.manager.shellHistory(session.meta.cwd) });
     }
+  }
+
+  private showsThreadPrompt(threadId: string): boolean {
+    return this.ids.some((id) => this.manager.session(id)?.threadPrompts().some((prompt) => prompt.threadId === threadId));
   }
 
   private async handle(message: WebviewMessage): Promise<void> {
@@ -296,6 +301,14 @@ export class ChatPanel implements vscode.Disposable {
     }
     if (message.type === "deleteWorktree") {
       await this.manager.deleteWorktree(message.sessionId, message.folder);
+      return;
+    }
+    if ((message.type === "permission" || message.type === "setPermissionMode") && !this.manager.session(message.sessionId) && this.showsThreadPrompt(message.sessionId)) {
+      if (message.type === "permission") {
+        this.manager.callThread(message.sessionId, "respond", message.id, message.decision);
+      } else {
+        this.manager.callThread(message.sessionId, "setPermissionMode", message.mode);
+      }
       return;
     }
     const session = this.manager.session(message.sessionId);
