@@ -81,7 +81,7 @@ brings it back.
 
 A warning when a session needs permission or asks a question, and an info message when it finishes. The **Open
 Session** button jumps straight to the session. No popup shows for a session whose chat is already in front of
-you. Nor does one show for a session you interrupted, or for sessions already waiting when the window opens. Set `argus.notifications` to `input` (permission and questions only) or `off`.
+you, or for a project thread's prompt while its project conversation is in front of you, which shows it as a card. Nor does one show for a session you interrupted, or for sessions already waiting when the window opens. Set `argus.notifications` to `input` (permission and questions only) or `off`.
 
 ## Old sessions
 

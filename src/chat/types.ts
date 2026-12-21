@@ -69,6 +69,8 @@ export interface ChatHost extends vscode.Disposable {
   review(sessionId: string, target: { worktree?: string; prUrl?: string }): Promise<void>;
   isChatSession(sessionId: string): boolean;
   isViewing(sessionId: string): boolean;
+  // Also true for a project thread whose conversation is on screen, which shows the thread's prompt as a card.
+  isPromptOnScreen(sessionId: string): boolean;
   pendingFor(sessionId: string): PermissionRequest[];
   respond(sessionId: string, id: string, decision: PermissionDecision): void;
   send(sessionId: string, text: string): void;

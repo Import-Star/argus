@@ -184,6 +184,13 @@ export interface PermissionRequest {
   createdAt: number;
 }
 
+// A prompt a project thread is waiting on, shown as a card in its project conversation.
+export interface ThreadPrompt {
+  threadId: string;
+  title: string;
+  request: PermissionRequest;
+}
+
 export type PermissionDecision =
   | { behavior: "allow"; always?: boolean; updatedInput?: Record<string, unknown> }
   | { behavior: "deny"; message: string };
@@ -252,6 +259,8 @@ export type HostMessage =
   | { type: "sdk"; sessionId: string; message: SDKMessage }
   | { type: "permission"; sessionId: string; request: PermissionRequest }
   | { type: "permissionResolved"; sessionId: string; id: string }
+  // Sent only to a project conversation: every prompt its threads are waiting on now.
+  | { type: "threadPrompts"; sessionId: string; prompts: ThreadPrompt[] }
   | { type: "fileSuggestions"; sessionId: string; query: string; files: string[] }
   | { type: "changes"; sessionId: string; scope: ChangeScope; prUrl?: string; worktree?: string; base?: string; files: FileChange[]; error?: string }
   | { type: "fileDiff"; sessionId: string; scope: ChangeScope; prUrl?: string; worktree?: string; diff: FileDiff }

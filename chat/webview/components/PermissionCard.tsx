@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
-import { UPDATE_SETUP_TOOL, type PermissionDecision, type PermissionMode, type PermissionRequest } from "../../../src/chat/protocol";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { UPDATE_SETUP_TOOL, type PermissionDecision, type PermissionMode, type PermissionRequest, type ThreadPrompt } from "../../../src/chat/protocol";
+import { renderMarkdown } from "../markdown";
 import { RECOMMENDED, questionsOf, type AskQuestion } from "../plan";
 import { post, setUi } from "../store";
 import "./permission.css";
@@ -345,7 +346,10 @@ function QuestionCard({ sessionId, request, compact }: { sessionId: string; requ
   );
 }
 
-function PlanCard({ sessionId, request, compact }: { sessionId: string; request: PermissionRequest; compact?: boolean }) {
+// inline: the plan is shown in the card, for a thread's plan in its project conversation, which has no plan pane for it.
+function PlanCard({ sessionId, request, compact, inline }: { sessionId: string; request: PermissionRequest; compact?: boolean; inline?: boolean }) {
+  const plan = inline ? text(request.input.plan) : undefined;
+  const html = useMemo(() => (plan ? renderMarkdown(plan) : ""), [plan]);
   return (
     <Shell
       title="Plan ready for review"
@@ -353,10 +357,12 @@ function PlanCard({ sessionId, request, compact }: { sessionId: string; request:
       compact={compact}
       actions={
         <>
-          <button type="button" class={compact ? "" : "primary"} onClick={() => setUi(sessionId, { side: "plan" })}>
-            Open plan
-          </button>
-          {compact ? (
+          {inline ? null : (
+            <button type="button" class={compact ? "" : "primary"} onClick={() => setUi(sessionId, { side: "plan" })}>
+              Open plan
+            </button>
+          )}
+          {compact || inline ? (
             <>
               <button type="button" class="primary" onClick={() => approvePlan(sessionId, request.id, "acceptEdits")}>
                 Approve, accept edits
@@ -371,7 +377,9 @@ function PlanCard({ sessionId, request, compact }: { sessionId: string; request:
           </button>
         </>
       }
-    />
+    >
+      {plan ? <div class="perm-plan tr-text" dangerouslySetInnerHTML={{ __html: html }} /> : null}
+    </Shell>
   );
 }
 
@@ -424,7 +432,7 @@ function SetupCard({ sessionId, request, compact }: { sessionId: string; request
   );
 }
 
-export function PermissionCard({ sessionId, request, compact }: { sessionId: string; request: PermissionRequest; compact?: boolean }) {
+export function PermissionCard({ sessionId, request, compact, inlinePlan }: { sessionId: string; request: PermissionRequest; compact?: boolean; inlinePlan?: boolean }) {
   if (request.toolName === UPDATE_SETUP_TOOL) {
     return <SetupCard sessionId={sessionId} request={request} compact={compact} />;
   }
@@ -432,7 +440,24 @@ export function PermissionCard({ sessionId, request, compact }: { sessionId: str
     return <QuestionCard sessionId={sessionId} request={request} compact={compact} />;
   }
   if (request.toolName === "ExitPlanMode") {
-    return <PlanCard sessionId={sessionId} request={request} compact={compact} />;
+    return <PlanCard sessionId={sessionId} request={request} compact={compact} inline={inlinePlan} />;
   }
   return <ToolCard sessionId={sessionId} request={request} compact={compact} />;
+}
+
+// A thread's prompt in its project conversation: the thread's own card, so an answer here goes to the thread.
+export function ThreadPromptCard({ conversationId, prompt, compact }: { conversationId: string; prompt: ThreadPrompt; compact?: boolean }) {
+  return (
+    <div class="thread-prompt" role="group" aria-label={`Thread ${prompt.title} is waiting on you`}>
+      <div class="thread-prompt-head">
+        <span class="thread-prompt-title">
+          Thread <strong>{prompt.title}</strong> is waiting on you
+        </span>
+        <button type="button" class="ghost" onClick={() => post({ type: "showBeside", sessionId: conversationId, threadId: prompt.threadId })}>
+          Open thread
+        </button>
+      </div>
+      <PermissionCard sessionId={prompt.threadId} request={prompt.request} compact={compact} inlinePlan />
+    </div>
+  );
 }
