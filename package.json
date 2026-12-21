@@ -225,7 +225,7 @@
           "type": "number",
           "default": 30,
           "minimum": 1,
-          "description": "Session record files for sessions that are no longer open are deleted once they have not been updated for this many days."
+          "description": "Archived sessions that are no longer open have their record files deleted this many days after they were archived. Sessions that aren't archived are kept."
         },
         "argus.sessions.scope": {
           "type": "string",

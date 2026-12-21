@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { PrSummary, SessionRecord } from "../src/types.ts";
-import { columnFor, isArchivedManually, isInterrupted, needsYouRank, type RegistryEntry, seenReplies } from "../src/services/sessionColumn.ts";
+import { columnFor, isArchivedManually, isArchiveExpired, isInterrupted, needsYouRank, type RegistryEntry, seenReplies } from "../src/services/sessionColumn.ts";
 
 const NOW = 1_000_000;
 
@@ -28,6 +28,22 @@ describe("isArchivedManually", () => {
   });
   it("is not archived when never archived", () => {
     assert.equal(isArchivedManually(record(), undefined), false);
+  });
+});
+
+describe("isArchiveExpired", () => {
+  const cutoff = 500;
+  it("keeps a session that was never archived, however old", () => {
+    assert.equal(isArchiveExpired(record({ updatedAt: 1, lastPromptAt: 1 }), undefined, cutoff), false);
+  });
+  it("removes a session archived before the cutoff", () => {
+    assert.equal(isArchiveExpired(record({ lastPromptAt: 100 }), 200, cutoff), true);
+  });
+  it("counts from the archive time, not the last activity", () => {
+    assert.equal(isArchiveExpired(record({ updatedAt: 1, lastPromptAt: 1 }), 600, cutoff), false);
+  });
+  it("keeps a session brought back by a prompt after archiving", () => {
+    assert.equal(isArchiveExpired(record({ lastPromptAt: 300 }), 200, cutoff), false);
   });
 });
 

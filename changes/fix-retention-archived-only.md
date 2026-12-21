@@ -1,0 +1,1 @@
+- `argus.sessions.retentionDays` now only deletes archived sessions, counting from when they were archived. Closed sessions that aren't archived stay on the board however old they are.
