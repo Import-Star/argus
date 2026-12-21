@@ -1,1 +1,0 @@
-- Stop listing every finished project thread you haven't opened under **Waiting on you** in the project sidebar and Overview. Only threads waiting on a permission, a question or an interrupted turn go there now; a finished one shows under Ready for review, Idle or Resolved, as its report already went to the project conversation.

@@ -1,1 +1,0 @@
-- A project thread waiting on a permission prompt, question or plan approval now shows it as a card in the project conversation, with the same buttons as the thread and **Open thread**. Only your click answers it, and answering in either place clears it in both. No notification pops up for it while the conversation is on screen.
