@@ -53,6 +53,7 @@ Every Argus setting, as it appears in VS Code's Settings and on the Control Cent
 | `argus.chat.hiddenModels` | `[]` | Models to leave out of the chat's model picker, by name as shown (e.g. `Haiku 4.5`) or id (e.g. `claude-opus-4-6`, `haiku`). A chat's current model always stays listed. Applies to chats opened after the change. |
 | `argus.chat.preferWidgets` | `false` | Tell Claude to show a widget whenever a visual would explain something better than text (comparisons, timelines, status, step-by-step flows), not only for things you interact with. Applies to new chats: an existing chat keeps the instructions it started with. |
 | `argus.chat.backgroundIdleMinutes` | `60` | How long a chat with no open tab keeps its Claude process after it goes idle. While it runs, other agents can message it and its timers keep firing. A chat that is working or waiting on you is never stopped. `0` stops it as soon as its turn ends. |
+| `argus.chat.prActivity` | `false` | When a PR sync finds new comments or a new merge conflict on an open PR, send them to the Argus chat that opened or linked the PR. A closed chat is reopened in the background to get the message. The chat decides what to do from your instructions; Argus only passes on what changed. Comments from bots and from your own `gh` account are left out, and comment text is marked as untrusted. |
 
 ## Diff review
 

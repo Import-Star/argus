@@ -33,6 +33,9 @@ export const COLUMN_LABEL: Record<SessionColumn, string> = {
 export class SessionStore implements vscode.Disposable {
   private readonly emitter = new vscode.EventEmitter<SessionCard[]>();
   public readonly onDidChange = this.emitter.event;
+  private readonly prsSynced = new vscode.EventEmitter<void>();
+  // Fires after a PR sync took new results from GitHub or another window.
+  public readonly onDidSyncPrs = this.prsSynced.event;
   private cards: SessionCard[] = [];
   private groupOf: GroupOf = {};
   private groups: CardGroup<SessionCard>[] = [];
@@ -254,6 +257,7 @@ export class SessionStore implements vscode.Disposable {
       }
       if (urls.size === 0 && oldest < Infinity) {
         this.prsRefreshedAt = oldest;
+        this.prsSynced.fire();
       }
     }
     if (urls.size > 0) {
@@ -281,11 +285,27 @@ export class SessionStore implements vscode.Disposable {
       }
       this.prsRefreshedAt = Date.now();
       this.savePrCache();
+      this.prsSynced.fire();
       if (failed.length > 0) {
         output.appendLine(`${new Date().toISOString()} PR lookup failed, kept last known state:\n  ${failed.join("\n  ")}`);
       }
     }
     this.refresh();
+  }
+
+  // Open PRs linked to Argus chats that aren't archived, with the chat that owns each.
+  public chatPrs(): Array<{ chat: { sessionId: string; cwd: string; title?: string; open: boolean }; pr: PrSummary }> {
+    const { archived } = this.readBoardState();
+    const registry = this.readRegistry();
+    return this.readRecords()
+      .filter((record) => record.chat && !isArchivedManually(record, archived[record.sessionId]))
+      .flatMap((record) =>
+        record.prs.flatMap((url) => {
+          const pr = this.prByUrl.get(url);
+          const chat = { sessionId: record.sessionId, cwd: record.cwd, title: record.title, open: registry.has(record.sessionId) };
+          return pr?.state === "OPEN" && !pr.error ? [{ chat, pr }] : [];
+        })
+      );
   }
 
   private saveTitle(sessionId: string, title: string, titleSource?: "user"): void {
@@ -367,6 +387,7 @@ export class SessionStore implements vscode.Disposable {
       clearInterval(this.retentionTimer);
     }
     this.emitter.dispose();
+    this.prsSynced.dispose();
   }
 
   private toCard(

@@ -385,6 +385,11 @@
           "default": 60,
           "minimum": 0,
           "markdownDescription": "How long a chat with no open tab keeps its Claude process after it goes idle. While it runs, other agents can message it and its timers keep firing. A chat that is working or waiting on you is never stopped. `0` stops it as soon as its turn ends."
+        },
+        "argus.chat.prActivity": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "When a PR sync finds new comments or a new merge conflict on an open PR, send them to the Argus chat that opened or linked the PR. A closed chat is reopened in the background to get the message. The chat decides what to do from your instructions; Argus only passes on what changed. Comments from bots and from your own `gh` account are left out, and comment text is marked as untrusted."
         }
       }
     },

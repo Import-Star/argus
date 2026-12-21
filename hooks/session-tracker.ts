@@ -28,6 +28,7 @@ interface SessionRecord {
   composeStacks?: ComposeStack[];
   links?: Record<string, string>;
   lastTool?: string;
+  chat?: boolean;
   // When the main agent last wrote or edited a file, or opened a PR.
   producedAt?: number;
   endReason?: string;
@@ -530,6 +531,10 @@ function hookMain(): void {
 
   if (input.transcript_path) {
     record.transcriptPath = input.transcript_path;
+  }
+  // Compared with the session id: a claude started from the chat's shell inherits the variable.
+  if (process.env.ARGUS_CHAT_SESSION === input.session_id) {
+    record.chat = true;
   }
 
   apply(record, input, now);

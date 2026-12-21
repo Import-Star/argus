@@ -1,0 +1,1 @@
+- Add `argus.chat.prActivity` (off by default): when a PR sync finds new comments or a new merge conflict on an open PR, Argus sends them to the Argus chat that opened or linked the PR, reopening it in the background if it was closed. Comments from bots and your own `gh` account are left out, comment text is marked as untrusted, and each event is sent once.

@@ -5,6 +5,7 @@ import { ChatExtensionRegistry } from "./services/chatExtensions";
 import { ChatLoader } from "./chat/loader";
 import { registerDiffReview } from "./diffReview";
 import { AttentionNotifier } from "./providers/AttentionNotifier";
+import { PrActivityWatcher } from "./services/PrActivityWatcher";
 import { AttentionStatusBar } from "./providers/AttentionStatusBar";
 import { ControlCenter } from "./providers/ControlCenter";
 import { SessionTreeProvider } from "./providers/SessionTreeProvider";
@@ -141,6 +142,7 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   tree.attach(treeView);
   const status = new AttentionStatusBar(sessions);
   context.subscriptions.push(new AttentionNotifier(sessions, (sessionId) => chat.host?.isViewing(sessionId) ?? false));
+  context.subscriptions.push(new PrActivityWatcher(sessions, prSync, () => chat.host));
 
   context.subscriptions.push(sessions, compose, controlCenter, treeView, tree, status, sessionsTabHandle, ...sessionsTab.disposables);
   context.subscriptions.push(new KeepAwake(sessions));
