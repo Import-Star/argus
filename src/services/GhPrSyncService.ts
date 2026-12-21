@@ -3,6 +3,7 @@ import { promisify } from "util";
 import * as fs from "fs";
 import * as vscode from "vscode";
 import { parsePullRequestLinks, PullRequestRef } from "./PrLinkParser";
+import { isBot, PrActivity, PrComment } from "./prActivity";
 import { PrCheck, PrSummary } from "../types";
 import { output } from "./log";
 
@@ -31,6 +32,8 @@ interface GhPrNode {
   state?: string;
   isDraft?: boolean;
   closedAt?: string | null;
+  updatedAt?: string;
+  mergeable?: string;
   reviewDecision?: string;
   reviews?: { nodes?: GhReview[] };
   reviewThreads?: { nodes?: Array<{ isResolved?: boolean }> };
@@ -43,13 +46,49 @@ interface GhBatchResponse {
 }
 
 const BATCH_SIZE = 50;
-const PR_FIELDS = `title url state isDraft closedAt reviewDecision
+const PR_FIELDS = `title url state isDraft closedAt updatedAt mergeable reviewDecision
   reviews(last: 100) { nodes { state author { login } } }
   reviewThreads(first: 100) { nodes { isResolved } }
   commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
     ... on CheckRun { name status conclusion }
     ... on StatusContext { context }
   } } } } } }`;
+
+interface GhComment {
+  id?: string;
+  author?: { login?: string; __typename?: string } | null;
+  body?: string;
+  url?: string;
+  path?: string;
+}
+
+interface GhActivityNode {
+  title?: string;
+  mergeable?: string;
+  comments?: { nodes?: GhComment[] };
+  reviews?: { nodes?: GhComment[] };
+  reviewThreads?: { nodes?: Array<{ comments?: { nodes?: GhComment[] } }> };
+}
+
+interface GhActivityResponse {
+  data?: { viewer?: { login?: string } } & Record<string, unknown>;
+}
+
+const COMMENT_FIELDS = "id author { login __typename } body url";
+const ACTIVITY_FIELDS = `title mergeable
+  comments(last: 50) { nodes { ${COMMENT_FIELDS} } }
+  reviews(last: 50) { nodes { ${COMMENT_FIELDS} } }
+  reviewThreads(last: 50) { nodes { comments(last: 20) { nodes { ${COMMENT_FIELDS} path } } } }`;
+
+function activityComments(node: GhActivityNode): PrComment[] {
+  const map = (kind: PrComment["kind"]) => (c: GhComment): PrComment[] =>
+    c.id ? [{ id: c.id, author: c.author?.login ?? "ghost", bot: isBot(c.author?.login ?? "", c.author?.__typename), kind, body: c.body ?? "", url: c.url ?? "", path: c.path }] : [];
+  return [
+    ...(node.comments?.nodes ?? []).flatMap(map("comment")),
+    ...(node.reviews?.nodes ?? []).flatMap(map("review")),
+    ...(node.reviewThreads?.nodes ?? []).flatMap((thread) => (thread.comments?.nodes ?? []).flatMap(map("inline")))
+  ];
+}
 
 export class GhPrSyncService {
   private readonly cache = new Map<string, PrCacheItem>();
@@ -95,6 +134,39 @@ export class GhPrSyncService {
         result.set(summary.url, summary);
       }
       i += batch.length;
+    }
+    return result;
+  }
+
+  // Recent comments and merge state, by canonical PR URL. PRs that fail are left out.
+  public async fetchActivity(urls: string[]): Promise<Map<string, PrActivity>> {
+    const result = new Map<string, PrActivity>();
+    const refs = urls.flatMap((url) => parsePullRequestLinks(url));
+    for (let i = 0; i < refs.length; i += 10) {
+      const batch = refs.slice(i, i + 10);
+      const query = `query { viewer { login } ${batch
+        .map((ref, n) => `pr${n}: repository(owner: ${JSON.stringify(ref.owner)}, name: ${JSON.stringify(ref.repo)}) { pullRequest(number: ${ref.number}) { ${ACTIVITY_FIELDS} } }`)
+        .join("\n")}}`;
+      let response: GhActivityResponse;
+      try {
+        const ghPath = await this.findGhPath();
+        const { stdout } = await execFileAsync(ghPath, ["api", "graphql", "-f", `query=${query}`], { timeout: 30000, maxBuffer: 20 * 1024 * 1024 });
+        response = JSON.parse(stdout) as GhActivityResponse;
+      } catch (error) {
+        try {
+          response = JSON.parse((error as { stdout?: string }).stdout ?? "") as GhActivityResponse;
+        } catch {
+          output.appendLine(`${new Date().toISOString()} PR activity lookup failed: ${this.errorMessage(error)}`);
+          continue;
+        }
+      }
+      const viewer = response.data?.viewer?.login;
+      batch.forEach((ref, n) => {
+        const node = (response.data?.[`pr${n}`] as { pullRequest?: GhActivityNode | null } | undefined)?.pullRequest;
+        if (node) {
+          result.set(ref.url, { key: ref.key, url: ref.url, title: node.title, mergeable: node.mergeable, viewer, comments: activityComments(node) });
+        }
+      });
     }
     return result;
   }
@@ -214,6 +286,8 @@ export class GhPrSyncService {
         state: node.state ?? "unknown",
         isDraft: Boolean(node.isDraft),
         closedAt: node.closedAt ?? undefined,
+        updatedAt: node.updatedAt,
+        mergeable: node.mergeable,
         reviewDecision: node.reviewDecision ?? undefined,
         reviewers: this.dedupeReviewers(node.reviews?.nodes),
         unresolvedThreads: node.reviewThreads?.nodes?.filter((thread) => !thread.isResolved).length ?? 0,

@@ -299,7 +299,7 @@ export class ChatSession implements vscode.Disposable {
     this.client.request(request).catch((error) => this.options.log(`${what} ${this.sessionId}: ${describe(error)}`));
   }
 
-  private openOptions(resume: boolean): OpenOptions {
+  public openOptions(resume: boolean): OpenOptions {
     const { planUsage, log, ...rest } = this.options;
     const { meta, additionalDirectories, claudePath } = this.state;
     const config = vscode.workspace.getConfiguration("argus.chat");

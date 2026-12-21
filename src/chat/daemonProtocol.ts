@@ -1,5 +1,6 @@
 import { StringDecoder } from "string_decoder";
 import type { SessionCronSummary } from "@anthropic-ai/claude-agent-sdk";
+import type { PrActivity } from "../services/prActivity";
 import type { PanelKind } from "./panels";
 import type { ChatMeta, EffortLevel, HostMessage, PermissionMode, PermissionRequest, QueuedMessage, ShellRun, ThreadPrompt } from "./protocol";
 
@@ -108,7 +109,9 @@ export type ClientRequest =
   | { op: "query"; sessionId: string; method: string; args: unknown[] }
   | { op: "shell"; sessionId: string; method: "run" | "act"; args: unknown[] }
   // Result: string[] of live session ids.
-  | { op: "list" };
+  | { op: "list" }
+  // Sends the chat what's new on its PR since the last call, reopening it with options when it isn't running. Result: boolean, true when a message was sent.
+  | { op: "prActivity"; options: OpenOptions; activity: PrActivity };
 
 export type ClientFrame = { id: number } & ClientRequest;
 

@@ -6,6 +6,7 @@ import type { LiveChat } from "../services/sessionColumn";
 import type { ChatPluginSection } from "../services/chatDetails";
 import type { PermissionDecision, PermissionRequest, PlanUsage, ProjectAction, ProjectOverview } from "./protocol";
 import type { SearchRegistry } from "../services/search";
+import type { PrActivity } from "../services/prActivity";
 
 export interface ChatDeps {
   getCards(): SessionCard[];
@@ -74,6 +75,8 @@ export interface ChatHost extends vscode.Disposable {
   pendingFor(sessionId: string): PermissionRequest[];
   respond(sessionId: string, id: string, decision: PermissionDecision): void;
   send(sessionId: string, text: string): void;
+  // Hands a PR's comments and merge state to the background process, which sends the chat what's new. False when another Claude process has the chat open.
+  notifyPrActivity(chat: { sessionId: string; cwd: string; title?: string; open: boolean }, activity: PrActivity): Promise<boolean>;
   closeSession(sessionId: string): boolean;
   // Shows the search overlay in the active chat tab. False when no chat tab is active.
   showSearch(): boolean;

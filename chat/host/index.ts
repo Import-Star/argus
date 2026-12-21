@@ -18,6 +18,7 @@ export const activateChat: ActivateChat = (context, deps) => {
     pendingFor: (sessionId) => manager.pendingFor(sessionId),
     respond: (sessionId, id, decision) => manager.respond(sessionId, id, decision),
     send: (sessionId, text) => manager.send(sessionId, text),
+    notifyPrActivity: (chat, activity) => manager.notifyPrActivity(chat, activity),
     closeSession: (sessionId) => manager.closeSession(sessionId),
     showSearch: () => manager.showSearch(),
     signIn: () => manager.signIn(),

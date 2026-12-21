@@ -235,6 +235,11 @@ is `~/.claude/argus/chat-daemon.log`.
 - A chat whose tab you close keeps running until it has been idle for `argus.chat.backgroundIdleMinutes`, so other
   agents can message it and its timers keep firing. A reply that finishes after its tab closed shows in
   **Needs you**.
+- With `argus.chat.prActivity` on, when a PR sync finds new comments or a new merge conflict on an open PR, Argus
+  sends them to the Argus chat that opened or linked the PR, reopening it in the background if it was closed. The
+  chat decides what to do from your instructions. Bots and your own `gh` account are left out, and comment text
+  arrives marked as untrusted, since anyone can comment on a public repo. A chat that bypasses permission prompts
+  gets only the number of new comments and their links, never their text.
 
 **Agents.** Run several agents on one task, side by side.
 
@@ -421,6 +426,7 @@ See [DEVELOPING.md](DEVELOPING.md#writing-a-plugin) for the API, the manifest an
 | `argus.chat.showTurnUsage` | `true` | End each chat reply with its turn's token counts and cost. Off hides that line in every chat. |
 | `argus.chat.hiddenModels` | `[]` | Models to leave out of the chat's model picker, by name (`Haiku 4.5`) or id. A chat's current model stays listed. |
 | `argus.chat.backgroundIdleMinutes` | `60` | How long a chat with no open tab keeps its Claude process after it goes idle. `0` stops it when its turn ends. |
+| `argus.chat.prActivity` | `false` | Send new PR comments and new merge conflicts to the Argus chat that opened or linked the PR, reopening it if it was closed. |
 | `argus.plugins.marketplaceUrl` | `https://raw.githubusercontent.com/Import-Star/argus/main/plugins/marketplace.json` | The marketplace file the Plugins tab reads. |
 | `argus.plugins.config` | `{}` | Settings for locally installed plugins, keyed by plugin id. See [Plugins](#plugins). |
 | `argus.plugins.paths` | `[]` | Extra plugin folders to load, on top of everything in `~/.claude/argus/plugins`. |
@@ -474,13 +480,14 @@ Argus keeps your work on this machine. Release builds send anonymous usage count
 | `~/.claude/argus/chat.sock` | Local socket the chat background process listens on (macOS and Linux). Windows uses a named pipe instead. |
 | `~/.claude/argus/chat-daemon.json` | Random token that windows send to connect to the chat background process. Readable only by your user. |
 | `~/.claude/argus/chat-daemon.log` | Log of the chat background process. |
+| `~/.claude/argus/pr-activity.json` | With `argus.chat.prActivity` on: the ids of the PR comments each chat was already sent and whether its PR was conflicting, so a sync or reload doesn't send them again. Entries no sync has used for 30 days are dropped. |
 | `~/.claude/argus/chat-daemon-newest.json` | Path of the newest chat background process script that has run, so a window on an older Argus version starts that one. |
 | `~/.claude/sessions/<pid>.json` | Claude Code's own registry of open sessions (read only). |
 | `~/.claude/projects/**/*.jsonl` | Claude Code's session and sub-agent transcripts (read only), for token use and search. Only new lines are read, kept in memory and never written anywhere. |
 | `~/.claude/projects/**/subagents/agent-*.meta.json` | Claude Code's note on each sub-agent (read only): its description, type, model, worktree and branch, and whether it has finished. Read for open sessions, to show their background agents. |
 | `~/.claude/.credentials.json` | Claude Code sign-in (read only, while `argus.usage.enabled` is on, which is the default). Sent only to the Anthropic usage endpoint. |
 
-Network use: the usage counts above, sent to `eu.i.posthog.com` about once a minute while there are any; `gh` calls to GitHub for PR state, PR diffs and the PR of a branch whose `gh pr create` output had no URL, using your existing `gh` login, and the Claude plan
+Network use: the usage counts above, sent to `eu.i.posthog.com` about once a minute while there are any; `gh` calls to GitHub for PR state, PR diffs, the PR of a branch whose `gh pr create` output had no URL and, with `argus.chat.prActivity` on, the recent comments of open PRs that changed since the last sync, using your existing `gh` login, and the Claude plan
 usage call above, and a request to `downloads.claude.ai` for the newest Claude Code version at startup and every 4
 hours. **Install or Update Claude Code** runs Anthropic's installer (claude.ai) and `claude update` in a terminal you can see, when you ask. Argus chat talks to its background process over a local socket, which makes no network calls. Signing in to Claude opens claude.ai in your browser; Claude Code, not Argus, exchanges the result for a sign-in. A chat widget may load scripts from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com or cdn.tailwindcss.com. The **Plugins** tab fetches the marketplace file (`argus.plugins.marketplaceUrl`, raw.githubusercontent.com by default) when you open it or click **Check for updates**, and downloads a plugin's archive from the URL in that file (GitHub releases for ours) when you install or update it. A plugin may make its own network calls; see its README.
 
