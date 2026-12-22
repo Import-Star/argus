@@ -1,0 +1,48 @@
+{
+  "name": "@importstar/argus-chat-ui",
+  "version": "0.1.1",
+  "description": "Argus's chat UI for web apps: the transcript, message box, permission cards and widgets, mounted with mountChat().",
+  "license": "MIT",
+  "keywords": [
+    "claude",
+    "chat",
+    "agent",
+    "ui",
+    "preact"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Import-Star/argus.git",
+    "directory": "chat-ui"
+  },
+  "homepage": "https://github.com/Import-Star/argus/tree/main/chat-ui#readme",
+  "bugs": {
+    "url": "https://github.com/Import-Star/argus/issues"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/types/chat/webview/mount.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./style.css": "./dist/index.css",
+    "./theme-plain.css": "./dist/theme-plain.css",
+    "./mermaid.js": "./dist/mermaid.js"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.map"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "peerDependencies": {
+    "@anthropic-ai/claude-agent-sdk": "*"
+  },
+  "peerDependenciesMeta": {
+    "@anthropic-ai/claude-agent-sdk": {
+      "optional": true
+    }
+  }
+}

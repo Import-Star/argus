@@ -6,6 +6,7 @@ import type { LiveChat } from "../services/sessionColumn";
 import type { ChatPluginSection } from "../services/chatDetails";
 import type { PermissionDecision, PermissionRequest, PlanUsage, ProjectAction, ProjectOverview } from "./protocol";
 import type { SearchRegistry } from "../services/search";
+import type { PrActivity } from "../services/prActivity";
 
 // How a host starts the chat daemon when none is running. Default (no launch): this process's own executable
 // running out/chat/daemon.js with ELECTRON_RUN_AS_NODE=1.
@@ -85,9 +86,13 @@ export interface ChatHost extends vscode.Disposable {
   review(sessionId: string, target: { worktree?: string; prUrl?: string }): Promise<void>;
   isChatSession(sessionId: string): boolean;
   isViewing(sessionId: string): boolean;
+  // Also true for a project thread whose conversation is on screen, which shows the thread's prompt as a card.
+  isPromptOnScreen(sessionId: string): boolean;
   pendingFor(sessionId: string): PermissionRequest[];
   respond(sessionId: string, id: string, decision: PermissionDecision): void;
   send(sessionId: string, text: string): void;
+  // Hands a PR's comments and merge state to the background process, which sends the chat what's new. False when another Claude process has the chat open.
+  notifyPrActivity(chat: { sessionId: string; cwd: string; title?: string; open: boolean }, activity: PrActivity): Promise<boolean>;
   closeSession(sessionId: string): boolean;
   // Shows the search overlay in the active chat tab. False when no chat tab is active.
   showSearch(): boolean;

@@ -5,6 +5,7 @@ import * as net from "net";
 import * as vscode from "vscode";
 import { isNewerBuild } from "../../src/chat/buildOrder";
 import { DAEMON_PROTOCOL, encodeFrame, frameReader, type ClientRequest, type DaemonFrame, type HelloResult } from "../../src/chat/daemonProtocol";
+import { scriptToStart } from "../../src/chat/daemonBuild";
 import { daemonPaths } from "../../src/chat/daemonPaths";
 import { killProcessTree } from "../../src/chat/processTree";
 import type { DaemonLaunch, Handover } from "../../src/chat/types";
@@ -225,8 +226,16 @@ export class DaemonClient implements vscode.Disposable {
     return this.launch?.script ?? vscode.Uri.joinPath(this.extensionUri, "out", "chat", "daemon.js").fsPath;
   }
 
+  // Starts the newest script any daemon has run, not this window's own when that's older: an older window starting its
+  // own copy would undo the hand-over to the newer build, and the two would keep swapping. This window then hears it's
+  // out of date and asks for a reload.
   private spawnDaemon(): void {
-    spawn(this.launch?.command ?? process.execPath, [this.daemonScript()], {
+    const own = this.ownBuild();
+    const chosen = scriptToStart(daemonPaths().newest, own);
+    if (chosen.script !== own.script) {
+      this.log(`starting the newer chat background process from ${chosen.script}`);
+    }
+    spawn(chosen.executable ?? this.launch?.command ?? process.execPath, [chosen.script], {
       detached: true,
       stdio: "ignore",
       windowsHide: true,

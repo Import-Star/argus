@@ -2,7 +2,7 @@
   "name": "argus-control-center",
   "displayName": "Argus Control Center",
   "description": "Mission control for Claude Code: a live board of your sessions, notifications when one needs you, PR and worktree tracking, diff review, Claude plan usage in the status bar, and plugins.",
-  "version": "0.29.0",
+  "version": "0.31.0",
   "publisher": "importstar",
   "license": "MIT",
   "icon": "media/icon.png",
@@ -225,7 +225,7 @@
           "type": "number",
           "default": 30,
           "minimum": 1,
-          "description": "Session record files for sessions that are no longer open are deleted once they have not been updated for this many days."
+          "description": "Archived sessions that are no longer open have their record files deleted this many days after they were archived. Sessions that aren't archived are kept."
         },
         "argus.sessions.scope": {
           "type": "string",
@@ -385,6 +385,11 @@
           "default": 60,
           "minimum": 0,
           "markdownDescription": "How long a chat with no open tab keeps its Claude process after it goes idle. While it runs, other agents can message it and its timers keep firing. A chat that is working or waiting on you is never stopped. `0` stops it as soon as its turn ends."
+        },
+        "argus.chat.prActivity": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "When a PR sync finds new comments or a new merge conflict on an open PR, send them to the Argus chat that opened or linked the PR. A closed chat is reopened in the background to get the message. The chat decides what to do from your instructions; Argus only passes on what changed. Comments from bots and from your own `gh` account are left out, and comment text is marked as untrusted. A chat that bypasses permission prompts gets the number of new comments and their links, not their text."
         }
       }
     },
@@ -526,6 +531,7 @@
     "package:vsix": "npx @vscode/vsce package --no-dependencies",
     "test": "node node_modules/typescript/bin/tsc -p tsconfig.test.json && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test test/*.test.ts",
     "watch:chat": "node scripts/build-chat.mjs --watch",
+    "build:chat-ui": "node scripts/build-chat.mjs && node node_modules/typescript/bin/tsc -p chat-ui/tsconfig.json",
     "snapshots": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/snapshots.mjs",
     "snapshots:whats-new": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/snapshots.mjs --whats-new",
     "docs:reference": "node scripts/docs-reference.mjs",
@@ -550,7 +556,7 @@
     "desktop:notices": "node scripts/desktop-notices.mjs"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/picomatch": "^4.0.3",
     "@types/vscode": "~1.90.0",
     "@vscode/codicons": "^0.0.46-24",
@@ -560,14 +566,14 @@
     "electron-updater": "^6.8.11",
     "esbuild": "^0.28.2",
     "jsonc-parser": "^3.3.1",
-    "ovsx": "^1.4.0",
-    "playwright": "1.65.2",
+    "ovsx": "^1.5.0",
+    "playwright": "1.66.0",
     "ts-classic": "npm:typescript@^5.9.3",
     "typescript": "^7.0.2",
     "vscode-uri": "^3.2.0"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.3.345",
+    "@anthropic-ai/claude-agent-sdk": "0.3.352",
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-javascript": "^6.2.5",
@@ -586,9 +592,9 @@
     "@xterm/addon-web-links": "^0.12.0",
     "@xterm/xterm": "^6.0.0",
     "codemirror": "^6.0.2",
-    "highlight.js": "^11.12.0",
-    "marked": "^18.4.1",
-    "mermaid": "12.4.1",
+    "highlight.js": "^11.13.0",
+    "marked": "^18.4.2",
+    "mermaid": "13.0.0",
     "picomatch": "^4.0.7",
     "preact": "^11.3.0",
     "zod": "^4.6.7"

@@ -46,6 +46,8 @@ export interface SessionRecord {
   // Plugin links, set when a session is started with sessions.start({ link }). Key: plugin id, value: plugin item id.
   links?: Record<string, string>;
   lastTool?: string;
+  // True once the session has run as an Argus chat, so Argus can send it messages.
+  chat?: boolean;
   // When the main agent last wrote or edited a file, or opened a PR. At or after lastPromptAt: this turn made something.
   producedAt?: number;
   endReason?: string;
@@ -92,6 +94,8 @@ export interface PrSummary {
   state: string; // OPEN | MERGED | CLOSED | unknown
   isDraft: boolean;
   closedAt?: string; // ISO time the PR was merged or closed
+  updatedAt?: string; // ISO time of the PR's last change on GitHub, e.g. a comment or push
+  mergeable?: string; // MERGEABLE | CONFLICTING | UNKNOWN (GitHub hasn't worked it out yet)
   reviewDecision?: string;
   reviewers: PrReviewer[];
   unresolvedThreads?: number; // review comment threads not yet resolved

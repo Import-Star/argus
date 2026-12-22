@@ -104,7 +104,7 @@ another active session uses them. Sending a new prompt to an archived session br
 
 **Notifications.** A warning when a session needs permission or asks a question, and an info message when it
 finishes. The **Open Session** button jumps straight to the session. No popup shows for a session whose chat is
-already in front of you. Set `argus.notifications` to `input` (permission and questions only) or `off`.
+already in front of you, or for a project thread's prompt while its project conversation is in front of you. Set `argus.notifications` to `input` (permission and questions only) or `off`.
 
 ### Control Center
 
@@ -236,6 +236,11 @@ is `~/.claude/argus/chat-daemon.log`.
 - A chat whose tab you close keeps running until it has been idle for `argus.chat.backgroundIdleMinutes`, so other
   agents can message it and its timers keep firing. A reply that finishes after its tab closed shows in
   **Needs you**.
+- With `argus.chat.prActivity` on, when a PR sync finds new comments or a new merge conflict on an open PR, Argus
+  sends them to the Argus chat that opened or linked the PR, reopening it in the background if it was closed. The
+  chat decides what to do from your instructions. Bots and your own `gh` account are left out, and comment text
+  arrives marked as untrusted, since anyone can comment on a public repo. A chat that bypasses permission prompts
+  gets only the number of new comments and their links, never their text.
 
 **Agents.** Run several agents on one task, side by side.
 
@@ -276,7 +281,7 @@ machine. Full page: [Projects](docs/features/projects.md).
   project's `instructions.md` in the editor; the first 16,000 characters reach Claude.
 - New chats are told the goal, the instructions and the notes index, and save shared notes to the project's `memory`
   folder without asking for approval. A fork of a project chat stays in the project. Changes to the setup always reach new chats; a started chat may pick them up when it restarts or compacts. A chat outside a project is unchanged.
-- **Argus: Open Project Conversation** opens the project's one conversation, which has `start_thread`, `list_threads` and `message_thread` tools (run without asking) to start chats in the project's folders and message them, and `update_setup` to add folders and replace the instructions after you confirm each change in a card. Threads keep running when the window closes; an Argus update stops one nobody has opened that is waiting on an approval with no message queued and no background task, and `message_thread` or opening it resumes it. When a turn the conversation started ends or fails (with no background task still running), the thread's last message, or a line saying it stopped, is sent to the conversation as a report (once, even with several windows open), reopening the conversation in the background if it was closed; a turn you type into a thread yourself doesn't report. The report carries the thread's own permission class. If the conversation bypasses permissions and the thread doesn't, the SDK would hold the report with nothing in Argus to release it, so the conversation gets a fixed note instead and reads the thread with `list_threads`. A thread you stop reports that it was stopped, and one that fails with a message queued reports the error.
+- **Argus: Open Project Conversation** opens the project's one conversation, which has `start_thread`, `list_threads` and `message_thread` tools (run without asking) to start chats in the project's folders and message them, and `update_setup` to add folders and replace the instructions after you confirm each change in a card. Threads keep running when the window closes; an Argus update stops one nobody has opened that is waiting on an approval with no message queued and no background task, and `message_thread` or opening it resumes it. When a turn the conversation started ends or fails (with no background task still running), the thread's last message, or a line saying it stopped, is sent to the conversation as a report (once, even with several windows open), reopening the conversation in the background if it was closed; a turn you type into a thread yourself doesn't report. The report carries the thread's own permission class. If the conversation bypasses permissions and the thread doesn't, the SDK would hold the report with nothing in Argus to release it, so the conversation gets a fixed note instead and reads the thread with `list_threads`. A thread you stop reports that it was stopped, and one that fails with a message queued reports the error. A thread waiting on a permission prompt, question or plan approval also shows it as a card in the conversation, with the thread's name, the same buttons and **Open thread**; only your click answers it, the conversation's Claude has no tool that can, and answering in either place clears it in both.
 - A project opens as its conversation. The chat's header shows the project's name as a picker that switches projects or creates one, and the **Overview** pane beside the chat has four tabs:
   - **Threads**: every thread grouped as Ready for review, Waiting on you, Working, Idle and Resolved, with its state line, folder, PRs and age; **resolve** or **unarchive** it in place. A thread idle for more than a week shows under Resolved until it has new activity.
   - **Context**: the goal, folders, the instructions file with its character count out of 16,000, and the notes; press a file to open it.
@@ -435,7 +440,7 @@ See [DEVELOPING.md](DEVELOPING.md#writing-a-plugin) for the API, the manifest an
 | --- | --- | --- |
 | `argus.sessions.scope` | `window` | `window` shows this window's sessions, including other folders of the same git repo; `folder` shows only sessions inside this window's folders (set it in Workspace settings for a per-window choice); `all` shows every session on this machine. |
 | `argus.sessions.prRefreshMinutes` | `1` | How often PR states refresh in the background, for session cards. Merged PRs and PRs in archived sessions are skipped. |
-| `argus.sessions.retentionDays` | `30` | Session record files are deleted this many days after the session is no longer open. |
+| `argus.sessions.retentionDays` | `30` | Archived sessions that are no longer open have their record files deleted this many days after they were archived. Sessions that aren't archived are kept. |
 | `argus.keepAwake.mode` | `off` | `on` keeps this machine from sleeping until you turn it off; `auto` only while a session in this window is working or scheduled, and for 2 minutes after. When it isn't `off`, an **Awake** button in the chat header switches it; **Argus: Keep Machine Awake…** does too. A **☕ Awake** status bar item shows while it's holding. Closing the lid still sleeps the machine. Replaces `argus.keepAwake.whileAgentsRun` (`true` there still means `auto` until you pick a mode). |
 | `argus.keepAwake.keepScreenOn` | `true` | Keep the screen on as well. Windows laptops with Modern Standby sleep once the screen turns off, so leave this on there. |
 | `argus.notifications` | `all` | Show notifications when a session needs attention: `all` (permission, question or finished), `input` (permission and questions only), or `off`. |
@@ -453,6 +458,7 @@ See [DEVELOPING.md](DEVELOPING.md#writing-a-plugin) for the API, the manifest an
 | `argus.chat.showTurnUsage` | `true` | End each chat reply with its turn's token counts and cost. Off hides that line in every chat. |
 | `argus.chat.hiddenModels` | `[]` | Models to leave out of the chat's model picker, by name (`Haiku 4.5`) or id. A chat's current model stays listed. |
 | `argus.chat.backgroundIdleMinutes` | `60` | How long a chat with no open tab keeps its Claude process after it goes idle. `0` stops it when its turn ends. |
+| `argus.chat.prActivity` | `false` | Send new PR comments and new merge conflicts to the Argus chat that opened or linked the PR, reopening it if it was closed. |
 | `argus.plugins.marketplaceUrl` | `https://raw.githubusercontent.com/Import-Star/argus/main/plugins/marketplace.json` | The marketplace file the Plugins tab reads. |
 | `argus.plugins.config` | `{}` | Settings for locally installed plugins, keyed by plugin id. See [Plugins](#plugins). |
 | `argus.plugins.paths` | `[]` | Extra plugin folders to load, on top of everything in `~/.claude/argus/plugins`. |
@@ -498,7 +504,7 @@ Argus keeps your work on this machine. Release builds send anonymous usage count
 | `~/.claude/settings.json` | "Set Up Session Tracking" adds hook entries; "Remove Session Tracking" removes them. A `.bak` copy is written first. |
 | `~/.claude/argus/session-tracker.ts` | The hook script, copied out of the extension so updates never break the path in settings. Argus replaces it with its own version on startup once tracking is set up, unless a newer Argus wrote it (`~/.claude/argus/package.json` records the version). |
 | `~/.claude/argus/plugins/` | Plugin folders, loaded on startup. Argus also writes `argus.d.ts` and `argus-webview.d.ts` here for plugin authors. |
-| `~/.claude/argus/sessions/<id>.json` | One record per session, written by the hook on SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PermissionRequest, Notification, Stop, SubagentStart, SubagentStop and SessionEnd. It holds prompt snippets, the last assistant message and any pending tool command in plain text. Deleted `argus.sessions.retentionDays` days after the session closes. |
+| `~/.claude/argus/sessions/<id>.json` | One record per session, written by the hook on SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PermissionRequest, Notification, Stop, SubagentStart, SubagentStop and SessionEnd. It holds prompt snippets, the last assistant message and any pending tool command in plain text. Deleted `argus.sessions.retentionDays` days after the session is archived, once it is closed; kept while it isn't archived. |
 | `~/.claude/argus/sessions/<id>.prs` | The URLs of PRs that a session's sub-agents and workflow agents opened, one per line. The board shows them on the session's card. Deleted with the record. |
 | `~/.claude/argus/sessions/<id>.pr-branches` | The folder and branch of each `gh pr create` whose output had no PR URL (e.g. piped through `tail`), one JSON line each. Argus looks the PR up with `gh pr list` and adds it to `<id>.prs`. Deleted with the record. |
 | `~/.claude/argus/prs.json` | The last synced state of each linked PR, so cards show it on startup before the first `gh` lookup finishes. |
@@ -506,12 +512,14 @@ Argus keeps your work on this machine. Release builds send anonymous usage count
 | `~/.claude/argus/chat.sock` | Local socket the chat background process listens on (macOS and Linux). Windows uses a named pipe instead. |
 | `~/.claude/argus/chat-daemon.json` | Random token that windows send to connect to the chat background process. Readable only by your user. |
 | `~/.claude/argus/chat-daemon.log` | Log of the chat background process. |
+| `~/.claude/argus/pr-activity.json` | With `argus.chat.prActivity` on: the ids of the PR comments each chat was already sent and whether its PR was conflicting, so a sync or reload doesn't send them again. Entries no sync has used for 30 days are dropped. |
+| `~/.claude/argus/chat-daemon-newest.json` | Path of the newest chat background process script that has run, so a window on an older Argus version starts that one. |
 | `~/.claude/sessions/<pid>.json` | Claude Code's own registry of open sessions (read only). |
 | `~/.claude/projects/**/*.jsonl` | Claude Code's session and sub-agent transcripts (read only), for token use and search. Only new lines are read, kept in memory and never written anywhere. |
 | `~/.claude/projects/**/subagents/agent-*.meta.json` | Claude Code's note on each sub-agent (read only): its description, type, model, worktree and branch, and whether it has finished. Read for open sessions, to show their background agents. |
 | `~/.claude/.credentials.json` | Claude Code sign-in (read only, while `argus.usage.enabled` is on, which is the default). Sent only to the Anthropic usage endpoint. |
 
-Network use: the usage counts above, sent to `eu.i.posthog.com` about once a minute while there are any; Argus Desktop (not the extension) asks the GitHub releases of Import-Star/argus for a newer version a minute after it starts and every 4 hours (`argus.desktop.updates.auto`), and downloads it from there; `gh` calls to GitHub for PR state, PR diffs and the PR of a branch whose `gh pr create` output had no URL, using your existing `gh` login, and the Claude plan
+Network use: the usage counts above, sent to `eu.i.posthog.com` about once a minute while there are any; Argus Desktop (not the extension) asks the GitHub releases of Import-Star/argus for a newer version a minute after it starts and every 4 hours (`argus.desktop.updates.auto`), and downloads it from there; `gh` calls to GitHub for PR state, PR diffs, the PR of a branch whose `gh pr create` output had no URL and, with `argus.chat.prActivity` on, the recent comments of open PRs that changed since the last sync, using your existing `gh` login, and the Claude plan
 usage call above, and a request to `downloads.claude.ai` for the newest Claude Code version at startup and every 4
 hours. **Install or Update Claude Code** runs Anthropic's installer (claude.ai) and `claude update` in a terminal you can see, when you ask. Argus chat talks to its background process over a local socket, which makes no network calls. Signing in to Claude opens claude.ai in your browser; Claude Code, not Argus, exchanges the result for a sign-in. A chat widget may load scripts from cdnjs.cloudflare.com, cdn.jsdelivr.net, unpkg.com or cdn.tailwindcss.com. The **Plugins** tab fetches the marketplace file (`argus.plugins.marketplaceUrl`, raw.githubusercontent.com by default) when you open it or click **Check for updates**, and downloads a plugin's archive from the URL in that file (GitHub releases for ours) when you install or update it. A plugin may make its own network calls; see its README.
 

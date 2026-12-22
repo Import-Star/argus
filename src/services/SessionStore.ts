@@ -9,7 +9,7 @@ import { output } from "./log";
 import { searchTerms, snippet } from "./search";
 import { TranscriptIndex, TranscriptRef } from "./TranscriptIndex";
 import { addToGroup, CardGroup, groupCards, GroupOf, pruneGroups, removeFromGroup } from "./sessionGroups";
-import { columnFor, isArchivedManually, isInterrupted, LiveChat, needsYouRank, RegistryEntry, seenReplies, withLiveChats } from "./sessionColumn";
+import { columnFor, isArchivedManually, isArchiveExpired, isInterrupted, LiveChat, needsYouRank, RegistryEntry, seenReplies, withLiveChats } from "./sessionColumn";
 import { describeCwd, existingWorktrees, replaceFileSync } from "./paths";
 import { windowFilter } from "./windowScope";
 
@@ -33,6 +33,9 @@ export const COLUMN_LABEL: Record<SessionColumn, string> = {
 export class SessionStore implements vscode.Disposable {
   private readonly emitter = new vscode.EventEmitter<SessionCard[]>();
   public readonly onDidChange = this.emitter.event;
+  private readonly prsSynced = new vscode.EventEmitter<void>();
+  // Fires after a PR sync took new results from GitHub or another window.
+  public readonly onDidSyncPrs = this.prsSynced.event;
   private cards: SessionCard[] = [];
   private groupOf: GroupOf = {};
   private groups: CardGroup<SessionCard>[] = [];
@@ -254,6 +257,7 @@ export class SessionStore implements vscode.Disposable {
       }
       if (urls.size === 0 && oldest < Infinity) {
         this.prsRefreshedAt = oldest;
+        this.prsSynced.fire();
       }
     }
     if (urls.size > 0) {
@@ -281,11 +285,27 @@ export class SessionStore implements vscode.Disposable {
       }
       this.prsRefreshedAt = Date.now();
       this.savePrCache();
+      this.prsSynced.fire();
       if (failed.length > 0) {
         output.appendLine(`${new Date().toISOString()} PR lookup failed, kept last known state:\n  ${failed.join("\n  ")}`);
       }
     }
     this.refresh();
+  }
+
+  // Open PRs linked to Argus chats that aren't archived, with the chat that owns each.
+  public chatPrs(): Array<{ chat: { sessionId: string; cwd: string; title?: string; open: boolean }; pr: PrSummary }> {
+    const { archived } = this.readBoardState();
+    const registry = this.readRegistry();
+    return this.readRecords()
+      .filter((record) => record.chat && !isArchivedManually(record, archived[record.sessionId]))
+      .flatMap((record) =>
+        record.prs.flatMap((url) => {
+          const pr = this.prByUrl.get(url);
+          const chat = { sessionId: record.sessionId, cwd: record.cwd, title: record.title, open: registry.has(record.sessionId) };
+          return pr?.state === "OPEN" && !pr.error ? [{ chat, pr }] : [];
+        })
+      );
   }
 
   private saveTitle(sessionId: string, title: string, titleSource?: "user"): void {
@@ -367,6 +387,7 @@ export class SessionStore implements vscode.Disposable {
       clearInterval(this.retentionTimer);
     }
     this.emitter.dispose();
+    this.prsSynced.dispose();
   }
 
   private toCard(
@@ -423,10 +444,11 @@ export class SessionStore implements vscode.Disposable {
     return Math.max(1, vscode.workspace.getConfiguration("argus").get<number>("sessions.retentionDays", 30));
   }
 
-  // Deletes session record files for sessions that are not open (no live registry entry) once they have been
-  // untouched for longer than argus.sessions.retentionDays. Runs at startup and hourly.
+  // Deletes record files of archived sessions that are not open, argus.sessions.retentionDays after they were
+  // archived. Runs at startup and hourly.
   private cleanupOldSessions(): void {
     const registry = this.readRegistry();
+    const { archived } = this.readBoardState();
     const cutoff = Date.now() - this.retentionDays() * 86_400_000;
     let files: string[];
     try {
@@ -443,7 +465,7 @@ export class SessionStore implements vscode.Disposable {
       const full = path.join(SESSIONS_DIR, file);
       try {
         const record = JSON.parse(fs.readFileSync(full, "utf8")) as SessionRecord;
-        if (record.updatedAt < cutoff) {
+        if (isArchiveExpired(record, archived[sessionId], cutoff)) {
           fs.rmSync(full, { force: true });
           fs.rmSync(path.join(SESSIONS_DIR, `${sessionId}.prs`), { force: true });
           fs.rmSync(path.join(SESSIONS_DIR, `${sessionId}.pr-branches`), { force: true });

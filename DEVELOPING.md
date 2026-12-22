@@ -22,6 +22,10 @@ To release an official plugin, bump `version` in its `argus-plugin.json`, merge,
 attaches `<id>-<version>.tar.gz` to a `<id>-vX.Y.Z` GitHub release and prints the `marketplace.json` entry in the
 job summary. Add that entry in a pull request; the Plugins tab offers the new version once it merges.
 
+The chat UI package (`chat-ui/`, `@importstar/argus-chat-ui` on npm) has its own version. Bump it in
+`chat-ui/package.json`, merge, then run **Publish Chat UI** (`.github/workflows/publish-chat-ui.yml`) from `main`. See
+[chat-ui/README.md](chat-ui/README.md#releasing).
+
 ## Build it
 
 From the repo root:
@@ -33,6 +37,7 @@ npm run compile      # tsc for src, the hook's type-check, the chat bundles (scr
 npm test             # node --test over test/*.test.ts
 npm run package:vsix  # npx @vscode/vsce package --no-dependencies
 npm run snapshots    # render the Sessions board, Settings and chat to out/snapshots/*.png (Playwright)
+npm run build:chat-ui  # the chat UI package for web apps, with its types, to chat-ui/dist (chat-ui/README.md)
 npm run docs:reference  # regenerate docs/settings.md and docs/commands.md from package.json
 ```
 
@@ -642,7 +647,9 @@ src/services/
   TranscriptIndex.ts              reads transcripts incrementally for per-card token use and transcript search
   backgroundAgents.ts             a session's background sub-agents from Claude Code's subagents/agent-<id>.meta.json files (running, finished or stopped, worktree and branch), for card timers and the chat's Details pane
   HookInstaller.ts                edits ~/.claude/settings.json, copies the hook script
-  GhPrSyncService.ts              PR state through the gh CLI, exposed to plugins as api.prs; also finds the PR of a branch
+  GhPrSyncService.ts              PR state through the gh CLI, exposed to plugins as api.prs; also finds the PR of a branch; `fetchActivity` gets recent comments and merge state for argus.chat.prActivity
+  PrActivityWatcher.ts            after a PR sync, fetches comments of Argus chats' open PRs whose updatedAt or mergeable moved and hands them to the daemon's `prActivity` op
+  prActivity.ts                   no vscode import: which comments and conflicts are new (`newActivity`) and the message sent to the chat; the daemon keeps what was sent in ~/.claude/argus/pr-activity.json
   openSession.ts                  opens sessions in Argus chat
   archiveSession.ts               archive (one session or a batch) plus plugin-supplied cleanup (registerArchiveCleanup)
   chatDetails.ts                  plugin sections for the chat Details pane (registerChatDetails)
@@ -670,10 +677,15 @@ media/search.js, search.css      the search overlay, loaded by the Control Cente
 chat/host/ChatSession.ts         window-side stand-in for a chat: forwards its calls to the daemon
 chat/host/daemonClient.ts        the window's connection to the daemon: spawn, hello, reconnect
 chat/daemon/AgentSession.ts      the session that runs the Agent SDK query
-chat/daemon/projects.ts          the project conversation's thread tools: start_thread, list_threads, message_thread; the daemon opens threads itself, with no window; `shouldReport` is the rule for when a thread's turn reports to the conversation (`reportBack` in `server.ts` sends it); the session's `reportTurn` is set when the conversation's message starts its turn and kept until a report is sent, so a message you type never cancels it; `reportBack` runs on the `meta` event before the idle and restart checks, on a result and when a thread is stopped (`closeSession`), not when background tasks change (the CLI starts a notification turn that ends the work), and also reports an error; `openTurns` holds a report back while an interrupted turn's result is still due; `reportMessage` sets `fromMode` from the thread, never the conversation, and withholds the text from a bypass conversation
-chat/daemon/server.ts            socket server, idle rule, restart when idle
+chat/daemon/projects.ts          the project conversation's thread tools: start_thread, list_threads, message_thread; the daemon opens threads itself, with no window; `shouldReport` is the rule for when a thread's turn reports to the conversation (`reportBack` in `server.ts` sends it); the session's `reportTurn` is set when the conversation's message starts its turn and kept until a report is sent, so a message you type never cancels it; `reportBack` runs on the `meta` event before the idle and restart checks, on a result and when a thread is stopped (`closeSession`), not when background tasks change (the CLI starts a notification turn that ends the work), and also reports an error; `openTurns` holds a report back while an interrupted turn's result is still due; `reportMessage` sets `fromMode` from the thread, never the conversation, and withholds the text from a bypass conversation; `withholdsText` is that rule, also used for PR comment text; `threadPromptsFor` picks the prompts a conversation's threads wait on, which `server.ts` sends to the conversation as a `threadPrompts` message whenever a thread's prompt opens or closes, and in its `open` result; the window answers one with a `respond` call on the thread itself, so the conversation's agent has no way to answer it: none of its tools does, and `message_thread` queues its message until the user answers
+chat/daemon/server.ts            socket server, idle rule, restart when idle; `prActivity` sends a chat what is new on its PR, once across windows
 chat/daemon/main.ts              daemon entry point
 chat/webview/                    the chat UI (Preact), bundled by scripts/build-chat.mjs
+chat/webview/index.tsx           the VS Code entry: acquireVsCodeApi, theme-vscode.css, search, plugin extensions, Mermaid
+chat/webview/mount.tsx           mountChat(root, { host, features }): the entry the chat UI package exports
+chat/webview/features.ts         what the host can back (rewind, shell, review...); Argus turns everything on
+chat/webview/theme-vscode.css    the chat's colour and font variables, taken from the VS Code theme
+chat-ui/                         the chat UI package for web apps: package.json, theme-plain.css, README; built to chat-ui/dist
 src/chat/                        chat pieces the window uses: local slash commands, sign-in (claudeLogin.ts), panels
 src/diffReview/                  diff review
 src/services/claudeSetup.ts      finds, installs and updates Claude Code

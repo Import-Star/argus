@@ -1,4 +1,5 @@
 import type { ComponentChildren } from "preact";
+import { features } from "../features";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { runReplyAction, useReplyActions } from "../extensions";
 import { highlightCode, languageFor } from "../highlight";
@@ -11,7 +12,7 @@ import { buildItems, displayPath, MAX_OUTPUT, messageUuid, searchText, textOnlyR
 import { clearMatches, fillComposer, findMatches, paintMatches, revealMatch } from "../transcriptSearch";
 import { HtmlWidget } from "./HtmlWidget";
 import { Icon } from "./Icon";
-import { PermissionCard } from "./PermissionCard";
+import { PermissionCard, ThreadPromptCard } from "./PermissionCard";
 import { TranscriptSearch } from "./TranscriptSearch";
 import { WorkflowCard } from "./WorkflowCard";
 import "./transcript.css";
@@ -466,20 +467,23 @@ export function Row({ item, sessionId, cwd, forceOpen }: { item: Item; sessionId
 
 function RowActions({ item, sessionId, rewindable, first }: { item: Item; sessionId: string; rewindable: boolean; first: boolean }) {
   const uuid = messageUuid(item);
-  if (!uuid || first) {
+  const on = features();
+  if (!uuid || first || !(on.fork || (on.rewind && rewindable && item.kind === "user"))) {
     return null;
   }
   const text = item.kind === "user" ? item.text : undefined;
   return (
     <div class="tr-actions" role="group" aria-label="Message actions">
-      {text !== undefined && rewindable && (
+      {text !== undefined && rewindable && features().rewind && (
         <button type="button" aria-label="Rewind to here" title="Rewind to here" onClick={() => post({ type: "rewind", sessionId, userMessageId: uuid, text })}>
           <Icon d={REWIND} />
         </button>
       )}
-      <button type="button" aria-label="Fork from here" title="Fork from here" onClick={() => post({ type: "fork", sessionId, messageId: uuid, before: text !== undefined, draft: text })}>
-        <Icon d={FORK} />
-      </button>
+      {features().fork && (
+        <button type="button" aria-label="Fork from here" title="Fork from here" onClick={() => post({ type: "fork", sessionId, messageId: uuid, before: text !== undefined, draft: text })}>
+          <Icon d={FORK} />
+        </button>
+      )}
     </div>
   );
 }
@@ -503,9 +507,13 @@ function findItem(scroller: HTMLElement, id: string): HTMLElement | null {
 
 const selectShowTurnUsage = (state: State) => state.showTurnUsage;
 
+// A thread shown beside its conversation shows its own prompt there, so the conversation leaves its card out.
+const selectBeside = (state: State) => (state.view === "single" ? state.sessionIds[1] : undefined);
+
 export function Transcript({ sessionId, compact }: { sessionId: string; compact?: boolean }) {
   const session = useSession(sessionId);
   const showTurnUsage = useStore(selectShowTurnUsage);
+  const besideId = useStore(selectBeside);
   const items = useMemo(() => {
     const built = buildItems(session.messages);
     return showTurnUsage ? built : built.filter((item) => item.kind !== "usage");
@@ -753,6 +761,11 @@ export function Transcript({ sessionId, compact }: { sessionId: string; compact?
           {session.permissions.map((request) => (
             <PermissionCard key={request.id} sessionId={sessionId} request={request} compact={compact} />
           ))}
+          {session.threadPrompts
+            .filter((prompt) => prompt.threadId !== besideId)
+            .map((prompt) => (
+              <ThreadPromptCard key={prompt.request.id} conversationId={sessionId} prompt={prompt} compact={compact} />
+            ))}
           {working && session.meta && <WorkingLine since={session.meta.statusSince} tokens={tokens} generic={toolRunning || document.body.classList.contains("vscode-using-screen-reader")} compact={compact} />}
         </div>
       </div>

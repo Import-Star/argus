@@ -34,6 +34,11 @@ export function isArchivedManually(record: SessionRecord, archivedAt: number | u
   return (archivedAt ?? -1) > (record.lastPromptAt ?? 0);
 }
 
+// argus.sessions.retentionDays only removes archived sessions, counted from when they were archived.
+export function isArchiveExpired(record: SessionRecord, archivedAt: number | undefined, cutoff: number): boolean {
+  return archivedAt !== undefined && archivedAt < cutoff && isArchivedManually(record, archivedAt);
+}
+
 // Claude Code fires no hook on Esc, so a turn that never reached Stop shows as "working" in our record. Once the
 // registry has gone idle after our last update, or the process is gone, that turn was cut short.
 export function isInterrupted(record: SessionRecord, registry: RegistryEntry | undefined): boolean {

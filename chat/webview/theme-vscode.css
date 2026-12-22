@@ -1,0 +1,45 @@
+/* The chat's colours and fonts, taken from the VS Code theme. Another host sets the same variables from its own
+   theme instead (see chat-ui/README.md). */
+:root {
+  --bg: var(--vscode-editor-background);
+  --panel: var(--vscode-sideBar-background, var(--vscode-editor-background));
+  --row: var(--vscode-editorWidget-background);
+  --row-hover: var(--vscode-list-hoverBackground);
+  --input: var(--vscode-input-background, var(--row));
+  --border: var(--vscode-widget-border, var(--vscode-panel-border, rgba(128, 128, 128, 0.35)));
+  --text: var(--vscode-foreground);
+  --strong: var(--vscode-editor-foreground, var(--vscode-foreground));
+  --muted: var(--vscode-descriptionForeground);
+  --dim: var(--vscode-disabledForeground, var(--vscode-descriptionForeground));
+  --accent: var(--vscode-focusBorder, #0078d4);
+  --accent-text: var(--vscode-textLink-foreground, var(--accent));
+  --accent-fill: var(--vscode-button-background, var(--accent));
+  --accent-hover: var(--vscode-button-hoverBackground, var(--accent-fill));
+  --on-accent: var(--vscode-button-foreground, #fff);
+  --green: var(--vscode-charts-green, #7fb77e);
+  --blue: var(--vscode-charts-blue, #6ea8e0);
+  --amber: var(--vscode-charts-yellow, #e0b35a);
+  --danger: var(--vscode-errorForeground, #f14c4c);
+  --add-bg: var(--vscode-diffEditor-insertedLineBackground, rgba(127, 183, 126, 0.12));
+  --del-bg: var(--vscode-diffEditor-removedLineBackground, rgba(244, 135, 113, 0.12));
+  --mono: var(--vscode-editor-font-family, "SF Mono", Menlo, monospace);
+  --font: var(--vscode-font-family, -apple-system, "Segoe UI", sans-serif);
+  --font-size: var(--vscode-font-size, 13px);
+  --focus: var(--vscode-focusBorder, var(--accent));
+  --success: var(--vscode-testing-iconPassed, #3fb950);
+  --code-bg: var(--vscode-textPreformat-background, #7f7f7f26);
+  --code-fg: var(--vscode-textPreformat-foreground, var(--text));
+  --menu-bg: var(--vscode-dropdown-background, var(--bg));
+  --menu-fg: var(--vscode-dropdown-foreground, var(--text));
+  --popup-bg: var(--vscode-quickInput-background, var(--row));
+  --find-match: var(--vscode-editor-findMatchHighlightBackground, rgba(224, 179, 90, 0.35));
+  --find-current: var(--vscode-editor-findMatchBackground, rgba(217, 119, 87, 0.7));
+}
+
+body.vscode-high-contrast {
+  --accent: var(--vscode-contrastActiveBorder, var(--vscode-focusBorder));
+  --accent-fill: var(--accent);
+  --accent-hover: var(--accent);
+  --on-accent: var(--vscode-editor-background);
+  --border: var(--vscode-contrastBorder);
+}

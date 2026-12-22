@@ -41,6 +41,12 @@ await sandbox.run(async ({ userData }) => {
   };
   const probeHas = (text) => waitFor(() => probe().some((line) => line.includes(text)), `the extension was never told "${text}"; probe log:\n${probe().join("\n")}`);
   const screen = () => win.locator(".terminal-pane:not(.hidden) .xterm-rows").innerText();
+  // The screen without line breaks and spaces: a long prompt wraps what is typed after it onto the next row.
+  const unwrapped = async () => (await screen()).replace(/\s+/g, "");
+  // Wait for the prompt, not just the banner: PowerShell prints its banner well before it reads input, and on a busy
+  // machine keys typed in between can be lost.
+  const prompt = process.platform === "win32" ? /PS\S*>$/ : /\S/;
+  const promptShown = (message) => waitFor(async () => prompt.test(await unwrapped()), message, 45000);
   const tabs = () => win.locator(".terminal-tab");
   const panel = win.locator("[data-terminal-panel]");
   const panelOpen = () => panel.isVisible().catch(() => false);
@@ -68,13 +74,10 @@ await sandbox.run(async ({ userData }) => {
   await win.locator(".terminal-pane:not(.hidden) .xterm").waitFor({ timeout: 20000 });
   await probeHas("probe: terminal open Terminal");
   await probeHas("probe: terminal active Terminal");
-  // Wait for the prompt, not just the banner: PowerShell prints its banner well before it reads input, and on a busy
-  // machine keys typed in between can be lost.
-  const prompt = process.platform === "win32" ? /PS [^\n]*>\s*$/m : /\S/;
-  await waitFor(async () => prompt.test(await screen()), "the shell never showed a prompt", 45000);
+  await promptShown("the shell never showed a prompt");
   await typeLine("echo argus-marker-4242");
   // The typed line and the command's output: two occurrences once it has run.
-  await waitFor(async () => ((await screen()).match(/argus-marker-4242/g) ?? []).length >= 2, `no echo output; screen:\n${await screen()}`, 30000);
+  await waitFor(async () => ((await unwrapped()).match(/argus-marker-4242/g) ?? []).length >= 2, `no echo output; screen:\n${await screen()}`, 30000);
   await probeHas("probe: terminal state Terminal interacted=true");
   const first = pids()[0];
   assert.ok(first && alive(first.pid), "the shell process is running");
@@ -104,7 +107,7 @@ await sandbox.run(async ({ userData }) => {
   // 1c. A second terminal from the + button: the list has two, the new one is in front, the first keeps its output.
   await win.locator("[data-terminal-action=new]").click();
   await waitFor(async () => (await tabs().count()) === 2, "the + button did not add a terminal");
-  await waitFor(async () => (await screen()).trim().length > 0, "the second shell printed nothing");
+  await promptShown("the second shell never showed a prompt");
   assert.ok(!(await screen()).includes("argus-marker-4242"), "the new terminal shows the first one's screen");
   await tabs().first().click();
   await waitFor(async () => (await screen()).includes("argus-marker-4242"), "switching back to the first terminal lost its screen");
@@ -152,7 +155,7 @@ await sandbox.run(async ({ userData }) => {
   await runPalette("New Terminal");
   await panel.waitFor({ state: "visible", timeout: 20000 });
   await win.locator(".terminal-pane:not(.hidden) .xterm").waitFor({ timeout: 20000 });
-  await waitFor(async () => (await screen()).trim().length > 0, "the second shell printed nothing");
+  await promptShown("the second shell never showed a prompt");
   await typeLine("exit 3");
   await waitFor(async () => (await screen()).includes("Process exited with code 3"), `no exit notice; screen:\n${await screen()}`);
   assert.equal(await tabs().count(), 1, "the failed terminal keeps its entry");
@@ -161,7 +164,7 @@ await sandbox.run(async ({ userData }) => {
   await tabs().first().waitFor({ state: "detached", timeout: 5000 });
   await runPalette("New Terminal");
   await win.locator(".terminal-pane:not(.hidden) .xterm").waitFor({ timeout: 20000 });
-  await waitFor(async () => (await screen()).trim().length > 0, "the third shell printed nothing");
+  await promptShown("the third shell never showed a prompt");
   await typeLine("exit 0");
   await tabs().first().waitFor({ state: "detached", timeout: 10000 });
   await probeHas("probe: terminal close Terminal exit={\"code\":0,\"reason\":2}");
@@ -170,7 +173,7 @@ await sandbox.run(async ({ userData }) => {
   // 4. Ctrl+W in a terminal goes to the shell (it deletes a word), not to the editor tab strip.
   await runPalette("New Terminal");
   await win.locator(".terminal-pane:not(.hidden) .xterm").waitFor({ timeout: 20000 });
-  await waitFor(async () => (await screen()).trim().length > 0, "the fourth shell printed nothing");
+  await promptShown("the fourth shell never showed a prompt");
   await shortcut(sandbox.app, "W", [mod]);
   await win.waitForTimeout(500);
   assert.equal(await tabs().count(), 1, "Ctrl+W closed a terminal");

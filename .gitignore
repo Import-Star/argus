@@ -3,3 +3,5 @@ out/
 *.vsix
 .claude/
 dist/
+chat-ui/dist/
+chat-ui/LICENSE

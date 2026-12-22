@@ -4,14 +4,17 @@ import * as fs from "fs";
 import * as net from "net";
 import * as path from "path";
 import { isNewerBuild, type BuildStamp } from "../../src/chat/buildOrder";
+import { recordNewestScript } from "../../src/chat/daemonBuild";
 import { daemonPaths } from "../../src/chat/daemonPaths";
 import { DAEMON_PROTOCOL, QUERY_UNSUPPORTED, SESSION_METHODS, encodeFrame, frameReader, type ClientFrame, type DaemonFrame, type HelloResult, type OpenOptions } from "../../src/chat/daemonProtocol";
 import { killProcessTree } from "../../src/chat/processTree";
 import { hasTranscript } from "../host/restore";
 import { BUILD_VERSION } from "../buildVersion";
 import { projectOfSession, readThread } from "../../src/services/argusProjects";
+import { activityMessage, hasEvents, newActivity, pruneSeen, type PrActivity, type PrActivitySeen } from "../../src/services/prActivity";
+import { replaceFileSync } from "../../src/services/paths";
 import { AgentSession } from "./AgentSession";
-import { projectThreads, reportBody, reportMessage, sessionOptions, shouldReport } from "./projects";
+import { projectThreads, reportBody, reportMessage, sessionOptions, shouldReport, threadPromptsFor, withholdsText } from "./projects";
 
 const EXIT_GRACE_MS = 10_000;
 const MAX_LOG_BYTES = 5 * 1024 * 1024;
@@ -200,11 +203,28 @@ function createEntry(options: OpenOptions): Entry {
       checkRestart();
     } else if (message.type === "sdk" && message.message.type === "result") {
       reportBack(entry, "result");
+    } else if (message.type === "permission" || message.type === "permissionResolved") {
+      pushThreadPrompts(sessionId);
     }
   });
   entries.set(sessionId, entry);
   log(`open ${sessionId} cwd=${options.cwd}`);
   return entry;
+}
+
+function threadPrompts(conversationId: string) {
+  const sessions = [...entries.values()].map(({ session }) => ({ sessionId: session.sessionId, title: session.meta.title, pending: session.pendingRequests() }));
+  return threadPromptsFor(conversationId, sessions, (id) => projectOfSession(id));
+}
+
+// A thread's prompts also show in its project conversation, so the user can answer them there.
+function pushThreadPrompts(threadId: string): void {
+  const membership = projectOfSession(threadId);
+  const target = membership?.role === "thread" ? membership.project.conversationSessionId : undefined;
+  const conversation = target ? entries.get(target) : undefined;
+  if (target && conversation) {
+    forEach(conversation, { event: "message", sessionId: target, message: { type: "threadPrompts", sessionId: target, prompts: threadPrompts(target) } });
+  }
 }
 
 // Runs here because every window with the chat open sees its turns end, so a window would report once each, or never with none.
@@ -267,6 +287,28 @@ function openDetached(options: OpenOptions): AgentSession {
   return entry.session;
 }
 
+// Runs here, not in each window, so a PR synced by two windows is still sent once.
+function prActivity(options: OpenOptions, activity: PrActivity): boolean {
+  let seen: Record<string, PrActivitySeen> = {};
+  try {
+    seen = JSON.parse(fs.readFileSync(paths.prActivity, "utf8")) as Record<string, PrActivitySeen>;
+  } catch {
+    // First run, or a file this build can't read: start again.
+  }
+  const key = `${options.sessionId} ${activity.key}`;
+  const { events, next } = newActivity(seen[key], activity, Date.now());
+  if (hasEvents(events)) {
+    const session = entries.get(options.sessionId)?.session ?? openDetached(closedOptions.get(options.sessionId) ?? options);
+    // Comment authors are people outside the chat, so they count as a sender with permission prompts.
+    session.send(activityMessage(activity, events, withholdsText("default", session.meta.permissionMode)), [], { kind: "task-notification" });
+    log(`pr activity ${activity.key} to ${options.sessionId}: ${events.comments.length} comments${events.conflict ? ", conflict" : ""}`);
+  }
+  const tmp = `${paths.prActivity}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(pruneSeen({ ...seen, [key]: next }, Date.now())));
+  replaceFileSync(tmp, paths.prActivity);
+  return hasEvents(events);
+}
+
 function sessionOf(sessionId: string): AgentSession {
   const entry = entries.get(sessionId);
   if (!entry) {
@@ -287,6 +329,11 @@ async function handle(client: Client, frame: ClientFrame): Promise<unknown> {
         nextScript = frame.script;
         nextExecutable = frame.executable;
         next = offered;
+        try {
+          recordNewestScript(paths.newest, { ...offered, script: frame.script, executable: frame.executable });
+        } catch (error) {
+          log(`couldn't record the newest script: ${error instanceof Error ? error.message : String(error)}`);
+        }
         setImmediate(checkRestart);
       }
       if (frame.restart && isNewerBuild(offered, own)) {
@@ -306,7 +353,7 @@ async function handle(client: Client, frame: ClientFrame): Promise<unknown> {
       clearTimeout(entry.idleTimer);
       const state = entry.session.state();
       entry.lastState = JSON.stringify(state);
-      return state;
+      return { ...state, threadPrompts: threadPrompts(frame.options.sessionId) };
     }
     case "detach":
       unsubscribe(client, frame.sessionId);
@@ -356,6 +403,8 @@ async function handle(client: Client, frame: ClientFrame): Promise<unknown> {
       return [...entries.keys()];
     case "busy":
       return [...entries.values()].filter((entry) => !entry.session.stoppable).map((entry) => entry.session.sessionId);
+    case "prActivity":
+      return prActivity(frame.options, frame.activity);
     default:
       throw new Error(`Unknown op ${String((frame as { op?: unknown }).op)}`);
   }
@@ -448,6 +497,12 @@ export async function startDaemon(): Promise<void> {
     }
     fs.writeFileSync(paths.info, JSON.stringify({ pid: process.pid, token, build, protocol: DAEMON_PROTOCOL, executable: process.execPath, electron: Boolean(process.versions.electron) }), { mode: 0o600 });
     log(`listening pid=${process.pid} build=${build}`);
+    try {
+      // Electron isn't recorded: every window has its own, and this one's may be replaced by an update.
+      recordNewestScript(paths.newest, { ...own, script: __filename, executable: process.versions.electron ? undefined : process.execPath });
+    } catch (error) {
+      log(`couldn't record the newest script: ${error instanceof Error ? error.message : String(error)}`);
+    }
     checkExit();
   });
 }

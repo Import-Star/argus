@@ -2,6 +2,46 @@
 
 First public release.
 
+## 0.31.0
+
+### Highlights
+
+- **Answer a thread's prompts from the project conversation.** When a project thread waits on a permission prompt,
+  a question or a plan approval, the conversation shows it as a card with the same buttons and **Open thread**.
+  Answer it in either place and it clears in both.
+
+  ![A thread's Run a command? card in the project conversation, with Allow once, Always allow and Deny](media/whats-new/0.31.0-thread-prompts.png)
+
+- **Chats hear about new comments on their PRs.** Turn on `argus.chat.prActivity` and Argus sends new PR comments
+  and merge conflicts to the chat that opened or linked the PR, so it can act on them.
+- **Old sessions stay unless you archive them.** `argus.sessions.retentionDays` now only deletes archived sessions,
+  counting from when you archived them.
+
+### Changes
+
+- Add `argus.chat.prActivity` (off by default): when a PR sync finds new comments or a new merge conflict on an open PR, Argus sends them to the Argus chat that opened or linked the PR, reopening it in the background if it was closed. Comments from bots and your own `gh` account are left out, comment text is marked as untrusted, and a chat that bypasses permission prompts gets only the number of new comments and their links. Each event is sent once.
+- A project thread waiting on a permission prompt, question or plan approval now shows it as a card in the project conversation, with the same buttons as the thread and **Open thread**. Only your click answers it, and answering in either place clears it in both. No notification pops up for it while the conversation is on screen.
+- Stop listing every finished project thread you haven't opened under **Waiting on you** in the project sidebar and Overview. Only threads waiting on a permission, a question or an interrupted turn go there now; a finished one shows under Ready for review, Idle or Resolved, as its report already went to the project conversation.
+- `argus.sessions.retentionDays` now only deletes archived sessions, counting from when they were archived. Closed sessions that aren't archived stay on the board however old they are.
+- Mermaid diagrams in chat replies are drawn with Mermaid 13, which uses new colours and the Arimo font (Arial when Arimo isn't installed).
+
+## 0.30.0
+
+### Highlights
+
+- **The project conversation can set up the project for you.** It can add folders and replace the project's
+  instructions, and shows each change in a Setup recommendations card: untick what you don't want, then press
+  **Update setup**.
+
+  ![The Setup recommendations card with two folders and new instructions to confirm](media/whats-new/0.30.0-setup-recommendations.png)
+
+### Changes
+
+- The project conversation can add folders to the project and replace its instructions with a new `update_setup` tool. Each call shows a Setup recommendations card where you untick what you don't want and press Update setup, in every permission mode.
+- Fix a second line showing inside the chat input box while it has focus.
+- Fix Argus chat restarting over and over, dropping every chat, when VS Code and the Argus desktop app have different versions of Argus open at once. The older one now starts the newer chat background process and asks for a reload.
+- Fix new chats always starting at the top-level effort from Claude Code's settings (e.g. xhigh). They now use the effort saved for that model, or let Claude Code pick when the model has none saved.
+
 ## 0.29.0
 
 ### Highlights

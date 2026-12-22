@@ -325,6 +325,26 @@ async function questionSteps(page) {
 }
 
 const SESSION_ID = "11111111-0000-4000-8000-000000000001";
+
+async function threadPromptSteps(page) {
+  const posted = (type) => page.evaluate((wanted) => window.__posted.filter((message) => message.type === wanted).at(-1), type);
+  const bash = page.locator(".thread-prompt", { hasText: "Migrate payment client to v3" });
+  await bash.getByRole("button", { name: "Allow once" }).click();
+  const allowed = await posted("permission");
+  if (allowed?.sessionId !== "t2" || allowed.id !== "tp-bash" || allowed.decision?.behavior !== "allow") throw new Error(`unexpected thread answer: ${JSON.stringify(allowed)}`);
+  await page.locator(".thread-prompt", { hasText: "Draft release notes" }).getByRole("button", { name: "Approve, ask before edits" }).click();
+  const mode = await posted("setPermissionMode");
+  if (mode?.sessionId !== "t5" || mode.mode !== "default") throw new Error(`unexpected plan approval: ${JSON.stringify(mode)}`);
+  await bash.getByRole("button", { name: "Open thread" }).click();
+  const beside = await posted("showBeside");
+  if (beside?.sessionId !== SESSION_ID || beside.threadId !== "t2") throw new Error(`unexpected open thread: ${JSON.stringify(beside)}`);
+  await page.evaluate((ids) => window.__harness.play([{ type: "layout", view: "single", sessionIds: ids }]), [SESSION_ID, "t2"]);
+  await page.locator(".chat-beside").waitFor();
+  if ((await page.locator(".chat-main .thread-prompt").count()) !== 2) throw new Error("the card of the thread shown beside should be left out");
+  await page.evaluate((ids) => window.__harness.play([{ type: "layout", view: "single", sessionIds: ids }]), [SESSION_ID]);
+}
+
+
 const panelMessage = (name) => ({ type: "panel", sessionId: SESSION_ID, panel: fixture("panels").panels[name] });
 const panelBase = (name) => () => [...fixture("panels").base, panelMessage(name)];
 
@@ -453,7 +473,7 @@ const SCREENS = [
   { name: "chat", ...CHAT_PAGE, expect: { todos: ".tr-todos", diffCard: ".tr-diff", agent: ".tr-row strong", streaming: ".tr-cursor", cache: ".det-row[title=\"Prompt cache expires if idle\"]", effort: ".cmp-effort .on", details: ".det-section", agentsChip: ".hdr-agents", agentDots: ".hdr-agent-dots .hdr-dot" } },
   { name: "chat-narrow", ...CHAT_PAGE, width: 900, fixture: "chat", expect: { agentsChip: ".hdr-agents", header: ".chat-header" } },
   { name: "permission", ...CHAT_PAGE, steps: permissionSteps, expect: { permission: ".perm-card", command: ".perm-code", actions: ".perm-actions button" } },
-  { name: "setup", ...CHAT_PAGE, steps: setupSteps, expect: { card: '.perm-card[aria-label="Setup recommendations"]', items: ".setup-item", text: ".perm-code" } },
+  { name: "setup", ...CHAT_PAGE, steps: setupSteps, whatsNew: { file: "0.30.0-setup-recommendations.png", clip: (page) => [page.locator('.perm-card[aria-label="Setup recommendations"]')] }, expect: { card: '.perm-card[aria-label="Setup recommendations"]', items: ".setup-item", text: ".perm-code" } },
   { name: "chat-hc", ...CHAT_PAGE, theme: "hc", fixture: "chat", expect: { effort: ".cmp-effort .on", details: ".det-section" } },
   { name: "permission-hc", ...CHAT_PAGE, theme: "hc", fixture: "permission", steps: permissionSteps, expect: { permission: ".perm-card" } },
   { name: "question", ...CHAT_PAGE, steps: questionSteps, expect: { card: ".perm-card.question", answered: ".q-row", options: ".q-option", recommended: ".q-badge", receipt: ".tr-answer-list dd" } },
@@ -473,6 +493,7 @@ const SCREENS = [
   { name: "details", ...CHAT_PAGE, steps: detailsSteps, whatsNew: { file: "0.20.0-compose.png", clip: (page) => [page.locator(".det-section", { hasText: "Docker Compose" })] }, expect: { limits: ".det-limit", warn: ".det-meter.warn", background: ".det-bg", output: ".det-bg-output", stop: ".det-bg-actions button[aria-label^=Stop]", finished: '.det-bg svg[aria-label="done"]', branch: ".det-bg-branch", report: '.det-bg-actions button[aria-label^="Show report"]' } },
   { name: "details-background", ...CHAT_PAGE, fixture: "details", steps: detailsSteps, whatsNew: { file: "0.27.0-background-agents.png", clip: (page) => [page.locator(".det-section", { hasText: "Background" })] }, expect: { background: ".det-bg" } },
   { name: "overview", ...CHAT_PAGE, fixture: "overview", messages: () => [...fixture("chat").messages, ...fixture("overview").messages], steps: overviewSteps, expect: { switcher: ".hdr-title .det-pick", tabs: ".ov-tabs [role=tab]", groups: ".ov-bar ~ .det .det-section", rows: ".ov-row", chips: ".ov-chips .det-chip", resolve: ".ov-row .det-diff" } },
+  { name: "thread-prompts", ...CHAT_PAGE, height: 1500, fixture: "overview", messages: () => [...fixture("chat").messages, ...fixture("overview").messages, ...fixture("thread-prompts").messages], steps: threadPromptSteps, whatsNew: { file: "0.31.0-thread-prompts.png", clip: (page) => [page.locator(".thread-prompt").first()] }, expect: { cards: ".thread-prompt", command: ".thread-prompt .perm-code", question: ".thread-prompt .perm-card.question", plan: ".thread-prompt .perm-plan" } },
   { name: "overview-light", ...CHAT_PAGE, theme: "light", messages: () => [...fixture("chat").messages, ...fixture("overview").messages], fixture: "overview", expect: { rows: ".ov-row" } },
   { name: "overview-thread", ...CHAT_PAGE, width: 1700, fixture: "overview", messages: () => [...fixture("chat").messages, ...fixture("overview").messages, ...fixture("overview-thread").messages], whatsNew: { file: "0.28.0-projects.png", clip: (page) => [page.locator("body")] }, expect: { thread: ".chat-beside", head: ".beside-head .hdr-pill", reply: ".chat-beside .tr-text", composer: ".chat-beside .chat-composer", shown: ".ov-row.ov-shown" } },
   { name: "history", ...CHAT_PAGE, steps: historySteps, expect: { actions: ".tr-actions", usage: ".tr-usage", user: ".tr-user" } },
@@ -517,6 +538,9 @@ const SCREENS = [
   { name: "search-center", ...CENTER_PAGE, tab: "sessions", messages: () => fixture("board").messages, steps: argusSearchSteps, expect: { box: ".argus-search-box", rows: ".argus-search-row" } },
   { name: "search-light", ...CHAT_PAGE, theme: "light", fixture: "chat", steps: argusSearchSteps, expect: { box: ".argus-search-box" } },
   { name: "code-colors", ...CHAT_PAGE, fixture: "code-theme", messages: withCodeColors(MOCHA), whatsNew: { file: "0.28.0-theme-colors.png", clip: (page) => [page.locator(".tr-diff"), page.locator(".code-block")] }, expect: { block: ".code-block pre .hljs-keyword", diff: ".tr-diff" } },
+  // The chat UI package in a plain web page, with the features that need a local Claude Code turned off.
+  { name: "chat-ui", html: "chat-ui.html", fixture: "chat", lib: true, expect: { reply: ".tr-text", composer: ".chat-composer", details: ".det-section" }, absent: { askAside: ".hdr-end button[aria-label=\"Ask aside\"]", review: "button[aria-label=\"Review changes\"]", archive: "button[aria-label=\"Archive\"]", rename: ".hdr-rename", addFile: "button[aria-label=\"Add file\"]", mode: "select[aria-label=\"Permission mode\"]", fork: "button[aria-label=\"Fork from here\"]" } },
+  { name: "chat-ui-mermaid", html: "chat-ui.html", fixture: "mermaid", lib: true, steps: mermaidSteps, expect: { diagrams: ".mermaid-diagram:not([hidden]) svg", toggle: ".mermaid-toggle:not([hidden])", error: ".mermaid-error:not([hidden])" } },
   { name: "code-colors-light-default", ...CHAT_PAGE, theme: "light", fixture: "code-theme", messages: withCodeColors(null), expect: { block: ".code-block pre .hljs-keyword", diff: ".tr-diff" } }
 ];
 
@@ -531,6 +555,15 @@ async function shoot(browser, screen, errors) {
   const tab = screen.tab;
   await page.addInitScript(`window.__SNAPSHOT_NOW = ${NOW};${tab ? `window.__argusTabs = ${JSON.stringify(TABS)}; window.__argusActive = ${JSON.stringify(tab)};` : ""}`);
   await page.goto(pathToFileURL(path.join(root, "scripts", "snapshots", screen.html)).href);
+  if (screen.lib) {
+    // file:// pages can't import modules, so the built package goes in inline.
+    const lib = readFileSync(path.join(root, "chat-ui", "dist", "index.js"), "utf8").replace(/^\/\/# sourceMappingURL=.*$/m, "");
+    const off = Object.fromEntries(["rewind", "fork", "shell", "fileMentions", "agentMentions", "slashCommands", "review", "aside", "rename", "archive", "addAgent", "permissionModes", "modelPicker"].map((key) => [key, false]));
+    await page.addScriptTag({ type: "module", content: `${lib}
+const api = acquireVsCodeApi();
+const chat = mountChat(document.getElementById("root"), { host: { post: (message) => api.postMessage(message) }, features: ${JSON.stringify(off)}, mermaidUrl: ${JSON.stringify(pathToFileURL(path.join(root, "chat-ui", "dist", "mermaid.js")).href)} });
+window.addEventListener("message", (event) => chat.receive(event.data));` });
+  }
   const data = tab ? undefined : fixture(screen.fixture ?? screen.name);
   if (tab) {
     const mark = readFileSync(path.join(root, "media", "logo-mono.svg"), "utf8").replace(/<title>.*?<\/title>/s, "").replace('width="24" height="24"', 'width="16" height="16"');
@@ -554,6 +587,9 @@ async function shoot(browser, screen, errors) {
   for (const [label, selector] of Object.entries(screen.expect)) {
     counts[label] = await page.locator(selector).count();
     if (counts[label] === 0) fail(`missing ${label} (${selector})`);
+  }
+  for (const [label, selector] of Object.entries(screen.absent ?? {})) {
+    if ((await page.locator(selector).count()) > 0) fail(`${label} should be hidden (${selector})`);
   }
   const loading = await page.evaluate(() => /Loading/.test(document.body.innerText));
   if (loading) fail("a loading placeholder is visible");

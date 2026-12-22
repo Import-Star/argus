@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "preact/hooks";
+import { features } from "../features";
 import type { ChatGroup, ChatStatus, ProjectOverview, SDKMessage } from "../../../src/chat/protocol";
 import { SESSION_COLORS } from "../../../src/chat/pickers";
 import { post, setUi, useSession, useStore, type State } from "../store";
@@ -184,9 +185,9 @@ export function Header({ sessionId }: { sessionId: string }) {
         ) : (
           <>
             <span title={title}>{title}</span>
-            <button type="button" class="ghost hdr-icon hdr-rename" aria-label="Rename chat" title="Rename chat" onClick={() => post({ type: "rename", sessionId })}>
+            {features().rename && <button type="button" class="ghost hdr-icon hdr-rename" aria-label="Rename chat" title="Rename chat" onClick={() => post({ type: "rename", sessionId })}>
               <Icon d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" />
-            </button>
+            </button>}
           </>
         )}
       </div>
@@ -234,8 +235,8 @@ export function Header({ sessionId }: { sessionId: string }) {
         </button>
       )}
       <div class="hdr-end">
-        <SideQuestion sessionId={sessionId} />
-        <button
+        {features().aside && <SideQuestion sessionId={sessionId} />}
+        {features().review && <button
           type="button"
           class="ghost hdr-icon"
           aria-pressed={reviewing}
@@ -244,11 +245,11 @@ export function Header({ sessionId }: { sessionId: string }) {
           onClick={() => setUi(sessionId, { side: reviewing ? "details" : "review" })}
         >
           <Icon d="M6 3v12M18 9v12M6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM18 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM6 9h6l-2-2M18 15h-6l2 2" />
-        </button>
-        <AddAgent exclude={group ? group.members.map((member) => member.sessionId) : [sessionId]} newFrom={sessionId} />
-        <button type="button" class="ghost hdr-icon" aria-label="Archive" title="Archive: like archiving its board card" onClick={() => post({ type: "archive", sessionId })}>
+        </button>}
+        {features().addAgent && <AddAgent exclude={group ? group.members.map((member) => member.sessionId) : [sessionId]} newFrom={sessionId} />}
+        {features().archive && <button type="button" class="ghost hdr-icon" aria-label="Archive" title="Archive: like archiving its board card" onClick={() => post({ type: "archive", sessionId })}>
           <Icon d="M3 7h18M5 7v12h14V7M9 11h6M4 4h16v3H4z" />
-        </button>
+        </button>}
       </div>
     </header>
   );

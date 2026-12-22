@@ -25,6 +25,8 @@ glance, know which ones are waiting on you, and work with them in Argus's own ch
   or finishes, with a button straight to it.
 - **PRs and worktrees**: each card shows the PRs and git worktrees the session made, including PRs its sub-agents
   and workflow agents open, even when the `gh pr create` output was cut before the URL.
+- **[PR comments and conflicts](features/chat.md#pr-comments-and-conflicts)**: optionally tell the chat that owns a PR
+  when it gets new comments or a merge conflict.
 - **[Plan usage](features/usage-and-keep-awake.md)**: your Claude plan usage in the status bar.
 - **[Argus Desktop](desktop.md)**: the same board, chat and plugins as a standalone app for Windows, macOS and Linux, without VS Code.
 - **[Plugins](plugins/index.md)**: install official plugins, such as Memory, from the Plugins tab, or add your own Control Center tabs, card chips, archive steps and chat extensions.

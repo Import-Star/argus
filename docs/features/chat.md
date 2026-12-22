@@ -103,6 +103,35 @@ A workflow, or the chat's background agents, opens in a side pane with each phas
 for its task, result and latest output. **Open conversation** shows the agent's whole conversation (prompt, replies,
 tool calls and their output) the way the chat shows its own, and refreshes while the agent runs.
 
+## PR comments and conflicts
+
+Turn on `argus.chat.prActivity` (off by default) to have Argus tell a chat when its PR gets new comments or a merge
+conflict. It covers open PRs that an Argus chat opened or linked (the PRs on its card), in chats that aren't
+archived. Argus asks for a PR's comments only when the PR sync (`argus.sessions.prRefreshMinutes`) sees that the PR
+changed or its merge state moved, so the extra `gh` calls are few.
+
+- **What counts.** Conversation comments, review summaries and inline review comments. Comments from bots and from
+  the account `gh` is logged in as are left out. A conflict is sent when the PR goes from mergeable to conflicting;
+  if new commits fix it and it conflicts again, that is sent too.
+- **One message per PR per sync**, holding the conflict and every new comment with its author and link.
+- **Each event once.** The chat background process records what it sent in `~/.claude/argus/pr-activity.json`, so
+  another sync, a second window or a reload doesn't send it again. The first sync after you turn the setting on, or
+  after a PR is linked, only records what is already there.
+- **Busy or closed chats.** A chat that is working gets the message when its turn ends. A closed chat is reopened in
+  the background, like a project thread, and stops again after `argus.chat.backgroundIdleMinutes`. A chat that's
+  open in another Claude process, such as a terminal, is skipped until it closes.
+- **Argus only passes the news on.** The message doesn't ask the chat to fix or reply. What it does is up to your
+  instructions: CLAUDE.md, project instructions and so on.
+
+Anyone can comment on a public repo, so comment text is untrusted. Argus puts it between markers with a random tag a
+comment can't guess, and says in the message that the text is data, not instructions. A chat that runs without
+permission prompts (bypass permissions) never gets comment text: its message has the number of new comments and a
+link to each, and the conflict notice as usual. This is the same rule that holds back a prompting thread's report
+from a bypass project conversation.
+
+Only chats that ran in Argus since this feature arrived are known to be Argus chats: Argus marks a session when its
+chat starts. Sessions from a terminal never get these messages.
+
 ## Background chats
 
 A chat whose tab you close keeps running until it has been idle for `argus.chat.backgroundIdleMinutes` (default
@@ -120,7 +149,8 @@ Windows talk to the process over a local socket only: `~/.claude/argus/chat.sock
 Windows. Each connection must send a random token from `~/.claude/argus/chat-daemon.json`, which only your user can
 read. The process exits about 10 seconds after its last chat stops and no window is connected. After an Argus
 update, the old process keeps its chats running until they are all idle, then exits. Windows reconnect to the new
-one and resume their chats. Until then the Sessions tab shows a notice that chats are still on the older version,
+one and resume their chats. When two versions of Argus are open at once, such as VS Code and the desktop app, a
+window on the older one starts the newer process rather than its own, then asks you to reload it. Until then the Sessions tab shows a notice that chats are still on the older version,
 with **Restart Chats Now** to switch at once. If the update changed how windows talk to the process, a window can't
 use the old one, so Argus chat waits and shows a warning with **Restart Now**; the Sessions tab shows the same notice,
 which stays after the warning is gone. **Restart Chats Now** asks first, while the warning's **Restart Now** restarts

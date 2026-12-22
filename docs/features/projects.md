@@ -57,6 +57,14 @@ It is a local copy of Claude Code's cloud Projects, so a chat on this machine ca
   doesn't report, and doesn't cancel a report the conversation is owed. If the conversation has been closed, Argus reopens it in the background to receive the report, so it
   works with no window open. The transcript shows a report as one line, `Report from thread "<title>"`.
   The report carries the thread's own permission class. A conversation that bypasses permissions gets a short note instead when the thread doesn't, because the SDK would hold the report with no way to release it; use `list_threads` to read the thread's last message. A thread you stop reports that it was stopped.
+- A thread waiting on a permission prompt, a question or a plan approval also shows it as a card in the project
+  conversation, under the thread's name, with the buttons the thread itself shows: **Allow once**, **Always allow** and
+  **Deny**, the question's choices, or the plan with **Approve, accept edits**, **Approve, ask before edits** and
+  **Keep planning**. Only your click answers it: the conversation's Claude has no tool that can. Answering in either
+  place removes the card from both, and answering a prompt that has gone (the thread stopped or Argus restarted)
+  does nothing. Several waiting threads show one card each, oldest first. **Open thread** opens the thread beside the
+  conversation; while it is there, its prompt shows only in the thread. `list_threads` shows such a thread as waiting
+  on you, and the conversation's Claude is told to say so rather than report it as working.
 - **Worktree per thread** (a switch in the conversation's **Settings** tab, `worktrees` in `project.json`, off by default):
   `start_thread` first runs `git worktree add` in the thread's folder, on a new `argus/<title>` branch from its current
   commit at `<folder>/.claude/worktrees/<title>`, and starts the thread there. A repeated title, or two threads started at once with the same title, gets a number. Argus
@@ -75,6 +83,7 @@ It is a local copy of Claude Code's cloud Projects, so a chat on this machine ca
   next activity.
 - Notifications: a project thread that starts waiting on you uses the same `argus.notifications` setting and
   notification as any session, with a button that opens it, when the thread's folder is in the window's session scope.
+  No popup shows for a thread's prompt while its project conversation is in front of you, because the card is there.
 - **Argus: Move Chats to Project…** makes chats that started before the project its threads. Run it from the command palette, a session's right-click menu in the sidebar, or **Move to project…** on the Sessions board's bulk bar when cards are selected. A moved chat gets the project setup the next time its process starts: an idle Argus chat restarts at once; a busy one, or one open in another window, when its Claude process next starts or you type `/restart` in it. A chat in another project leaves that project. Argus refuses project conversations and chats running in another Claude Code process, such as a terminal, until you close them there. The notification offers **Ask for Summaries**, which has the project conversation ask each moved chat with `message_thread` what it was working on, what's done and what's left.
 - A fork of a project chat stays in the project. A chat that isn't in a project behaves as before.
 
@@ -102,7 +111,7 @@ The project conversation's side pane is an **Overview** with four tabs; **Thread
 
 - **Threads**: every thread grouped by state, with a count per group:
   - **Ready for review**: an open PR is linked and nothing else needs you.
-  - **Waiting on you**: a permission, a question, an unread finished reply or an interrupted chat. The row says which.
+  - **Waiting on you**: a permission, a question or an interrupted chat. The row says which. A finished thread you haven't opened goes under Ready for review, Idle or Resolved, because its report already went to the conversation.
   - **Working**, **Idle**, and **Resolved** (archived on the board, or idle for more than a week; **resolve** archives a chat, **unarchive** brings it back).
 
   A row shows the title, what it is waiting on or its last message, the folder or worktree, its PRs with their state, and its age. A chat that has no session record yet isn't listed. With no threads it says Claude starts them when you hand it work.

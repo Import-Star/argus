@@ -98,7 +98,8 @@ describe("webview protocol", () => {
   fs.writeFileSync(path.join(secret, "key.txt"), "private");
   const entry: PanelEntry = { html: "<html><head></head><body>hi</body></html>", seq: 2, roots: [media] };
   const lookup = { panel: (id: string) => (id === "panel-1" ? entry : undefined), theme: () => "light" as const };
-  const url = (file: string) => `argus-webview://panel-1/file/${encodeURIComponent(file.replace(/\\/g, "/")).replace(/%2F/g, "/")}`;
+  // /file plus the file's URI path, as toWebviewUri builds it: that path starts with one slash on every system.
+  const url = (file: string) => `argus-webview://panel-1/file/${encodeURIComponent(file.replace(/\\/g, "/").replace(/^\//, "")).replace(/%2F/g, "/")}`;
 
   it("serves the page with the start-up script", () => {
     const served = serveWebviewRequest("argus-webview://panel-1/?seq=2", lookup);
@@ -118,7 +119,7 @@ describe("webview protocol", () => {
 
   it("refuses files outside the roots, including by .. and a sibling folder with the same prefix", () => {
     assert.equal(serveWebviewRequest(url(path.join(secret, "key.txt")), lookup).status, 403);
-    const climb = `argus-webview://panel-1/file/${encodeURIComponent(media.replace(/\\/g, "/")).replace(/%2F/g, "/")}/../secret/key.txt`;
+    const climb = `${url(media)}/../secret/key.txt`;
     assert.equal(serveWebviewRequest(climb, lookup).status, 403);
     const sibling = `${media}-evil`;
     fs.mkdirSync(sibling, { recursive: true });

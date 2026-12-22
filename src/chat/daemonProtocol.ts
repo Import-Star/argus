@@ -1,7 +1,8 @@
 import { StringDecoder } from "string_decoder";
 import type { SessionCronSummary } from "@anthropic-ai/claude-agent-sdk";
+import type { PrActivity } from "../services/prActivity";
 import type { PanelKind } from "./panels";
-import type { ChatMeta, EffortLevel, HostMessage, PermissionMode, PermissionRequest, QueuedMessage, ShellRun } from "./protocol";
+import type { ChatMeta, EffortLevel, HostMessage, PermissionMode, PermissionRequest, QueuedMessage, ShellRun, ThreadPrompt } from "./protocol";
 
 // A client and daemon with different numbers can't talk, so a bump locks windows out until every chat is idle.
 // Bump when a frame changes meaning, gains a required field or a new event is added; not for other additions (see CLAUDE.md).
@@ -52,6 +53,8 @@ export interface SessionState {
   lastTurnFiles: string[];
   shellRuns: ShellRun[];
   hasQuery: boolean;
+  // Set only in a project conversation's open result; later changes come as threadPrompts messages.
+  threadPrompts?: ThreadPrompt[];
 }
 
 // Session methods a window may call; the daemon refuses anything else.
@@ -112,7 +115,9 @@ export type ClientRequest =
   | { op: "list" }
   // Result: string[] of the sessions that are working or have background tasks (not stoppable). Added without a
   // protocol bump: an older daemon answers "Unknown op busy", which a client must treat as "can't tell".
-  | { op: "busy" };
+  | { op: "busy" }
+  // Sends the chat what's new on its PR since the last call, reopening it with options when it isn't running. Result: boolean, true when a message was sent.
+  | { op: "prActivity"; options: OpenOptions; activity: PrActivity };
 
 export type ClientFrame = { id: number } & ClientRequest;
 

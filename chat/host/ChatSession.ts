@@ -4,7 +4,7 @@ import * as vscode from "vscode";
 import type { DaemonFrame, NewAgentRequest, OpenOptions, SessionMethod, SessionState } from "../../src/chat/daemonProtocol";
 import type { Panel } from "../../src/chat/panels";
 import type { McpStatus } from "../../src/chat/panels/mcp";
-import type { ChatMeta, EffortLevel, HostMessage, PermissionDecision, PermissionMode, PermissionRequest, PlanUsage, QueuedMessage, ShellRun } from "../../src/chat/protocol";
+import type { ChatMeta, EffortLevel, HostMessage, PermissionDecision, PermissionMode, PermissionRequest, PlanUsage, QueuedMessage, ShellRun, ThreadPrompt } from "../../src/chat/protocol";
 import { terminalSpelling } from "../../src/services/paths";
 import { ConnectionLostError, type DaemonClient } from "./daemonClient";
 import type { QueueAction } from "./messageQueue";
@@ -47,6 +47,7 @@ export class ChatSession implements vscode.Disposable {
   private readonly newAgentEmitter = new vscode.EventEmitter<NewAgentRequest>();
   public readonly onNewAgent = this.newAgentEmitter.event;
   private state: SessionState;
+  private prompts: ThreadPrompt[] = [];
   private opened?: Promise<void>;
   private readonly query = new Proxy(
     {},
@@ -134,6 +135,11 @@ export class ChatSession implements vscode.Disposable {
 
   public pendingRequests(): PermissionRequest[] {
     return [...this.state.pendingRequests];
+  }
+
+  // A project conversation's: the prompts its threads wait on.
+  public threadPrompts(): ThreadPrompt[] {
+    return [...this.prompts];
   }
 
   public queued(): QueuedMessage[] {
@@ -293,7 +299,7 @@ export class ChatSession implements vscode.Disposable {
     this.client.request(request).catch((error) => this.options.log(`${what} ${this.sessionId}: ${describe(error)}`));
   }
 
-  private openOptions(resume: boolean): OpenOptions {
+  public openOptions(resume: boolean): OpenOptions {
     const { planUsage, log, ...rest } = this.options;
     const { meta, additionalDirectories, claudePath } = this.state;
     const config = vscode.workspace.getConfiguration("argus.chat");
@@ -320,7 +326,9 @@ export class ChatSession implements vscode.Disposable {
   private async open(resume: boolean): Promise<void> {
     try {
       this.state = await this.client.request<SessionState>({ op: "open", options: this.openOptions(resume) });
+      this.prompts = this.state.threadPrompts ?? [];
       this.emitter.fire({ type: "meta", meta: this.meta });
+      this.emitter.fire({ type: "threadPrompts", sessionId: this.sessionId, prompts: this.prompts });
       this.emitter.fire({ type: "queue", sessionId: this.sessionId, items: this.state.queued });
       this.emitter.fire({ type: "shells", sessionId: this.sessionId, runs: this.state.shellRuns });
     } catch (error) {
@@ -343,6 +351,9 @@ export class ChatSession implements vscode.Disposable {
       if (frame.state) {
         this.state = frame.state;
       }
+      if (frame.message.type === "threadPrompts") {
+        this.prompts = frame.message.prompts;
+      }
       this.emitter.fire(frame.message);
     } else if (frame.event === "refreshPanel") {
       void refreshPanel(this, frame.kind);
@@ -351,6 +362,9 @@ export class ChatSession implements vscode.Disposable {
     } else if (frame.event === "closed") {
       this.state = { ...this.state, meta: { ...this.meta, status: "ended", statusSince: Date.now() } };
       this.emitter.fire({ type: "meta", meta: this.meta });
+      // A closed conversation gets no more updates, so a card kept here could outlive its prompt.
+      this.prompts = [];
+      this.emitter.fire({ type: "threadPrompts", sessionId: this.sessionId, prompts: this.prompts });
     }
   }
 }

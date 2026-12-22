@@ -15,7 +15,7 @@ Every Argus setting, as it appears in VS Code's Settings and on the Control Cent
 | Setting | Default | Description |
 | --- | --- | --- |
 | `argus.sessions.prRefreshMinutes` | `1` | How often PR states refresh in the background, for session cards. Merged PRs and PRs in archived sessions are skipped. |
-| `argus.sessions.retentionDays` | `30` | Session record files for sessions that are no longer open are deleted once they have not been updated for this many days. |
+| `argus.sessions.retentionDays` | `30` | Archived sessions that are no longer open have their record files deleted this many days after they were archived. Sessions that aren't archived are kept. |
 | `argus.sessions.scope` | `"window"` | Which sessions this VS Code window shows. Set it in Workspace settings to choose per window. With no folder open, all sessions are shown.<br>`window`: Only show sessions whose folder, or git repo and worktrees, belongs to this window's workspace folders.<br>`folder`: Only show sessions whose folder (or a linked worktree) is inside this window's workspace folders; other folders of the same git repo are left out.<br>`all`: Show every Claude Code session on this machine in every window. |
 
 ## Projects
@@ -53,6 +53,7 @@ Every Argus setting, as it appears in VS Code's Settings and on the Control Cent
 | `argus.chat.hiddenModels` | `[]` | Models to leave out of the chat's model picker, by name as shown (e.g. `Haiku 4.5`) or id (e.g. `claude-opus-4-6`, `haiku`). A chat's current model always stays listed. Applies to chats opened after the change. |
 | `argus.chat.preferWidgets` | `false` | Tell Claude to show a widget whenever a visual would explain something better than text (comparisons, timelines, status, step-by-step flows), not only for things you interact with. Applies to new chats: an existing chat keeps the instructions it started with. |
 | `argus.chat.backgroundIdleMinutes` | `60` | How long a chat with no open tab keeps its Claude process after it goes idle. While it runs, other agents can message it and its timers keep firing. A chat that is working or waiting on you is never stopped. `0` stops it as soon as its turn ends. |
+| `argus.chat.prActivity` | `false` | When a PR sync finds new comments or a new merge conflict on an open PR, send them to the Argus chat that opened or linked the PR. A closed chat is reopened in the background to get the message. The chat decides what to do from your instructions; Argus only passes on what changed. Comments from bots and from your own `gh` account are left out, and comment text is marked as untrusted. A chat that bypasses permission prompts gets the number of new comments and their links, not their text. |
 
 ## Diff review
 

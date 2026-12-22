@@ -15,6 +15,7 @@ import { configuredClaude, promptMissingClaude } from "../../src/services/claude
 import { readClaudeSettings } from "../../src/services/claudeSettings";
 import { addThread, projectOfSession, readProject, readThread, threadSetup, writeProject } from "../../src/services/argusProjects";
 import { pathKey, uniquePaths } from "../../src/services/paths";
+import type { PrActivity } from "../../src/services/prActivity";
 import { BranchCache } from "./branchCache";
 import { ChatPanel } from "./ChatPanel";
 import { hasTranscript, readPanelState } from "./restore";
@@ -261,6 +262,18 @@ export class ChatManager implements vscode.Disposable {
     return vscode.window.state.focused && [...this.panels].some((panel) => panel.active && panel.sessionIds.includes(sessionId));
   }
 
+  // True while the session's prompt is on screen: in its own chat, or for a project thread, as a card in its conversation.
+  public isPromptOnScreen(sessionId: string): boolean {
+    const membership = projectOfSession(sessionId);
+    const conversation = membership?.role === "thread" ? membership.project.conversationSessionId : undefined;
+    return this.isViewing(sessionId) || (conversation !== undefined && this.isViewing(conversation));
+  }
+
+  // Answers a thread's prompt from the card in its conversation; the thread may have no tab in this window.
+  public callThread(threadId: string, method: "respond" | "setPermissionMode", ...args: unknown[]): void {
+    this.client.request({ op: "call", sessionId: threadId, method, args }).catch((error) => this.log.appendLine(`${method} ${threadId}: ${error instanceof Error ? error.message : String(error)}`));
+  }
+
   public isChatSession(sessionId: string): boolean {
     return this.sessions.has(sessionId);
   }
@@ -322,6 +335,16 @@ export class ChatManager implements vscode.Disposable {
 
   public send(sessionId: string, text: string): void {
     this.sessions.get(sessionId)?.send(text);
+  }
+
+  // A chat that isn't running gets reopened in the background, unless another Claude process has it open.
+  public async notifyPrActivity(chat: { sessionId: string; cwd: string; title?: string; open: boolean }, activity: PrActivity): Promise<boolean> {
+    if (!this.sessions.has(chat.sessionId) && chat.open && !(await this.client.isLive(chat.sessionId))) {
+      return false;
+    }
+    const options = new ChatSession(this.client, { sessionId: chat.sessionId, cwd: chat.cwd, resume: true, ...this.defaults(chat.cwd, chat.sessionId), title: chat.title }).openOptions(true);
+    await this.client.request<boolean>({ op: "prActivity", options, activity });
+    return true;
   }
 
   // Kept per folder under any spelling of it: on Windows a chat started in VS Code has `c:\...` and one from a

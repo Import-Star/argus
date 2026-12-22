@@ -11,7 +11,11 @@ export class AttentionNotifier implements vscode.Disposable {
   private readonly seen = new Set<string>();
   private seeded = false;
 
-  public constructor(private readonly store: SessionStore, private readonly isViewing: (sessionId: string) => boolean = () => false) {
+  public constructor(
+    private readonly store: SessionStore,
+    private readonly isViewing: (sessionId: string) => boolean = () => false,
+    private readonly isPromptOnScreen: (sessionId: string) => boolean = isViewing
+  ) {
     this.disposables.push(store.onDidChange((cards) => this.check(cards)));
   }
 
@@ -35,8 +39,9 @@ export class AttentionNotifier implements vscode.Disposable {
     for (const card of fresh) {
       const input = card.record.state === "permission" || card.record.state === "question";
       // The user usually caused the interrupt (Esc), so a popup would only repeat it back to them.
-      // A chat already on screen shows its own prompt card, so a popup would only repeat it.
-      if (card.interrupted || mode === "off" || (mode === "input" && !input) || this.isViewing(card.record.sessionId)) {
+      // A chat already on screen shows its own prompt card, and a project conversation on screen shows its threads', so a popup would only repeat it.
+      const onScreen = input ? this.isPromptOnScreen(card.record.sessionId) : this.isViewing(card.record.sessionId);
+      if (card.interrupted || mode === "off" || (mode === "input" && !input) || onScreen) {
         continue;
       }
       void this.notify(card, input);

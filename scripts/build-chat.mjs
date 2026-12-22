@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { context, build } from "esbuild";
+import { copyFileSync, mkdirSync } from "node:fs";
 
 const { version } = JSON.parse(readFileSync("package.json", "utf8"));
 
@@ -40,6 +41,15 @@ const webview = {
   logLevel: "warning"
 };
 
+// The same chat UI as an ES module for other web apps (chat-ui/README.md). Preact is bundled in, so the host can use
+// any framework; it mounts the chat with mountChat().
+const library = {
+  ...webview,
+  entryPoints: ["chat/webview/mount.tsx"],
+  outfile: "chat-ui/dist/index.js",
+  format: "esm"
+};
+
 // Mermaid is large, so it is its own bundle, loaded only when a reply contains a diagram.
 const mermaid = {
   entryPoints: ["chat/webview/mermaidEntry.ts"],
@@ -52,8 +62,16 @@ const mermaid = {
   logLevel: "warning"
 };
 
+mkdirSync("chat-ui/dist", { recursive: true });
+copyFileSync("chat-ui/theme-plain.css", "chat-ui/dist/theme-plain.css");
+// npm packs a LICENSE only from the package's own folder.
+copyFileSync("LICENSE", "chat-ui/LICENSE");
+
+// The package ships its own copy, which the host serves and names in mountChat's mermaidUrl.
+const libraryMermaid = { ...mermaid, outfile: "chat-ui/dist/mermaid.js" };
+
 if (watch) {
-  await Promise.all([host, daemon, webview, mermaid].map(async (options) => (await context(options)).watch()));
+  await Promise.all([host, daemon, webview, library, mermaid, libraryMermaid].map(async (options) => (await context(options)).watch()));
 } else {
-  await Promise.all([build(host), build(daemon), build(webview), build(mermaid)]);
+  await Promise.all([build(host), build(daemon), build(webview), build(library), build(mermaid), build(libraryMermaid)]);
 }

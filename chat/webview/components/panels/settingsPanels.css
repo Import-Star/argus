@@ -31,7 +31,7 @@
 .setp-text {
   flex: 1;
   min-width: 0;
-  font-family: var(--vscode-editor-font-family, monospace);
+  font-family: var(--mono, monospace);
   font-size: 12px;
   overflow-wrap: anywhere;
 }
@@ -76,7 +76,7 @@
 }
 
 .setp-error {
-  color: var(--vscode-errorForeground);
+  color: var(--danger);
   font-size: 12px;
   margin: 4px 0;
 }

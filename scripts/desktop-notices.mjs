@@ -75,8 +75,7 @@ const readPackage = (name) => {
 };
 
 // Mermaid is bundled without a source map: take it and everything it depends on, resolved the way Node (and so esbuild)
-// does: a copy nested under the requiring package wins over the top-level one (d3-sankey's own d3-array 2.x is BSD-3-Clause,
-// the top-level 3.x is ISC). Keyed by install dir, like packageOf.
+// does: a copy nested under the requiring package wins over the top-level one. Keyed by install dir, like packageOf.
 const parentOf = (dir) => {
   const at = dir.lastIndexOf("node_modules/");
   return at < 0 ? "" : dir.slice(0, Math.max(0, at - 1));
@@ -112,6 +111,11 @@ const licenceFile = (dir) => {
   const found = readdirSync(dir).find((file) => /^(licen[sc]e|copying|unlicense)(\.|$)/i.test(file));
   return found ? readFileSync(path.join(dir, found), "utf8").trim() : undefined;
 };
+// Code a package copied into its own files (Mermaid 13 does this with d3 and others) is credited only in a notices file it ships.
+const noticesFile = (dir) => {
+  const found = readdirSync(dir).find((file) => /^third[-_]?party[-_]?(notices?|licen[sc]es?)(\.|$)/i.test(file));
+  return found ? readFileSync(path.join(dir, found), "utf8").trim() : undefined;
+};
 const licenceName = (pkg) => (typeof pkg.license === "string" ? pkg.license : pkg.license?.type ?? (pkg.licenses ?? []).map((entry) => entry.type).join(" OR ")) || "UNKNOWN";
 
 const lines = [
@@ -142,6 +146,8 @@ for (const { dir, name, pkg, header } of entries) {
   lines.push("=".repeat(78), `${name} ${pkg.version ?? ""}`.trim(), `Licence: ${licence}`);
   if (repo) lines.push(`Source: ${repo.replace(/^git\+/, "")}`);
   lines.push("", header ?? licenceFile(path.join(modules, dir)) ?? `(${name} ships no licence file; its package.json declares ${licence}.)`, "");
+  const bundled = header ? undefined : noticesFile(path.join(modules, dir));
+  if (bundled) lines.push(`Third-party code inside ${name}:`, "", bundled, "");
 }
 if ([...names.values()].includes("@vscode/codicons")) {
   lines.push("=".repeat(78), "The icon font in this app is @vscode/codicons, (c) Microsoft Corporation, licensed CC-BY-4.0: https://creativecommons.org/licenses/by/4.0/", "");
