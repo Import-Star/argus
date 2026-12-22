@@ -50,6 +50,10 @@ function getModel(): ExplorerModel {
 
 // What the first shell.init says: the saved state of the section, then the folders.
 export function initExplorer(saved: unknown): void {
+  // The first render may have made a model before the platform was known, with Windows separators.
+  if (!restored) {
+    model = undefined;
+  }
   const value = saved as { expanded?: unknown; open?: unknown } | undefined;
   hadSavedState = Boolean(value && typeof value === "object");
   restored = { expanded: Array.isArray(value?.expanded) ? value.expanded.filter((entry): entry is string => typeof entry === "string") : [], open: value?.open !== false };

@@ -151,13 +151,17 @@ await sandbox.run(async ({ home, userData, work, env }) => {
   await win.locator(".quick .quick-item", { hasText: "New Terminal" }).first().click();
   await win.locator(".terminal-pane:not(.hidden) .xterm").waitFor({ timeout: 30000 });
   const screen = () => win.locator(".terminal-pane:not(.hidden) .xterm-rows").innerText();
-  const end = Date.now() + 20000;
-  while (Date.now() < end && !(await screen()).trim()) await win.waitForTimeout(200);
+  // Without line breaks and spaces: a long prompt wraps what is typed after it onto the next row.
+  const unwrapped = async () => (await screen()).replace(/\s+/g, "");
+  // The prompt, not just PowerShell's banner: keys typed before it reads input can be lost.
+  const prompt = process.platform === "win32" ? /PS\S*>$/ : /\S/;
+  const end = Date.now() + 45000;
+  while (Date.now() < end && !prompt.test(await unwrapped())) await win.waitForTimeout(200);
   await win.keyboard.type("echo packaged-marker-77");
   await win.keyboard.press("Enter");
   const until = Date.now() + 15000;
-  while (Date.now() < until && ((await screen()).match(/packaged-marker-77/g) ?? []).length < 2) await win.waitForTimeout(200);
-  assert.ok(((await screen()).match(/packaged-marker-77/g) ?? []).length >= 2, `no echo output; screen:\n${await screen()}`);
+  while (Date.now() < until && ((await unwrapped()).match(/packaged-marker-77/g) ?? []).length < 2) await win.waitForTimeout(200);
+  assert.ok(((await unwrapped()).match(/packaged-marker-77/g) ?? []).length >= 2, `no echo output; screen:\n${await screen()}`);
   console.log("terminal opened and ran echo (node-pty works from the package)");
 
   assert.ok(!windowLog(userData).includes("Argus Desktop failed"), "the window log reports a failure");

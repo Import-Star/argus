@@ -24,7 +24,7 @@ await sandbox.run(async ({ userData, work, idleSetting }) => {
 
   // Opening a folder must not create <folder>/.vscode, and a settings.json with comments must not reset the app.
   const userSettings = path.join(userData, "settings.json");
-  fs.writeFileSync(userSettings, ["{", "  // my note", '  "argus.chat.askForFolder": true,', idleSetting, "}", ""].join("\n"));
+  fs.writeFileSync(userSettings, ["{", "  // my note", '  "argus.chat.askForFolder": true,', '  "argus.desktop.closeToTray": true,', idleSetting, "}", ""].join("\n"));
   await win.waitForTimeout(1200);
   assert.ok(!fs.existsSync(path.join(work, ".vscode")), "--folder launch created .vscode in the project");
   assert.ok(fs.readFileSync(userSettings, "utf8").includes("// my note"), "settings.json was rewritten");
@@ -164,7 +164,7 @@ await sandbox.run(async ({ userData, work, idleSetting }) => {
     await sandbox.app.evaluate(({ clipboard }, text) => clipboard.writeText(text), saved);
   }
 
-  // Closing the window with close-to-tray on hides it; chats and the extension host keep running.
+  // Closing the window with close-to-tray on (set above: it is off by default on macOS) hides it; chats and the extension host keep running.
   await sandbox.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
   await win.waitForTimeout(500);
   assert.equal(await sandbox.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()), false, "the window did not hide");
