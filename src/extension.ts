@@ -16,7 +16,8 @@ import { createSettingsTab } from "./providers/SettingsTab";
 import { ComposeMonitor } from "./services/ComposeMonitor";
 import { ArchiveCleanupRegistry, archiveWithCleanup, deleteWorktree } from "./services/archiveSession";
 import { GhPrSyncService } from "./services/GhPrSyncService";
-import { findNode, installHooks, removeHooks } from "./services/HookInstaller";
+import { getDesktopHost } from "./desktopHost";
+import { findNode, hostIdFor, installHooks, registerHost, removeHooks } from "./services/HookInstaller";
 import { TrackingMonitor } from "./services/TrackingMonitor";
 import { KeepAwake } from "./services/KeepAwake";
 import { chooseKeepAwakeMode } from "./services/keepAwakeMode";
@@ -52,6 +53,18 @@ function cardOf(arg: unknown): SessionCard | undefined {
 export function activate(context: vscode.ExtensionContext): ArgusApi {
   // First: What's New replaces the version it saw last when it opens, further down.
   startTelemetry(context, WhatsNewPanel.previousVersion(context));
+  // Set only when running inside Argus Desktop (see desktopHost.ts).
+  const desktop = getDesktopHost();
+  // Lets uninstall in another Argus app (or this one) know the Claude Code hooks are still in use.
+  // Skipped in a development host (F5): its extensionPath is a source checkout that never goes away, so it would
+  // count as a live host forever and keep the hooks installed after the real uninstall.
+  try {
+    if (context.extensionMode === vscode.ExtensionMode.Production) {
+      registerHost({ id: desktop?.hostId ?? hostIdFor(context.extensionPath), label: desktop?.hostLabel ?? vscode.env.appName, version: String(context.extension.packageJSON.version), installPath: context.extensionPath });
+    }
+  } catch {
+    // A read-only home mustn't stop Argus loading.
+  }
   const prSync = new GhPrSyncService();
   const sessions = new SessionStore(prSync);
   const search = new SearchRegistry(
@@ -80,6 +93,8 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   const usageChanged = new vscode.EventEmitter<void>();
 
   const chat = new ChatLoader(context, {
+    daemonLaunch: desktop?.daemonLaunch,
+    pickFolder: desktop?.pickFolder,
     getCards: () => sessions.getCards(),
     onDidChangeCards: sessions.onDidChange,
     markRead: (sessionId) => sessions.markRead(sessionId),

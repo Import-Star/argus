@@ -16,6 +16,9 @@ docs/**
 plugins/**
 chat/**
 scripts/**
+desktop/**
 changes/**
 out/snapshots/**
+out/desktop/**
+dist/**
 chat-ui/**
