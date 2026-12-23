@@ -40,6 +40,7 @@ import type { PanelEntry } from "./webviewProtocol.ts";
 
 const EXPLORER_STATE_KEY = "argus.desktop.explorer";
 const TERMINAL_PANEL_STATE_KEY = "argus.desktop.terminalPanel";
+const SIDEBAR_STATE_KEY = "argus.desktop.sidebar";
 export const SHELL_CHANNEL = "argus:shell";
 const FORWARDED_FROM_SHELL = new Set(["shell.ready", "webview.loaded", "webview.message", "webview.viewState", "webview.state", "webview.closed", "statusbar.click", "tree.event", "quickinput.event", "progress.cancel", "command.run", "editor.change", "editor.selection", "editor.visible", "editor.viewState", "editor.saveRequest", "editor.closeRequest", "terminal.viewState", "terminal.closeRequest"]);
 const FORWARDED_TO_SHELL = new Set([
@@ -1132,7 +1133,7 @@ export class AppWindow {
         }
         this.shellRequests.clear();
       }
-      this.shellEvent("shell.init", { terminalPanel: this.workspaceState.all()[TERMINAL_PANEL_STATE_KEY], explorer: this.workspaceState.all()[EXPLORER_STATE_KEY], recent: this.services.recent.entries(), folderLabel: this.label(), folders: this.folders, workspaceFile: this.codeWorkspace, untitled: this.untitled, theme: this.services.theme(), logs: this.logs.snapshot(), commands: this.knownCommands, folder: this.folder, host: this.hostState, contributes: this.services.contributes, keybindings: this.services.keybindings, platform: process.platform, settings: this.flatSettings() });
+      this.shellEvent("shell.init", { terminalPanel: this.workspaceState.all()[TERMINAL_PANEL_STATE_KEY], sidebar: this.workspaceState.all()[SIDEBAR_STATE_KEY], explorer: this.workspaceState.all()[EXPLORER_STATE_KEY], recent: this.services.recent.entries(), folderLabel: this.label(), folders: this.folders, workspaceFile: this.codeWorkspace, untitled: this.untitled, theme: this.services.theme(), logs: this.logs.snapshot(), commands: this.knownCommands, folder: this.folder, host: this.hostState, contributes: this.services.contributes, keybindings: this.services.keybindings, platform: process.platform, settings: this.flatSettings() });
       if (this.shellReadyCount === 1) {
         for (const listener of this.readyListeners.splice(0)) {
           listener();
@@ -1181,6 +1182,14 @@ export class AppWindow {
       // The terminal panel's shown/hidden and height, kept with the window's workspace state (the shells are not).
       const height = Number(message.params?.height);
       this.workspaceState.update(TERMINAL_PANEL_STATE_KEY, { open: message.params?.open === true, height: Number.isFinite(height) ? Math.round(height) : undefined });
+      return;
+    }
+    if (message.name === "sidebar.state") {
+      // The sidebar's width, kept with the window's workspace state.
+      const width = Number(message.params?.width);
+      if (Number.isFinite(width)) {
+        this.workspaceState.update(SIDEBAR_STATE_KEY, { width: Math.round(width) });
+      }
       return;
     }
     if (message.name === "files.request") {

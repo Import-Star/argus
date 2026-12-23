@@ -148,6 +148,7 @@ export interface ShellState {
   quick: QuickState | undefined;
   progress: ProgressEntry[];
   sidebarVisible: boolean;
+  sidebarWidth: number;
   menu: PopupMenu | undefined;
   // The folder the window has open ("" for none), the name shown for it, and the recent list.
   folder: string;
@@ -196,6 +197,7 @@ export const state: ShellState = {
   quick: undefined,
   progress: [],
   sidebarVisible: true,
+  sidebarWidth: 280,
   menu: undefined,
   folder: "",
   folderLabel: "No folder",

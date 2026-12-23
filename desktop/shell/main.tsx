@@ -12,7 +12,7 @@ import { Codicon } from "./icons.tsx";
 import { openMenu, PopupMenuView } from "./menu.tsx";
 import { dismiss as dismissQuick, handleQuickEvent, QuickInput, runKeybindingCommand } from "./quickinput.tsx";
 import { StatusBar } from "./statusbar.tsx";
-import { handleTreeEvent, setSidebarVisible, Sidebar } from "./views.tsx";
+import { handleTreeEvent, initSidebar, setSidebarVisible, Sidebar } from "./views.tsx";
 import type { Theme } from "../shared/theme.ts";
 import { handleTerminalEvent, initTerminalPanel, requestTerminalClose, TerminalPanel, terminalHasFocus } from "./terminal.tsx";
 import { handleExplorerEvent, initExplorer } from "./explorer.tsx";
@@ -156,6 +156,7 @@ function onHostEvent(name: string, params: any): void {
       initFolders(params);
       initExplorer(params.explorer);
       initTerminalPanel(params.terminalPanel);
+      initSidebar(params.sidebar);
       if (params.host?.kind === "failed") {
         addToast({ severity: "error", message: "Argus could not start.", detail: params.host.error, items: [] });
       }

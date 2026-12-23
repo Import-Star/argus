@@ -165,6 +165,11 @@ Enter keeps it, Escape goes back. A theme colours the whole app: the board and c
 the terminals. Text is darkened or lightened where a theme's own colour would be hard to read on a panel; terminals
 use the theme's colours unchanged. It is saved as `argus.desktop.theme`; choose **System** to follow the OS again.
 
+## Sidebar
+
+Drag the sidebar's right edge to resize it (or focus the edge and use the arrow keys); double-click it for the default
+width. Each window remembers its width. **Ctrl/Cmd+B** hides and shows the sidebar.
+
 ## Terminal panel
 
 Terminals live in a panel under the editor area, like VS Code, not in the tab strip.

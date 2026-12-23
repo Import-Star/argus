@@ -239,6 +239,61 @@ function TreeViewPane({ viewId, name }: { viewId: string; name: string }) {
   );
 }
 
+const DEFAULT_WIDTH = 280;
+const MIN_WIDTH = 170;
+
+// Leaves room for the editor beside it.
+function clampWidth(value: number): number {
+  const room = Math.max(MIN_WIDTH, window.innerWidth - 320);
+  return Math.round(Math.min(Math.max(value, MIN_WIDTH), room));
+}
+
+// The width is kept per window, like the terminal panel's height.
+export function initSidebar(saved: { width?: unknown } | undefined): void {
+  if (typeof saved?.width === "number" && Number.isFinite(saved.width)) {
+    state.sidebarWidth = clampWidth(saved.width);
+  }
+}
+
+function setSidebarWidth(width: number): void {
+  state.sidebarWidth = clampWidth(width);
+  changed();
+}
+
+const saveWidth = (): void => sendEvent("sidebar.state", { width: state.sidebarWidth });
+
+// The right edge of the sidebar: drag it, use the arrow keys, or double-click for the default width.
+function SidebarSash() {
+  const drag = (event: MouseEvent) => {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = state.sidebarWidth;
+    // Listeners on the window, not pointer capture: the drag goes on over the editor's iframes too.
+    document.body.classList.add("sidebar-dragging");
+    const move = (next: MouseEvent) => setSidebarWidth(startWidth + (next.clientX - startX));
+    const up = () => {
+      document.body.classList.remove("sidebar-dragging");
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      saveWidth();
+    };
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+  };
+  const key = (event: KeyboardEvent) => {
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      event.preventDefault();
+      setSidebarWidth(state.sidebarWidth + (event.key === "ArrowRight" ? 24 : -24));
+      saveWidth();
+    }
+  };
+  const reset = () => {
+    setSidebarWidth(DEFAULT_WIDTH);
+    saveWidth();
+  };
+  return <div class="sidebar-sash" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" tabIndex={0} onMouseDown={drag} onKeyDown={key} onDblClick={reset} />;
+}
+
 export function Sidebar() {
   if (!state.sidebarVisible) {
     return null;
@@ -249,11 +304,14 @@ export function Sidebar() {
   // Declared views first, in package.json order, then any the extension or a plugin added.
   const ids = [...names.keys(), ...Object.keys(state.views).filter((id) => !declared.some((view) => view.id === id))].filter((id) => state.views[id]);
   return (
-    <aside class="sidebar">
+    <>
+    <aside class="sidebar" style={{ width: `${state.sidebarWidth}px` }}>
       <FolderHeader />
       <ExplorerPane />
       {ids.length === 0 ? <div class="pane-message">Nothing to show yet.</div> : ids.map((id) => <TreeViewPane key={id} viewId={id} name={names.get(id) ?? id} />)}
     </aside>
+    <SidebarSash />
+    </>
   );
 }
 
