@@ -242,13 +242,11 @@ function TreeViewPane({ viewId, name }: { viewId: string; name: string }) {
 const DEFAULT_WIDTH = 280;
 const MIN_WIDTH = 170;
 
-// Leaves room for the editor beside it.
 function clampWidth(value: number): number {
   const room = Math.max(MIN_WIDTH, window.innerWidth - 320);
   return Math.round(Math.min(Math.max(value, MIN_WIDTH), room));
 }
 
-// The width is kept per window, like the terminal panel's height.
 export function initSidebar(saved: { width?: unknown } | undefined): void {
   if (typeof saved?.width === "number" && Number.isFinite(saved.width)) {
     state.sidebarWidth = clampWidth(saved.width);
@@ -262,13 +260,11 @@ function setSidebarWidth(width: number): void {
 
 const saveWidth = (): void => sendEvent("sidebar.state", { width: state.sidebarWidth });
 
-// The right edge of the sidebar: drag it, use the arrow keys, or double-click for the default width.
 function SidebarSash() {
   const drag = (event: MouseEvent) => {
     event.preventDefault();
     const startX = event.clientX;
     const startWidth = state.sidebarWidth;
-    // Listeners on the window, not pointer capture: the drag goes on over the editor's iframes too.
     document.body.classList.add("sidebar-dragging");
     const move = (next: MouseEvent) => setSidebarWidth(startWidth + (next.clientX - startX));
     const up = () => {

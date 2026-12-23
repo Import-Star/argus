@@ -69,7 +69,6 @@ function languageExtension(languageId: string): Extension {
   }
 }
 
-// The code takes the theme's colours; everything else comes from the --vscode-* variables.
 function highlight(c: CodeColours): Extension {
   return syntaxHighlighting(
     HighlightStyle.define([

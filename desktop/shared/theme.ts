@@ -16,12 +16,10 @@ export interface CodeColours {
   meta: string;
 }
 
-// Everything a window draws itself with. name is empty for the default, which follows the OS.
 export interface Theme {
   name: string;
   kind: ThemeKind;
   vars: Record<string, string>;
-  // xterm.js ITheme.
   terminal: Record<string, string>;
   code: CodeColours;
 }

@@ -185,7 +185,6 @@ function registerDesktopCommands(shim: Shim, bridge: Bridge): void {
     const current = String(config.get("theme") ?? "");
     const system = { label: "System", description: "Dark or Light Modern, as the OS is", name: "" };
     const items = [system, ...THEME_NAMES.map((name) => ({ label: name, description: "", name }))];
-    // The current one first: it is highlighted when the list opens, so nothing changes until you move.
     const at = items.findIndex((item) => item.name === current);
     if (at >= 0) {
       const [item] = items.splice(at, 1);

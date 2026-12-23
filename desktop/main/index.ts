@@ -60,7 +60,6 @@ if (process.env.ARGUS_DESKTOP_USER_DATA) {
 } else {
   app.setName(PRODUCT);
 }
-// The theme every window shows: argus.desktop.theme (user settings), or the one being tried in the theme picker.
 let previewTheme: string | undefined;
 let shownTheme: Theme | undefined;
 let shownSetting = "";
@@ -667,7 +666,6 @@ async function start(): Promise<void> {
   // Close Folder is greyed out in a window that has none.
   app.on("browser-window-focus", () => refreshMenu());
   applyNativeTheme();
-  // The OS switched between dark and light (or a named theme just set it).
   nativeTheme.on("updated", () => {
     if (!theme().name) {
       shownTheme = undefined;

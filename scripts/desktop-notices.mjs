@@ -153,7 +153,6 @@ if ([...names.values()].includes("@vscode/codicons")) {
   lines.push("=".repeat(78), "The icon font in this app is @vscode/codicons, (c) Microsoft Corporation, licensed CC-BY-4.0: https://creativecommons.org/licenses/by/4.0/", "");
 }
 
-// Not a package: the colour themes generated into desktop/shared/builtinThemes.ts.
 lines.push(
   "=".repeat(78),
   "Colour themes from iTerm2-Color-Schemes",

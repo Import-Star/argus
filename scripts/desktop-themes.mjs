@@ -1,6 +1,4 @@
-// Writes desktop/shared/builtinThemes.ts from a folder of theme files of
-// https://github.com/mbadolato/iTerm2-Color-Schemes (MIT), the format with "key = value" lines. Only needed to
-// refresh the list: node scripts/desktop-themes.mjs <folder>
+// Refreshes desktop/shared/builtinThemes.ts: node scripts/desktop-themes.mjs <folder of iTerm2-Color-Schemes "key = value" files>
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -9,7 +7,6 @@ if (!folder) throw new Error("Usage: node scripts/desktop-themes.mjs <folder of 
 const KEYS = ["background", "foreground", "cursor-color", "cursor-text", "selection-background", "selection-foreground"];
 
 const rows = [];
-// A terminal's own default, not a colour scheme of the collection.
 const SKIP = /default style/i;
 
 for (const name of readdirSync(folder).filter((entry) => !SKIP.test(entry)).sort((a, b) => a.localeCompare(b, "en"))) {

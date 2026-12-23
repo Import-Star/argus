@@ -74,7 +74,6 @@ export interface AppServices {
   recent: RecentFolders;
   userSettingsFile: string;
   theme(): Theme;
-  // The theme setting may have changed; preview is a theme being tried in the picker, until called without one.
   themeChanged(preview?: string): void;
   isQuitting(): boolean;
   visibleCount(): number;
@@ -1185,7 +1184,6 @@ export class AppWindow {
       return;
     }
     if (message.name === "sidebar.state") {
-      // The sidebar's width, kept with the window's workspace state.
       const width = Number(message.params?.width);
       if (Number.isFinite(width)) {
         this.workspaceState.update(SIDEBAR_STATE_KEY, { width: Math.round(width) });

@@ -1,6 +1,3 @@
-// The named themes: each built-in theme (16 ANSI colours and a few more) turned into the variables Argus's pages
-// read, the terminal's colours and the editor's code colours. Text colours are moved towards black or white where a
-// theme's own would be hard to read. Used by the main process and the extension host; the window page gets the result.
 import { BUILTIN_THEMES } from "./builtinThemes.ts";
 import { defaultTheme, themeVariables } from "./theme.ts";
 import type { Theme, ThemeKind } from "./theme.ts";
@@ -28,7 +25,6 @@ export function contrast(a: Rgb | string, b: Rgb | string): number {
   return (Math.max(one, two) + 0.05) / (Math.min(one, two) + 0.05);
 }
 
-// Black or white, whichever reads better on this background.
 const ink = (background: Rgb): Rgb => (contrast(BLACK, background) > contrast(WHITE, background) ? BLACK : WHITE);
 
 // The colour, moved towards black or white only as far as it takes to reach the ratio on the background.
@@ -146,7 +142,6 @@ function build(name: string, row: string): Theme {
   };
 }
 
-// The theme for the argus.desktop.theme setting: a built-in theme by name, else Dark or Light Modern by the OS.
 export function resolveTheme(setting: unknown, systemDark: boolean): Theme {
   const name = typeof setting === "string" ? setting : "";
   return Object.hasOwn(BUILTIN_THEMES, name) ? build(name, BUILTIN_THEMES[name]) : defaultTheme(systemDark ? "dark" : "light");

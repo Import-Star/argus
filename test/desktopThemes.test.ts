@@ -3,7 +3,6 @@ import { describe, it } from "node:test";
 import { defaultTheme, THEME_VARIABLE_NAMES } from "../desktop/shared/theme.ts";
 import { contrast, resolveTheme, THEME_NAMES } from "../desktop/shared/themeCatalog.ts";
 
-// Text and the background it is drawn on. The colours come from 400-odd palettes, some barely readable themselves.
 const PAIRS = [
   ["foreground", "editor-background"],
   ["foreground", "sideBar-background"],
