@@ -294,8 +294,9 @@ export interface ArgusApi {
   };
 
   // The models Argus chats list in their model picker: Claude Code's own list for the signed-in account, less
-  // argus.chat.hiddenModels. It comes from the last Argus chat to start and is remembered across reloads, so it is
-  // empty only until the first Argus chat ever starts. Optional: older Argus versions don't have it.
+  // argus.chat.hiddenModels. Chats keep it up to date and it is remembered across reloads. If no chat has reported it
+  // yet, list() returns [] and Argus asks a short-lived Claude process for it (no tokens); onDidChange fires when it
+  // arrives. Optional: older Argus versions don't have it.
   models?: {
     list(): readonly ModelInfo[];
     onDidChange(listener: (models: readonly ModelInfo[]) => void): vscode.Disposable;

@@ -89,6 +89,8 @@ export interface ChatHost extends vscode.Disposable {
   onDidChangeHandover: vscode.Event<void>;
   // Asks first, then ends the older process with its running chats so this build's process starts.
   restartChats(): Promise<void>;
+  // The model picker's list from a short-lived Claude process (no chat needed, no tokens).
+  loadModels(): Promise<ModelOption[]>;
 }
 
 export type ActivateChat = (context: vscode.ExtensionContext, deps: ChatDeps) => ChatHost;

@@ -75,7 +75,12 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   const chatDetails = new ChatDetailsRegistry();
   const chatExtensions = new ChatExtensionRegistry();
 
-  const models = new ModelCatalog(context.globalState, () => vscode.workspace.getConfiguration("argus.chat").get<string[]>("hiddenModels", []));
+  // Until a chat reports the model list, a plugin asking for it starts a short-lived Claude process for it.
+  const models = new ModelCatalog(
+    context.globalState,
+    () => vscode.workspace.getConfiguration("argus.chat").get<string[]>("hiddenModels", []),
+    () => chat.host?.loadModels()
+  );
 
   const api = createApi({ sessions, prSync, controlCenter, chips, claims, archiveCleanup, chatDetails, chatExtensions, search, models });
 

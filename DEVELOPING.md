@@ -286,8 +286,9 @@ These work without a tab:
   change. Check for it with `?.`.
 - `argus.models?.list()` gives the models Argus chats offer in their model picker (`value`, `displayName`,
   `efforts`), for the signed-in account and less `argus.chat.hiddenModels`, so a plugin can offer the same choice and
-  pass `value` to `sessions.start({ model })`. It is empty until the first Argus chat starts; `onDidChange` fires when
-  the list changes. Check for it with `?.`.
+  pass `value` to `sessions.start({ model })`. If no chat has reported it yet, the first `list()` returns `[]` and
+  Argus asks a short-lived Claude process for it; `onDidChange` fires when it arrives or changes. Check for it with
+  `?.`.
 - `argus.registerArchiveCleanup(card => items)` offers extra steps when a session is archived (e.g. "remove work
   card"). Return `[]` when there is nothing to do for that card.
 - `argus.registerChatDetails?.({ sections(card), onAction(sessionId, sectionId, itemId, value) })` adds sections to

@@ -26,6 +26,7 @@ export const activateChat: ActivateChat = (context, deps) => {
     handover: () => manager.handover,
     onDidChangeHandover: manager.onDidChangeHandover,
     restartChats: () => manager.restartChats(),
+    loadModels: () => manager.loadModels(),
     dispose: () => manager.dispose()
   };
 };
