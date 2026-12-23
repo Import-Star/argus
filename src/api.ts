@@ -44,11 +44,49 @@ export class SessionChipsRegistry {
   }
 }
 
+// Backs ArgusApi.registerSessionClaims. A claimed session is left off the Sessions board (the Control Center tab and
+// the sidebar) so a plugin can show it in its own view instead, the way the board leaves out a project's threads.
+export class SessionClaimsRegistry {
+  private readonly providers = new Set<(card: SessionCard) => boolean>();
+  private readonly emitter = new vscode.EventEmitter<void>();
+  public readonly onDidRefresh = this.emitter.event;
+
+  public register(provider: (card: SessionCard) => boolean): vscode.Disposable & { refresh(): void } {
+    this.providers.add(provider);
+    this.emitter.fire();
+    return {
+      dispose: () => {
+        this.providers.delete(provider);
+        this.emitter.fire();
+      },
+      refresh: () => this.emitter.fire()
+    };
+  }
+
+  public isClaimed(card: SessionCard): boolean {
+    for (const provider of this.providers) {
+      try {
+        if (provider(card) === true) {
+          return true;
+        }
+      } catch (error) {
+        console.warn(`Argus: a session claim provider threw: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    return false;
+  }
+
+  public unclaimed<T extends SessionCard>(cards: readonly T[]): T[] {
+    return this.providers.size === 0 ? [...cards] : cards.filter((card) => !this.isClaimed(card));
+  }
+}
+
 export interface ArgusServices {
   sessions: SessionStore;
   prSync: GhPrSyncService;
   controlCenter: ControlCenter;
   chips: SessionChipsRegistry;
+  claims: SessionClaimsRegistry;
   archiveCleanup: ArchiveCleanupRegistry;
   chatDetails: ChatDetailsRegistry;
   chatExtensions: ChatExtensionRegistry;
@@ -56,7 +94,7 @@ export interface ArgusServices {
 }
 
 export function createApi(services: ArgusServices): ArgusApi {
-  const { sessions, prSync, controlCenter, chips, archiveCleanup, chatDetails, chatExtensions, search } = services;
+  const { sessions, prSync, controlCenter, chips, claims, archiveCleanup, chatDetails, chatExtensions, search } = services;
 
   return {
     version: 1,
@@ -107,6 +145,10 @@ export function createApi(services: ArgusServices): ArgusApi {
 
     registerSessionChips(provider: (card: SessionCard) => SessionChip[] | undefined): vscode.Disposable & { refresh(): void } {
       return chips.register(provider);
+    },
+
+    registerSessionClaims(provider: (card: SessionCard) => boolean): vscode.Disposable & { refresh(): void } {
+      return claims.register(provider);
     },
 
     registerArchiveCleanup(provider: (card: SessionCard) => Promise<CleanupItem[]> | CleanupItem[]): vscode.Disposable {

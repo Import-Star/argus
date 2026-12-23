@@ -278,6 +278,12 @@ These work without a tab:
 - `argus.registerSessionChips(card => chips)` adds a small label to session cards (e.g. a linked ticket). Called
   on every render, so keep it fast; call `.refresh()` on the returned handle when your data changes without a
   session change.
+- `argus.registerSessionClaims?.(card => boolean)` claims sessions for your own view: the Sessions board (the
+  Control Center tab and the sidebar) leaves out every card a provider returns `true` for, the way it leaves out a
+  project's threads. Show them in your own tab instead. A claimed session still counts toward "needs you" (badges,
+  status bar, notifications) and still shows in Argus search. Called on every render, so keep it fast (a `Set`
+  lookup, not file reads); call `.refresh()` on the returned handle when your claims change without a session
+  change. Check for it with `?.`.
 - `argus.registerArchiveCleanup(card => items)` offers extra steps when a session is archived (e.g. "remove work
   card"). Return `[]` when there is nothing to do for that card.
 - `argus.registerChatDetails?.({ sections(card), onAction(sessionId, sectionId, itemId, value) })` adds sections to

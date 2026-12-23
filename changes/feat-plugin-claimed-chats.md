@@ -1,0 +1,1 @@
+- Plugins can claim sessions for their own tab with `registerSessionClaims`. The Sessions board and the sidebar leave claimed sessions out, as they do a project's threads; they still count toward Needs you and show in search.

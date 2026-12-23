@@ -330,7 +330,7 @@ tick "Don't ask again", or any web page could start a chat.
 ## Plugins
 
 A plugin adds a tab to the Control Center, chips to session cards, items to Argus search, or extra steps when a
-session is archived.
+session is archived. It can also claim sessions for its own tab, which leaves them off the Sessions board.
 Plugins are folders in `~/.claude/argus/plugins` that Argus loads on startup; nothing is installed into VS Code.
 
 ### Installing one

@@ -27,9 +27,17 @@ export class SessionTreeProvider implements vscode.TreeDataProvider<Node>, vscod
   public constructor(
     private readonly store: SessionStore,
     private readonly tracking: TrackingMonitor,
-    private readonly compose: ComposeMonitor
+    private readonly compose: ComposeMonitor,
+    // Leaves out the sessions plugins have claimed for their own views.
+    private readonly boardCards: (cards: readonly SessionCard[]) => SessionCard[],
+    onDidChangeBoard: vscode.Event<void>
   ) {
-    this.disposables.push(store.onDidChange(() => this.render()), tracking.onDidChange(() => this.render()), compose.onDidChange(() => this.emitter.fire(undefined)));
+    this.disposables.push(
+      store.onDidChange(() => this.render()),
+      tracking.onDidChange(() => this.render()),
+      compose.onDidChange(() => this.emitter.fire(undefined)),
+      onDidChangeBoard(() => this.emitter.fire(undefined))
+    );
     this.tick = setInterval(() => this.emitter.fire(undefined), 30_000);
   }
 
@@ -39,7 +47,7 @@ export class SessionTreeProvider implements vscode.TreeDataProvider<Node>, vscod
   }
 
   public getChildren(element?: Node): Node[] {
-    const cards = this.store.getCards();
+    const cards = this.boardCards(this.store.getCards());
     if (!element) {
       const groups: Node[] = COLUMN_ORDER.filter((column) => cards.some((card) => card.column === column)).map((column) => ({ kind: "group", column }));
       const message = this.tracking.message;
@@ -71,7 +79,7 @@ export class SessionTreeProvider implements vscode.TreeDataProvider<Node>, vscod
       return item;
     }
     if (node.kind === "group") {
-      const count = this.store.getCards().filter((card) => card.column === node.column).length;
+      const count = this.boardCards(this.store.getCards()).filter((card) => card.column === node.column).length;
       const item = new vscode.TreeItem(
         COLUMN_LABEL[node.column],
         node.column === "archived" || node.column === "scheduled" ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.Expanded

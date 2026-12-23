@@ -51,6 +51,9 @@ as a text reply.
 - Sessions that share one Argus chat group (a chat with other agents added to it) show as one card, with a summary like
   `1 needs you · 2 working`. Opening it shows them side by side.
 - Worktree and [diff review](review.md) links are in the chat's details pane, not on the card.
+- A [plugin](../plugins/index.md) can claim sessions to show in its own tab, e.g. short-lived PR review chats. The
+  board and the sidebar leave claimed sessions out, but they still count toward **Needs you**, the badges, the status
+  bar item and notifications, and Argus search still finds them.
 
 ## Keyboard
 
