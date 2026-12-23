@@ -14,7 +14,8 @@ import { desktopCommands, desktopDefaults } from "../shared/desktopPackage.ts";
 import type { DesktopPackage } from "../shared/desktopPackage.ts";
 import { resolveKeybindings } from "../shared/keybinding.ts";
 import type { Contributes } from "../shared/menus.ts";
-import type { ThemeKind } from "../shared/theme.ts";
+import type { Theme } from "../shared/theme.ts";
+import { resolveTheme } from "../shared/themeCatalog.ts";
 import { isWorkspaceFile } from "../shared/workspaceFile.ts";
 import { AppWindow, folderSlot, readWorkspaceFile, SHELL_CHANNEL } from "./appWindow.ts";
 import type { AppServices } from "./appWindow.ts";
@@ -59,7 +60,30 @@ if (process.env.ARGUS_DESKTOP_USER_DATA) {
 } else {
   app.setName(PRODUCT);
 }
-const themeKind = (): ThemeKind => (nativeTheme.shouldUseDarkColors ? "dark" : "light");
+let previewTheme: string | undefined;
+let shownTheme: Theme | undefined;
+let shownSetting = "";
+const theme = (): Theme => {
+  const setting = String(previewTheme ?? userSetting("argus.desktop.theme") ?? "");
+  if (!shownTheme || shownSetting !== setting) {
+    shownSetting = setting;
+    shownTheme = resolveTheme(setting, nativeTheme.shouldUseDarkColors);
+  }
+  return shownTheme;
+};
+// Native menus, dialogs and title bars go dark or light with a named theme; without one they follow the OS again.
+let forcedNativeTheme = false;
+function applyNativeTheme(): void {
+  const current = theme();
+  if (current.name) {
+    forcedNativeTheme = true;
+    nativeTheme.themeSource = current.kind;
+  } else if (forcedNativeTheme) {
+    forcedNativeTheme = false;
+    nativeTheme.themeSource = "system";
+    shownTheme = undefined;
+  }
+}
 
 let quitting = false;
 // Every window by its id; a window is found again by what it has open (its slot: the folder or .code-workspace file).
@@ -454,7 +478,16 @@ async function start(): Promise<void> {
     bounds: new BoundsStore(path.join(userData, "windowBounds.json")),
     recent,
     userSettingsFile,
-    themeKind,
+    theme,
+    themeChanged: (preview) => {
+      previewTheme = preview;
+      const before = shownTheme;
+      applyNativeTheme();
+      const next = theme();
+      if (next !== before) {
+        windows.forEach((window) => window.themeChanged(next));
+      }
+    },
     isQuitting: () => quitting,
     visibleCount: () => [...windows.values()].filter((window) => window.isAlive() && window.window.isVisible()).length,
     openFolder: (folder) => void openFolder(folder),
@@ -487,7 +520,7 @@ async function start(): Promise<void> {
     platform: process.platform
   };
 
-  registerProtocols(session.defaultSession, { shellDir: path.join(__dirname, "shell"), panel: (id) => services!.panel(id), theme: themeKind });
+  registerProtocols(session.defaultSession, { shellDir: path.join(__dirname, "shell"), panel: (id) => services!.panel(id), theme });
 
   // Registered with the OS only in an installed app (and never with ARGUS_DESKTOP_NO_OS_INTEGRATION=1): a development
   // or test run must not take over argus:// links.
@@ -632,7 +665,13 @@ async function start(): Promise<void> {
 
   // Close Folder is greyed out in a window that has none.
   app.on("browser-window-focus", () => refreshMenu());
-  nativeTheme.on("updated", () => windows.forEach((window) => window.themeChanged(themeKind())));
+  applyNativeTheme();
+  nativeTheme.on("updated", () => {
+    if (!theme().name) {
+      shownTheme = undefined;
+    }
+    windows.forEach((window) => window.themeChanged(theme()));
+  });
 
   // The tray: Show, how many sessions need you (across windows), Quit.
   const total = () => attentionCount([...windows.values()].flatMap((window) => [...window.statusItems.values()]));

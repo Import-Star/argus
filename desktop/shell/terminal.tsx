@@ -3,6 +3,7 @@
 // process (node-pty); this page only draws it and sends keystrokes and its size. Host to page: terminal.open, focus,
 // close; main to page: data, exit. Page to main: input, resize, focused, panelState; page to host: viewState (sent
 // from main.tsx), closeRequest. Licences: xterm.js and its addons (MIT).
+import type { Theme } from "../shared/theme.ts";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal } from "@xterm/xterm";
@@ -21,26 +22,20 @@ interface Term {
   holder: HTMLDivElement | undefined;
   observer: ResizeObserver | undefined;
   wantFocus: boolean;
-  theme: "dark" | "light";
+  theme: Theme;
 }
 
 const terminals = new Map<string, Term>();
-
-export function themeOf(kind: "dark" | "light") {
-  return kind === "light"
-    ? { background: "#ffffff", foreground: "#3b3b3b", cursor: "#3b3b3b", cursorAccent: "#ffffff", selectionBackground: "#add6ff" }
-    : { background: "#1f1f1f", foreground: "#cccccc", cursor: "#cccccc", cursorAccent: "#1f1f1f", selectionBackground: "#264f78" };
-}
 
 // The page with the terminal focused: the shell program gets most keys (see terminalKeepsKey).
 export const terminalHasFocus = (): boolean => Boolean(document.activeElement?.closest?.(".terminal-pane"));
 
 function create(id: string, buffer: string): Term {
-  const term = new Terminal({ fontFamily: "Cascadia Code, Menlo, Monaco, Consolas, monospace", fontSize: 13, cursorBlink: true, scrollback: 5000, allowProposedApi: false, theme: themeOf(state.theme) });
+  const term = new Terminal({ fontFamily: "Cascadia Code, Menlo, Monaco, Consolas, monospace", fontSize: 13, cursorBlink: true, scrollback: 5000, allowProposedApi: false, theme: state.colours.terminal });
   const fit = new FitAddon();
   term.loadAddon(fit);
   term.loadAddon(new WebLinksAddon((_event, uri) => sendEvent("shell.openUrl", { url: uri })));
-  const entry: Term = { id, term, fit, holder: undefined, observer: undefined, wantFocus: false, theme: state.theme };
+  const entry: Term = { id, term, fit, holder: undefined, observer: undefined, wantFocus: false, theme: state.colours };
   term.onData((data) => sendEvent("terminal.input", { id, data }));
   term.onResize(({ cols, rows }) => sendEvent("terminal.resize", { id, cols, rows }));
   term.textarea?.addEventListener("focus", () => sendEvent("terminal.focused", { focused: true }));
@@ -209,9 +204,9 @@ export function TerminalPane({ panel, visible }: { panel: PanelState; visible: b
       return;
     }
     mount(entry, parent);
-    if (entry.theme !== state.theme) {
-      entry.theme = state.theme;
-      entry.term.options.theme = themeOf(state.theme);
+    if (entry.theme !== state.colours) {
+      entry.theme = state.colours;
+      entry.term.options.theme = state.colours.terminal;
     }
     if (visible) {
       refit(entry);

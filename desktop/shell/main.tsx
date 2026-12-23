@@ -2,7 +2,7 @@
 import { render } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { chordMatches, terminalKeepsKey } from "../shared/keybinding.ts";
-import { themeVariables } from "../shared/theme.ts";
+import { defaultTheme } from "../shared/theme.ts";
 import { menuEntries, splitMenu } from "../shared/menus.ts";
 import type { MenuEntry } from "../shared/menus.ts";
 import { evaluateWhen } from "../shared/whenClause.ts";
@@ -12,8 +12,8 @@ import { Codicon } from "./icons.tsx";
 import { openMenu, PopupMenuView } from "./menu.tsx";
 import { dismiss as dismissQuick, handleQuickEvent, QuickInput, runKeybindingCommand } from "./quickinput.tsx";
 import { StatusBar } from "./statusbar.tsx";
-import { handleTreeEvent, setSidebarVisible, Sidebar } from "./views.tsx";
-import type { ThemeKind } from "../shared/theme.ts";
+import { handleTreeEvent, initSidebar, setSidebarVisible, Sidebar } from "./views.tsx";
+import type { Theme } from "../shared/theme.ts";
 import { handleTerminalEvent, initTerminalPanel, requestTerminalClose, TerminalPanel, terminalHasFocus } from "./terminal.tsx";
 import { handleExplorerEvent, initExplorer } from "./explorer.tsx";
 import { handleQuickOpenEvent } from "./quickopen.tsx";
@@ -136,9 +136,9 @@ function reportViewStates(): void {
   }
 }
 
-function postThemeToFrames(kind: ThemeKind): void {
+function postThemeToFrames(theme: Theme): void {
   for (const frame of frames.values()) {
-    frame.contentWindow?.postMessage({ argusHost: true, kind: "theme", theme: kind, vars: themeVariables(kind) }, "*");
+    frame.contentWindow?.postMessage({ argusHost: true, kind: "theme", theme: theme.kind, vars: theme.vars }, "*");
   }
 }
 
@@ -156,14 +156,15 @@ function onHostEvent(name: string, params: any): void {
       initFolders(params);
       initExplorer(params.explorer);
       initTerminalPanel(params.terminalPanel);
+      initSidebar(params.sidebar);
       if (params.host?.kind === "failed") {
         addToast({ severity: "error", message: "Argus could not start.", detail: params.host.error, items: [] });
       }
       changed();
       break;
     case "theme.changed":
-      applyTheme(params.kind);
-      postThemeToFrames(params.kind);
+      applyTheme(params.theme);
+      postThemeToFrames(params.theme);
       changed();
       break;
     case "shell.notice":
@@ -517,6 +518,6 @@ function App() {
   );
 }
 
-applyTheme("dark");
+applyTheme(defaultTheme("dark"));
 render(<App />, document.getElementById("root")!);
 sendEvent("shell.ready");

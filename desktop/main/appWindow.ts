@@ -12,7 +12,7 @@ import { Bridge } from "../exthost/bridge.ts";
 import { chordMatches, terminalKeepsKey } from "../shared/keybinding.ts";
 import type { Contributes } from "../shared/menus.ts";
 import type { Keybinding } from "../shared/keybinding.ts";
-import type { ThemeKind } from "../shared/theme.ts";
+import type { Theme } from "../shared/theme.ts";
 import { folderKey, rewriteArgusUri } from "../shared/argusUri.ts";
 import { openDialogOptions, saveDialogOptions } from "../shared/dialogs.ts";
 import { parseExclude } from "../shared/explorer.ts";
@@ -40,6 +40,7 @@ import type { PanelEntry } from "./webviewProtocol.ts";
 
 const EXPLORER_STATE_KEY = "argus.desktop.explorer";
 const TERMINAL_PANEL_STATE_KEY = "argus.desktop.terminalPanel";
+const SIDEBAR_STATE_KEY = "argus.desktop.sidebar";
 export const SHELL_CHANNEL = "argus:shell";
 const FORWARDED_FROM_SHELL = new Set(["shell.ready", "webview.loaded", "webview.message", "webview.viewState", "webview.state", "webview.closed", "statusbar.click", "tree.event", "quickinput.event", "progress.cancel", "command.run", "editor.change", "editor.selection", "editor.visible", "editor.viewState", "editor.saveRequest", "editor.closeRequest", "terminal.viewState", "terminal.closeRequest"]);
 const FORWARDED_TO_SHELL = new Set([
@@ -72,7 +73,8 @@ export interface AppServices {
   bounds: BoundsStore;
   recent: RecentFolders;
   userSettingsFile: string;
-  themeKind(): ThemeKind;
+  theme(): Theme;
+  themeChanged(preview?: string): void;
   isQuitting(): boolean;
   visibleCount(): number;
   // Another window (or this one, if the folder is already open) for vscode.openFolder.
@@ -375,7 +377,7 @@ export class AppWindow {
       height: fitted?.height ?? 820,
       ...position,
       title: this.title(),
-      backgroundColor: services.themeKind() === "dark" ? "#1f1f1f" : "#ffffff",
+      backgroundColor: services.theme().vars["--vscode-editor-background"],
       show: false,
       webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false }
     });
@@ -580,6 +582,7 @@ export class AppWindow {
       await settings.update(scope, key, value, folder);
       services.hub.settingsChanged(this.id, scope);
     });
+    bridge.on("theme.preview", ({ name }: { name?: string }) => services.themeChanged(name));
     bridge.handle("layout.save", ({ layout: next, final }) => this.layoutStore.save(next, { final: Boolean(final) }));
     // The debounced saves are events (nothing waits for them); only the final one is a request.
     bridge.on("layout.save", ({ layout: next }) => this.layoutStore.save(next, { final: false }));
@@ -749,7 +752,7 @@ export class AppWindow {
       workspaceState: this.workspaceState.all(),
       layout,
       focused: true,
-      themeKind: services.themeKind() === "light" ? 1 : 2
+      themeKind: services.theme().kind === "light" ? 1 : 2
     });
     if (!fs.existsSync(path.join(services.extensionRoot, "out", "extension.js"))) {
       hostLog("out/extension.js is missing; run npm run compile first.");
@@ -782,6 +785,7 @@ export class AppWindow {
     if (current) {
       this.bridge?.notify("settings.changed", current);
       this.shellEvent("settings.changed", { settings: { ...current.user, ...current.workspace } });
+      this.services.themeChanged();
     } else {
       this.appLog("A settings file could not be read; keeping the last good settings.\n");
     }
@@ -1128,7 +1132,7 @@ export class AppWindow {
         }
         this.shellRequests.clear();
       }
-      this.shellEvent("shell.init", { terminalPanel: this.workspaceState.all()[TERMINAL_PANEL_STATE_KEY], explorer: this.workspaceState.all()[EXPLORER_STATE_KEY], recent: this.services.recent.entries(), folderLabel: this.label(), folders: this.folders, workspaceFile: this.codeWorkspace, untitled: this.untitled, theme: this.services.themeKind(), logs: this.logs.snapshot(), commands: this.knownCommands, folder: this.folder, host: this.hostState, contributes: this.services.contributes, keybindings: this.services.keybindings, platform: process.platform, settings: this.flatSettings() });
+      this.shellEvent("shell.init", { terminalPanel: this.workspaceState.all()[TERMINAL_PANEL_STATE_KEY], sidebar: this.workspaceState.all()[SIDEBAR_STATE_KEY], explorer: this.workspaceState.all()[EXPLORER_STATE_KEY], recent: this.services.recent.entries(), folderLabel: this.label(), folders: this.folders, workspaceFile: this.codeWorkspace, untitled: this.untitled, theme: this.services.theme(), logs: this.logs.snapshot(), commands: this.knownCommands, folder: this.folder, host: this.hostState, contributes: this.services.contributes, keybindings: this.services.keybindings, platform: process.platform, settings: this.flatSettings() });
       if (this.shellReadyCount === 1) {
         for (const listener of this.readyListeners.splice(0)) {
           listener();
@@ -1177,6 +1181,13 @@ export class AppWindow {
       // The terminal panel's shown/hidden and height, kept with the window's workspace state (the shells are not).
       const height = Number(message.params?.height);
       this.workspaceState.update(TERMINAL_PANEL_STATE_KEY, { open: message.params?.open === true, height: Number.isFinite(height) ? Math.round(height) : undefined });
+      return;
+    }
+    if (message.name === "sidebar.state") {
+      const width = Number(message.params?.width);
+      if (Number.isFinite(width)) {
+        this.workspaceState.update(SIDEBAR_STATE_KEY, { width: Math.round(width) });
+      }
       return;
     }
     if (message.name === "files.request") {
@@ -1336,8 +1347,8 @@ export class AppWindow {
     this.services.recentChanged();
   }
 
-  themeChanged(kind: ThemeKind): void {
-    this.shellEvent("theme.changed", { kind });
+  themeChanged(theme: Theme): void {
+    this.shellEvent("theme.changed", { theme });
   }
 
   private saveBounds(): void {
