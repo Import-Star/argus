@@ -1,6 +1,6 @@
 // The window page's state, with a change notification the Preact app subscribes to.
-import { themeVariables } from "../shared/theme.ts";
-import type { ThemeKind } from "../shared/theme.ts";
+import { defaultTheme } from "../shared/theme.ts";
+import type { Theme, ThemeKind } from "../shared/theme.ts";
 import type { Keybinding } from "../shared/keybinding.ts";
 import type { Contributes, MenuEntry } from "../shared/menus.ts";
 import type { FilterItem } from "../shared/quickFilter.ts";
@@ -135,6 +135,7 @@ export interface ShellState {
   logs: Record<string, string>;
   logChannel: string | undefined;
   theme: ThemeKind;
+  colours: Theme;
   platform: string;
   contributes: Contributes;
   keybindings: Keybinding[];
@@ -183,6 +184,7 @@ export const state: ShellState = {
   logs: {},
   logChannel: undefined,
   theme: "dark",
+  colours: defaultTheme("dark"),
   platform: "win32",
   contributes: {},
   keybindings: [],
@@ -248,10 +250,12 @@ export function changed(): void {
   }
 }
 
-export function applyTheme(kind: ThemeKind): void {
+export function applyTheme(theme: Theme): void {
+  const { kind } = theme;
   state.theme = kind;
+  state.colours = theme;
   const root = document.documentElement;
-  for (const [name, value] of Object.entries(themeVariables(kind))) {
+  for (const [name, value] of Object.entries(theme.vars)) {
     root.style.setProperty(name, value);
   }
   root.style.colorScheme = kind;

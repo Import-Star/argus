@@ -12,7 +12,7 @@ import { Bridge } from "../exthost/bridge.ts";
 import { chordMatches, terminalKeepsKey } from "../shared/keybinding.ts";
 import type { Contributes } from "../shared/menus.ts";
 import type { Keybinding } from "../shared/keybinding.ts";
-import type { ThemeKind } from "../shared/theme.ts";
+import type { Theme } from "../shared/theme.ts";
 import { folderKey, rewriteArgusUri } from "../shared/argusUri.ts";
 import { openDialogOptions, saveDialogOptions } from "../shared/dialogs.ts";
 import { parseExclude } from "../shared/explorer.ts";
@@ -72,7 +72,9 @@ export interface AppServices {
   bounds: BoundsStore;
   recent: RecentFolders;
   userSettingsFile: string;
-  themeKind(): ThemeKind;
+  theme(): Theme;
+  // The theme setting may have changed; preview is a theme being tried in the picker, until called without one.
+  themeChanged(preview?: string): void;
   isQuitting(): boolean;
   visibleCount(): number;
   // Another window (or this one, if the folder is already open) for vscode.openFolder.
@@ -375,7 +377,7 @@ export class AppWindow {
       height: fitted?.height ?? 820,
       ...position,
       title: this.title(),
-      backgroundColor: services.themeKind() === "dark" ? "#1f1f1f" : "#ffffff",
+      backgroundColor: services.theme().vars["--vscode-editor-background"],
       show: false,
       webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false }
     });
@@ -580,6 +582,7 @@ export class AppWindow {
       await settings.update(scope, key, value, folder);
       services.hub.settingsChanged(this.id, scope);
     });
+    bridge.on("theme.preview", ({ name }: { name?: string }) => services.themeChanged(name));
     bridge.handle("layout.save", ({ layout: next, final }) => this.layoutStore.save(next, { final: Boolean(final) }));
     // The debounced saves are events (nothing waits for them); only the final one is a request.
     bridge.on("layout.save", ({ layout: next }) => this.layoutStore.save(next, { final: false }));
@@ -749,7 +752,7 @@ export class AppWindow {
       workspaceState: this.workspaceState.all(),
       layout,
       focused: true,
-      themeKind: services.themeKind() === "light" ? 1 : 2
+      themeKind: services.theme().kind === "light" ? 1 : 2
     });
     if (!fs.existsSync(path.join(services.extensionRoot, "out", "extension.js"))) {
       hostLog("out/extension.js is missing; run npm run compile first.");
@@ -782,6 +785,7 @@ export class AppWindow {
     if (current) {
       this.bridge?.notify("settings.changed", current);
       this.shellEvent("settings.changed", { settings: { ...current.user, ...current.workspace } });
+      this.services.themeChanged();
     } else {
       this.appLog("A settings file could not be read; keeping the last good settings.\n");
     }
@@ -1128,7 +1132,7 @@ export class AppWindow {
         }
         this.shellRequests.clear();
       }
-      this.shellEvent("shell.init", { terminalPanel: this.workspaceState.all()[TERMINAL_PANEL_STATE_KEY], explorer: this.workspaceState.all()[EXPLORER_STATE_KEY], recent: this.services.recent.entries(), folderLabel: this.label(), folders: this.folders, workspaceFile: this.codeWorkspace, untitled: this.untitled, theme: this.services.themeKind(), logs: this.logs.snapshot(), commands: this.knownCommands, folder: this.folder, host: this.hostState, contributes: this.services.contributes, keybindings: this.services.keybindings, platform: process.platform, settings: this.flatSettings() });
+      this.shellEvent("shell.init", { terminalPanel: this.workspaceState.all()[TERMINAL_PANEL_STATE_KEY], explorer: this.workspaceState.all()[EXPLORER_STATE_KEY], recent: this.services.recent.entries(), folderLabel: this.label(), folders: this.folders, workspaceFile: this.codeWorkspace, untitled: this.untitled, theme: this.services.theme(), logs: this.logs.snapshot(), commands: this.knownCommands, folder: this.folder, host: this.hostState, contributes: this.services.contributes, keybindings: this.services.keybindings, platform: process.platform, settings: this.flatSettings() });
       if (this.shellReadyCount === 1) {
         for (const listener of this.readyListeners.splice(0)) {
           listener();
@@ -1336,8 +1340,8 @@ export class AppWindow {
     this.services.recentChanged();
   }
 
-  themeChanged(kind: ThemeKind): void {
-    this.shellEvent("theme.changed", { kind });
+  themeChanged(theme: Theme): void {
+    this.shellEvent("theme.changed", { theme });
   }
 
   private saveBounds(): void {

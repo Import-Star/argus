@@ -3,7 +3,7 @@ import { protocol } from "electron";
 import type { Session } from "electron";
 import { serveShellRequest, serveWebviewRequest } from "./webviewProtocol.ts";
 import type { PanelEntry, ServedResponse } from "./webviewProtocol.ts";
-import type { ThemeKind } from "../shared/theme.ts";
+import type { Theme } from "../shared/theme.ts";
 
 // Must run before the app is ready.
 export function registerPrivilegedSchemes(): void {
@@ -16,7 +16,7 @@ export function registerPrivilegedSchemes(): void {
 const toResponse = (served: ServedResponse) =>
   new Response(served.body as unknown as ConstructorParameters<typeof Response>[0], { status: served.status, headers: { "content-type": served.contentType, "cache-control": "no-store" } });
 
-export function registerProtocols(target: Session, deps: { shellDir: string; panel(id: string): PanelEntry | undefined; theme(): ThemeKind }): void {
+export function registerProtocols(target: Session, deps: { shellDir: string; panel(id: string): PanelEntry | undefined; theme(): Theme }): void {
   target.protocol.handle("argus-shell", (request) => toResponse(serveShellRequest(request.url, deps.shellDir)));
   target.protocol.handle("argus-webview", (request) => toResponse(serveWebviewRequest(request.url, { panel: deps.panel, theme: deps.theme })));
 }

@@ -1,0 +1,1 @@
+- Argus Desktop has colour themes: **Argus Desktop: Change Theme...** previews and applies any of the 462 built-in themes to the whole app, terminals and editor included (`argus.desktop.theme`).

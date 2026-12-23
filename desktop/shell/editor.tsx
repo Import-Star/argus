@@ -17,6 +17,7 @@ import type { Extension } from "@codemirror/state";
 import { drawSelection, EditorView, highlightActiveLine, keymap, lineNumbers } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { useEffect, useRef } from "preact/hooks";
+import type { CodeColours, Theme } from "../shared/theme.ts";
 import { sendEvent } from "./bridge.ts";
 import { activatePanel, changed, focusKey, removePanel, state } from "./store.ts";
 import type { PanelState } from "./store.ts";
@@ -31,7 +32,7 @@ interface Ed {
   version: number;
   languageId: string;
   readOnly: boolean;
-  theme: "dark" | "light";
+  theme: Theme;
   themeSlot: Compartment;
   wantFocus: boolean;
   lastVisible: string;
@@ -68,12 +69,8 @@ function languageExtension(languageId: string): Extension {
   }
 }
 
-// Colours for the code, picked for the two themes; everything else comes from the --vscode-* variables.
-function highlight(kind: "dark" | "light"): Extension {
-  const c =
-    kind === "dark"
-      ? { keyword: "#569cd6", string: "#ce9178", number: "#b5cea8", comment: "#6a9955", type: "#4ec9b0", fn: "#dcdcaa", prop: "#9cdcfe", heading: "#569cd6", link: "#4daafc", meta: "#c586c0" }
-      : { keyword: "#0000ff", string: "#a31515", number: "#098658", comment: "#008000", type: "#267f99", fn: "#795e26", prop: "#001080", heading: "#800000", link: "#005fb8", meta: "#af00db" };
+// The code takes the theme's colours; everything else comes from the --vscode-* variables.
+function highlight(c: CodeColours): Extension {
   return syntaxHighlighting(
     HighlightStyle.define([
       { tag: [tags.keyword, tags.operatorKeyword, tags.modifier], color: c.keyword },
@@ -113,7 +110,7 @@ const baseTheme = EditorView.theme({
   ".cm-matchingBracket": { backgroundColor: "var(--vscode-list-hoverBackground)", outline: "1px solid var(--vscode-widget-border)" }
 });
 
-const themeFor = (kind: "dark" | "light"): Extension => [EditorView.darkTheme.of(kind === "dark"), highlight(kind), fallbackHighlight];
+const themeFor = (theme: Theme): Extension => [EditorView.darkTheme.of(theme.kind === "dark"), highlight(theme.code), fallbackHighlight];
 
 const pos = (doc: EditorState["doc"], offset: number) => {
   const line = doc.lineAt(offset);
@@ -238,7 +235,7 @@ function takesFocus(uri: unknown): boolean {
 function openPanel(params: any): void {
   let ed = editors.get(params.id);
   if (!ed) {
-    ed = { id: params.id, view: undefined, version: params.version ?? 0, languageId: params.languageId, readOnly: Boolean(params.readOnly), theme: state.theme, themeSlot: new Compartment(), wantFocus: false, lastVisible: "", visibleTimer: undefined };
+    ed = { id: params.id, view: undefined, version: params.version ?? 0, languageId: params.languageId, readOnly: Boolean(params.readOnly), theme: state.colours, themeSlot: new Compartment(), wantFocus: false, lastVisible: "", visibleTimer: undefined };
     editors.set(params.id, ed);
   }
   if (!params.placeholder) {
@@ -368,9 +365,9 @@ export function EditorPane({ panel, visible }: { panel: PanelState; visible: boo
     if (view.dom.parentElement !== parent) {
       parent.appendChild(view.dom);
     }
-    if (ed.theme !== state.theme) {
-      ed.theme = state.theme;
-      view.dispatch({ effects: ed.themeSlot.reconfigure(themeFor(state.theme)) });
+    if (ed.theme !== state.colours) {
+      ed.theme = state.colours;
+      view.dispatch({ effects: ed.themeSlot.reconfigure(themeFor(state.colours)) });
     }
     if (visible) {
       view.requestMeasure();

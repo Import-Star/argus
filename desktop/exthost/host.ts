@@ -10,6 +10,7 @@ import { desktopDaemonLaunch } from "./daemonLaunch.ts";
 import { installVscodeHook } from "./moduleHook.ts";
 import { installEventProbe } from "./probe.ts";
 import { mergeDesktopPackage } from "../shared/desktopPackage.ts";
+import { THEME_NAMES } from "../shared/themeCatalog.ts";
 import { createShim } from "../shim/index.ts";
 import type { Shim } from "../shim/index.ts";
 import type { ShimInit } from "../shim/runtime.ts";
@@ -179,6 +180,29 @@ function registerDesktopCommands(shim: Shim, bridge: Bridge): void {
   for (const name of ["toggleTerminal", "killTerminal", "clearTerminal", "maximizeTerminal"]) {
     shim.commands.registerCommand(`argus.desktop.${name}`, () => bridge.notify("shell.action", { action: `argus.desktop.${name}` }));
   }
+  shim.commands.registerCommand("argus.desktop.selectTheme", async () => {
+    const config = vscode.workspace.getConfiguration("argus.desktop");
+    const current = String(config.get("theme") ?? "");
+    const system = { label: "System", description: "Dark or Light Modern, as the OS is", name: "" };
+    const items = [system, ...THEME_NAMES.map((name) => ({ label: name, description: "", name }))];
+    // The current one first: it is highlighted when the list opens, so nothing changes until you move.
+    const at = items.findIndex((item) => item.name === current);
+    if (at >= 0) {
+      const [item] = items.splice(at, 1);
+      items.unshift({ ...item, description: "current" });
+    }
+    try {
+      const picked = await vscode.window.showQuickPick(items, {
+        placeHolder: "Choose a colour theme (arrows to preview)",
+        onDidSelectItem: (item: unknown) => bridge.notify("theme.preview", { name: (item as (typeof items)[number]).name })
+      });
+      if (picked) {
+        await config.update("theme", picked.name, true);
+      }
+    } finally {
+      bridge.notify("theme.preview", {});
+    }
+  });
   shim.commands.registerCommand("argus.desktop.newTerminal", (cwd?: unknown) => {
     // A folder (the Explorer's Open in Terminal) starts the shell there.
     vscode.window.createTerminal(typeof cwd === "string" && cwd ? { cwd } : undefined).show();

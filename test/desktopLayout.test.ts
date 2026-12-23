@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { defaultTheme } from "../desktop/shared/theme.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -250,7 +251,7 @@ describe("desktop-only settings and the tray", () => {
 
 describe("webview start-up script", () => {
   it("starts from the saved state, and sends right-clicks with the merged context", () => {
-    const script = bootstrapScript({ id: "panel-1", seq: 1, theme: "dark", state: { sessionIds: ["a"] } });
+    const script = bootstrapScript({ id: "panel-1", seq: 1, theme: defaultTheme("dark"), state: { sessionIds: ["a"] } });
     assert.ok(script.includes('"sessionIds":["a"]'));
     assert.ok(script.includes("data-vscode-context"));
     assert.ok(script.includes('send("contextmenu"'));
