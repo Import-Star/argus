@@ -9,7 +9,7 @@ import type { NewChatOptions } from "../../src/types";
 import type { LiveChat } from "../../src/services/sessionColumn";
 import { membersOf } from "../../src/services/sessionGroups";
 import type { NewAgentRequest } from "../../src/chat/daemonProtocol";
-import type { CardInfo, ChatGroup, ChatStatus, EffortLevel, PermissionDecision, PermissionMode, PermissionRequest, PlanUsage, ProjectAction, ProjectOverview, RailSession } from "../../src/chat/protocol";
+import type { CardInfo, ChatGroup, ChatStatus, EffortLevel, ModelOption, PermissionDecision, PermissionMode, PermissionRequest, PlanUsage, ProjectAction, ProjectOverview, RailSession } from "../../src/chat/protocol";
 import { findClaude } from "../../src/services/claudeCli";
 import { configuredClaude, promptMissingClaude } from "../../src/services/claudeSetup";
 import { readClaudeSettings } from "../../src/services/claudeSettings";
@@ -21,6 +21,7 @@ import { ChatPanel } from "./ChatPanel";
 import { hasTranscript, readPanelState } from "./restore";
 import { ChatSession } from "./ChatSession";
 import { signInToClaude } from "./claudeLogin";
+import { loadModels } from "./models";
 import { DaemonClient } from "./daemonClient";
 import { forkTranscript } from "./history";
 import { SavedTab, tabsToSave, unrestored } from "./savedTabs";
@@ -689,6 +690,12 @@ export class ChatManager implements vscode.Disposable {
     return this.deps.pluginAction(sessionId, key, itemId, value);
   }
 
+  // The model picker's list from a short-lived Claude process, for when no chat has reported it (ArgusApi.models).
+  public loadModels(): Promise<ModelOption[]> {
+    const cwd = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? os.homedir();
+    return loadModels({ cwd, claudePath: this.defaults(cwd).claudePath });
+  }
+
   public sideQuestionDefaults(cwd: string): { claudePath?: string; additionalDirectories: string[]; log(line: string): void } {
     const { claudePath, additionalDirectories, log } = this.defaults(cwd);
     return { claudePath, additionalDirectories, log };
@@ -887,6 +894,9 @@ export class ChatManager implements vscode.Disposable {
         if (signInNeeded) {
           void this.offerSignIn(session);
         }
+      }
+      if (message.type === "meta" && message.meta.models.length) {
+        this.deps.setModels(message.meta.models);
       }
       if (message.type === "meta" && message.meta.status !== status) {
         status = message.meta.status;

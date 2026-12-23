@@ -48,7 +48,8 @@ export function createSessionsTab(
   chat: ChatLoader,
   tracking: TrackingMonitor,
   projectOf: (sessionId: string) => string | undefined,
-  boardCards: (cards: readonly SessionCard[]) => SessionCard[]
+  boardCards: (cards: readonly SessionCard[]) => SessionCard[],
+  onDidChangeBoard: vscode.Event<void>
 ): { tab: ArgusTab; attach(handle: TabHandle): void; disposables: vscode.Disposable[] } {
   let handle: TabHandle | undefined;
 
@@ -85,6 +86,7 @@ export function createSessionsTab(
     archiveCleanup.onDidChangeArchiving(() => push()),
     tracking.onDidChange(() => push()),
     chips.onDidRefresh(() => push()),
+    onDidChangeBoard(() => push()),
     chat.onDidChange((host) => {
       hostListeners.forEach((listener) => listener.dispose());
       hostListeners = listen(host);

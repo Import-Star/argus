@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
-import { createApi, SessionChipsRegistry } from "./api";
+import { createApi, SessionChipsRegistry, SessionClaimsRegistry } from "./api";
+import { ModelCatalog } from "./services/modelCatalog";
 import { ChatDetailsRegistry } from "./services/chatDetails";
 import { ChatExtensionRegistry } from "./services/chatExtensions";
 import { ChatLoader } from "./chat/loader";
@@ -69,11 +70,19 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   const controlCenter = new ControlCenter(context, search);
   context.subscriptions.push(controlCenter.registerSerializer());
   const chips = new SessionChipsRegistry();
+  const claims = new SessionClaimsRegistry();
   const archiveCleanup = new ArchiveCleanupRegistry();
   const chatDetails = new ChatDetailsRegistry();
   const chatExtensions = new ChatExtensionRegistry();
 
-  const api = createApi({ sessions, prSync, controlCenter, chips, archiveCleanup, chatDetails, chatExtensions, search });
+  // Until a chat reports the model list, a plugin asking for it starts a short-lived Claude process for it.
+  const models = new ModelCatalog(
+    context.globalState,
+    () => vscode.workspace.getConfiguration("argus.chat").get<string[]>("hiddenModels", []),
+    () => chat.host?.loadModels()
+  );
+
+  const api = createApi({ sessions, prSync, controlCenter, chips, claims, archiveCleanup, chatDetails, chatExtensions, search, models });
 
   // Plan usage reads Claude Code's local sign-in. On by default; argus.usage.enabled turns it off without a reload.
   let usage: { service: UsageService; bar: UsageStatusBar; listener: vscode.Disposable } | undefined;
@@ -104,13 +113,16 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
     planUsage: () => (usage ? usage.service.planUsage() : null),
     onDidChangePlanUsage: usageChanged.event,
     signedIn: () => void usage?.service.refresh(),
+    setModels: (list) => models.set(list),
     search
   });
   registerDiffReview(context, chat);
   const tracking = new TrackingMonitor(context);
   context.subscriptions.push(tracking);
   const projectsTab = createProjectsTab(context.extensionUri, sessions, archiveCleanup, chips, chat);
-  const sessionsTab = createSessionsTab(context.extensionUri, sessions, chips, archiveCleanup, chat, tracking, projectsTab.projectOf, projectsTab.boardCards);
+  // Project threads sit under their conversation's card, and sessions a plugin claims show in its own view.
+  const boardCards = (cards: readonly SessionCard[]) => claims.unclaimed(projectsTab.boardCards(cards));
+  const sessionsTab = createSessionsTab(context.extensionUri, sessions, chips, archiveCleanup, chat, tracking, projectsTab.projectOf, boardCards, claims.onDidRefresh);
   const sessionsTabHandle = api.registerTab(sessionsTab.tab);
   sessionsTab.attach(sessionsTabHandle);
 
@@ -137,7 +149,7 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   settingsTab.attach(settingsTabHandle);
   context.subscriptions.push(settingsTabHandle, ...settingsTab.disposables);
 
-  const tree = new SessionTreeProvider(sessions, tracking, compose);
+  const tree = new SessionTreeProvider(sessions, tracking, compose, (cards) => claims.unclaimed(cards), claims.onDidRefresh);
   const treeView = vscode.window.createTreeView("argusSessions", { treeDataProvider: tree });
   tree.attach(treeView);
   const status = new AttentionStatusBar(sessions);
