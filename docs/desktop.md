@@ -208,6 +208,8 @@ VS Code or another) is gone, and session records under `~/.claude/argus/sessions
   program. Install Node 24 so it runs on system Node.
 - **A feature says "is not available in Argus Desktop"**: the VS Code API the feature uses isn't built into the app yet.
   The message is also in the Logs tab and `logs/`.
+- **Behind a company proxy that inspects TLS**: the app trusts the certificates in your system's store as well as
+  Node's own, so plan usage and other requests work without `NODE_EXTRA_CA_CERTS`.
 - **Logs**: the **Logs** tab in the window, or the `logs` folder in the app data folder.
 - **Terminal doesn't open**: the terminal uses a native module that ships with the app; reinstall the app if its files
   are damaged. Set `argus.desktop.terminal.shell` to choose another shell.
