@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import { createApi, SessionChipsRegistry, SessionClaimsRegistry } from "./api";
+import { ModelCatalog } from "./services/modelCatalog";
 import { ChatDetailsRegistry } from "./services/chatDetails";
 import { ChatExtensionRegistry } from "./services/chatExtensions";
 import { ChatLoader } from "./chat/loader";
@@ -74,7 +75,9 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   const chatDetails = new ChatDetailsRegistry();
   const chatExtensions = new ChatExtensionRegistry();
 
-  const api = createApi({ sessions, prSync, controlCenter, chips, claims, archiveCleanup, chatDetails, chatExtensions, search });
+  const models = new ModelCatalog(context.globalState, () => vscode.workspace.getConfiguration("argus.chat").get<string[]>("hiddenModels", []));
+
+  const api = createApi({ sessions, prSync, controlCenter, chips, claims, archiveCleanup, chatDetails, chatExtensions, search, models });
 
   // Plan usage reads Claude Code's local sign-in. On by default; argus.usage.enabled turns it off without a reload.
   let usage: { service: UsageService; bar: UsageStatusBar; listener: vscode.Disposable } | undefined;
@@ -105,6 +108,7 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
     planUsage: () => (usage ? usage.service.planUsage() : null),
     onDidChangePlanUsage: usageChanged.event,
     signedIn: () => void usage?.service.refresh(),
+    setModels: (list) => models.set(list),
     search
   });
   registerDiffReview(context, chat);

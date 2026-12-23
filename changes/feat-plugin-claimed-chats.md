@@ -1,1 +1,2 @@
 - Plugins can claim sessions for their own tab with `registerSessionClaims`. The Sessions board and the sidebar leave claimed sessions out, as they do a project's threads; they still count toward Needs you and show in search.
+- Plugins can read the models Argus chats offer in their model picker with `argus.models`, to offer the same choice when they start chats.

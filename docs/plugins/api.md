@@ -269,6 +269,13 @@ export interface TabHandle {
   dispose(): void;
 }
 
+// A model Argus chats offer in their model picker.
+export interface ModelInfo {
+  value: string; // what NewChatOptions.model takes, e.g. "opus" or "claude-opus-4-6"; "default" is the account's default
+  displayName: string; // e.g. "Opus 4.6"
+  efforts: string[]; // the effort levels it supports, e.g. ["low", "medium", "high", "max"]
+}
+
 export interface ArgusApi {
   readonly version: 1;
 
@@ -284,6 +291,14 @@ export interface ArgusApi {
     // once its first prompt is submitted (the core appends a marker the hook strips).
     // `model`, `effort` and `cwd` override the chat's defaults for this session only.
     start(options: { prompt: string; link?: { plugin: string; id: string }; viewColumn?: vscode.ViewColumn } & NewChatOptions): Promise<void>;
+  };
+
+  // The models Argus chats list in their model picker: Claude Code's own list for the signed-in account, less
+  // argus.chat.hiddenModels. It comes from the last Argus chat to start and is remembered across reloads, so it is
+  // empty only until the first Argus chat ever starts. Optional: older Argus versions don't have it.
+  models?: {
+    list(): readonly ModelInfo[];
+    onDidChange(listener: (models: readonly ModelInfo[]) => void): vscode.Disposable;
   };
 
   prs: {

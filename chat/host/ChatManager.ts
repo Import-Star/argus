@@ -888,6 +888,9 @@ export class ChatManager implements vscode.Disposable {
           void this.offerSignIn(session);
         }
       }
+      if (message.type === "meta" && message.meta.models.length) {
+        this.deps.setModels(message.meta.models);
+      }
       if (message.type === "meta" && message.meta.status !== status) {
         status = message.meta.status;
         this.deps.setLiveChats(() => this.liveChats());

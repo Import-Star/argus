@@ -4,7 +4,7 @@ import type { ArgusChatExtension, SessionCard, SessionRecord } from "../types";
 import type { ComposeProject } from "../services/composeStacks";
 import type { LiveChat } from "../services/sessionColumn";
 import type { ChatPluginSection } from "../services/chatDetails";
-import type { PermissionDecision, PermissionRequest, PlanUsage, ProjectAction, ProjectOverview } from "./protocol";
+import type { ModelOption, PermissionDecision, PermissionRequest, PlanUsage, ProjectAction, ProjectOverview } from "./protocol";
 import type { SearchRegistry } from "../services/search";
 import type { PrActivity } from "../services/prActivity";
 
@@ -38,6 +38,8 @@ export interface ChatDeps {
   onDidChangePlanUsage: vscode.Event<unknown>;
   // Claude Code was just signed in from Argus.
   signedIn(): void;
+  // A chat got the model picker's list from Claude Code (ArgusApi.models).
+  setModels(models: ModelOption[]): void;
   // Argus search (Cmd+K): chats plus plugin search sources.
   search: Pick<SearchRegistry, "search" | "open">;
 }

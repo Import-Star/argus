@@ -25,7 +25,8 @@ export type {
   NewChatOptions,
   SearchItem,
   SearchSource,
-  SearchSourceHandle
+  SearchSourceHandle,
+  ModelInfo
 } from "../api";
 
 // Core-internal state, not part of the plugin API.

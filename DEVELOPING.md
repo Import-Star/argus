@@ -284,6 +284,10 @@ These work without a tab:
   status bar, notifications) and still shows in Argus search. Called on every render, so keep it fast (a `Set`
   lookup, not file reads); call `.refresh()` on the returned handle when your claims change without a session
   change. Check for it with `?.`.
+- `argus.models?.list()` gives the models Argus chats offer in their model picker (`value`, `displayName`,
+  `efforts`), for the signed-in account and less `argus.chat.hiddenModels`, so a plugin can offer the same choice and
+  pass `value` to `sessions.start({ model })`. It is empty until the first Argus chat starts; `onDidChange` fires when
+  the list changes. Check for it with `?.`.
 - `argus.registerArchiveCleanup(card => items)` offers extra steps when a session is archived (e.g. "remove work
   card"). Return `[]` when there is nothing to do for that card.
 - `argus.registerChatDetails?.({ sections(card), onAction(sessionId, sectionId, itemId, value) })` adds sections to

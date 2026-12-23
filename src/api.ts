@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { ArgusApi, ArgusChatExtension, ArgusTab, ChatDetailsProvider, ChatExtensionHandle, CleanupItem, NewChatOptions, PrSummary, SearchSource, SearchSourceHandle, SessionCard, SessionChip, TabHandle } from "./types";
 import { SearchRegistry } from "./services/search";
+import { ModelCatalog } from "./services/modelCatalog";
 import { ChatDetailsRegistry } from "./services/chatDetails";
 import { ChatExtensionRegistry } from "./services/chatExtensions";
 import { ArchiveCleanupRegistry } from "./services/archiveSession";
@@ -91,10 +92,11 @@ export interface ArgusServices {
   chatDetails: ChatDetailsRegistry;
   chatExtensions: ChatExtensionRegistry;
   search: SearchRegistry;
+  models: ModelCatalog;
 }
 
 export function createApi(services: ArgusServices): ArgusApi {
-  const { sessions, prSync, controlCenter, chips, claims, archiveCleanup, chatDetails, chatExtensions, search } = services;
+  const { sessions, prSync, controlCenter, chips, claims, archiveCleanup, chatDetails, chatExtensions, search, models } = services;
 
   return {
     version: 1,
@@ -121,6 +123,11 @@ export function createApi(services: ArgusServices): ArgusApi {
         }
         await startChat(prompt, options.viewColumn, { model: options.model, effort: options.effort, cwd: options.cwd });
       }
+    },
+
+    models: {
+      list: () => models.list(),
+      onDidChange: (listener) => models.onDidChange(listener)
     },
 
     prs: {
