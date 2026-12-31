@@ -34,7 +34,10 @@ as a text reply.
 
 - The activity bar badge counts sessions that need you. A status bar item shows how many there are and the longest
   wait; click it to jump to one (or run **Argus: Sessions Needing You**). These and the Sessions tab's badge count a
-  [project](projects.md) once, when its conversation or one of its threads waits on you; the entry names the thread.
+  [project](projects.md) once, when its conversation or one of its threads waits on you; the entry names the thread and
+  opens the project conversation.
+- The sidebar lists the same cards as the board: a project shows as its conversation, and its threads are in the
+  conversation's [Overview pane](projects.md#overview-pane).
 - Open a session from its card: it opens in [Argus chat](chat.md), resuming the session.
 - Each VS Code window shows only its own sessions: those started in the window's workspace folders, or in any
   checkout or worktree of the same git repo. Set `argus.sessions.scope` to `folder` in a window's Workspace settings

@@ -2,8 +2,8 @@ import * as path from "path";
 import * as vscode from "vscode";
 import type { ComposeMonitor } from "../services/ComposeMonitor";
 import type { ComposeProject } from "../services/composeStacks";
-import type { Attention } from "../services/projectThreads";
-import { COLUMN_LABEL, COLUMN_ORDER, formatElapsed, SessionStore } from "../services/SessionStore";
+import type { Board } from "../services/projectThreads";
+import { COLUMN_LABEL, COLUMN_ORDER, formatElapsed } from "../services/SessionStore";
 import type { TrackingMonitor } from "../services/TrackingMonitor";
 import { SessionCard, SessionColumn } from "../types";
 
@@ -26,10 +26,9 @@ export class SessionTreeProvider implements vscode.TreeDataProvider<Node>, vscod
   private view?: vscode.TreeView<Node>;
 
   public constructor(
-    private readonly store: SessionStore,
     private readonly tracking: TrackingMonitor,
     private readonly compose: ComposeMonitor,
-    private readonly attention: () => Attention<SessionCard>,
+    private readonly board: () => Board<SessionCard>,
     onDidChangeBoard: vscode.Event<void>
   ) {
     this.disposables.push(onDidChangeBoard(() => this.render()), tracking.onDidChange(() => this.render()), compose.onDidChange(() => this.emitter.fire(undefined)));
@@ -42,7 +41,7 @@ export class SessionTreeProvider implements vscode.TreeDataProvider<Node>, vscod
   }
 
   public getChildren(element?: Node): Node[] {
-    const cards = this.store.getCards();
+    const { cards } = this.board();
     if (!element) {
       const groups: Node[] = COLUMN_ORDER.filter((column) => cards.some((card) => card.column === column)).map((column) => ({ kind: "group", column }));
       const message = this.tracking.message;
@@ -50,7 +49,8 @@ export class SessionTreeProvider implements vscode.TreeDataProvider<Node>, vscod
       return message && groups.length > 0 ? [{ kind: "tracking", message }, ...groups] : groups;
     }
     if (element.kind === "group") {
-      return cards.filter((card) => card.column === element.column).map((card) => ({ kind: "session", card }));
+      const inColumn = cards.filter((card) => card.column === element.column);
+      return inColumn.sort((a, b) => (a.needsYouRank ?? 0) - (b.needsYouRank ?? 0)).map((card) => ({ kind: "session", card }));
     }
     if (element.kind === "session") {
       return this.sessionChildren(element.card);
@@ -74,7 +74,7 @@ export class SessionTreeProvider implements vscode.TreeDataProvider<Node>, vscod
       return item;
     }
     if (node.kind === "group") {
-      const count = this.store.getCards().filter((card) => card.column === node.column).length;
+      const count = this.board().cards.filter((card) => card.column === node.column).length;
       const item = new vscode.TreeItem(
         COLUMN_LABEL[node.column],
         node.column === "archived" || node.column === "scheduled" ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.Expanded
@@ -116,7 +116,7 @@ export class SessionTreeProvider implements vscode.TreeDataProvider<Node>, vscod
     item.description = `${where}${card.name && card.name !== record.title ? ` · ${card.name}` : ""} · ${stateLabel(card)} ${formatElapsed(record.stateSince)}`;
     item.iconPath = ICON[card.column];
     item.tooltip = tooltipFor(card);
-    item.contextValue = ["session", card.column === "archived" ? "archived" : "active", card.column === "needs-you" && record.state === "done" ? "unread" : ""].join(" ");
+    item.contextValue = ["session", card.archivedManually ? "archived" : "active", card.column === "needs-you" && record.state === "done" && !card.read ? "unread" : ""].join(" ");
     item.command = { command: "argus.sessions.open", title: "Open Session Tab", arguments: [node] };
     return item;
   }
@@ -130,7 +130,7 @@ export class SessionTreeProvider implements vscode.TreeDataProvider<Node>, vscod
   }
 
   private render(): void {
-    const count = this.attention().needsYou.length;
+    const count = this.board().needsYou.length;
     if (this.view) {
       this.view.badge = count > 0 ? { value: count, tooltip: `${count} session(s) need you` } : undefined;
     }

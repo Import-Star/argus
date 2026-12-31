@@ -470,7 +470,7 @@
             "open": false,
             "read": true,
             "interrupted": false,
-            "archivedManually": false,
+            "archivedManually": true,
             "prs": [],
             "timers": [],
             "chips": []

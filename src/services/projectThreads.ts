@@ -82,6 +82,7 @@ export function waitingReason(card: Pick<SessionCard, "interrupted" | "record">)
 type BoardCard = Pick<SessionCard, "column"> & { record: Pick<SessionCard["record"], "sessionId"> };
 
 // The board shows a project as its conversation alone, in the busiest column any of its threads is in.
+// An archived conversation comes back only while a thread waits on you.
 export function boardCards<T extends BoardCard>(cards: T[], index: ProjectIndex, threadsOf: (threadIds: string[]) => (Pick<SessionCard, "column"> & { record: Pick<SessionCard["record"], "state"> })[]): T[] {
   const shown = new Set(cards.map((card) => card.record.sessionId));
   const hidden = new Set<string>();
@@ -99,42 +100,36 @@ export function boardCards<T extends BoardCard>(cards: T[], index: ProjectIndex,
     .filter((card) => !hidden.has(card.record.sessionId))
     .map((card) => {
       const column = busiest.get(card.record.sessionId);
-      return !column || card.column === "archived" || card.column === "needs-you" ? card : { ...card, column };
+      return !column || card.column === "needs-you" || (card.column === "archived" && column !== "needs-you") ? card : { ...card, column };
     });
 }
 
-type AttentionCard = BoardCard & Pick<SessionCard, "prs" | "needsYouRank"> & { record: Pick<SessionCard["record"], "sessionId" | "state" | "stateSince"> };
+type CountedCard = BoardCard & Pick<SessionCard, "prs" | "needsYouRank"> & { record: Pick<SessionCard["record"], "sessionId" | "state" | "stateSince"> };
 
-export interface Attention<T> {
+export interface Board<T> {
+  cards: T[];
   // `waiting` is the thread to act on when a project conversation counts for one of its threads, otherwise the card itself.
   needsYou: { card: T; waiting: T }[];
   working: number;
 }
 
-// The counts outside the board (status bar, sidebar badge, Sessions tab badge), taken from the cards the board shows.
-export function boardAttention<T extends AttentionCard>(cards: T[], index: ProjectIndex, threadsOf: (threadIds: string[]) => T[]): Attention<T> {
-  const board = boardCards(cards, index, threadsOf);
-  const own = new Map(cards.map((card) => [card.record.sessionId, card]));
+// The cards the board shows and the counts taken from them, for the Sessions tab, sidebar and status bar.
+export function buildBoard<T extends CountedCard>(all: T[], index: ProjectIndex, threadsOf: (threadIds: string[]) => T[]): Board<T> {
+  const cards = boardCards(all, index, threadsOf);
+  const ownColumn = new Map(all.map((card) => [card.record.sessionId, card.column]));
   const threads = new Map(index.projects.map(({ project, threadIds }) => [project.conversationSessionId, threadIds]));
-  const waitingThreads = (conversationId: string) => {
-    const threadIds = threads.get(conversationId);
-    return threadIds?.length ? threadsOf(threadIds).filter((thread) => threadColumn(thread) === "needs-you") : [];
-  };
   const byUrgency = (a: T, b: T) => (a.needsYouRank ?? 0) - (b.needsYouRank ?? 0) || a.record.stateSince - b.record.stateSince;
 
-  const needsYou = board.flatMap((card) => {
-    const id = card.record.sessionId;
-    if (card.column === "needs-you") {
-      const itself = own.get(id)?.column === "needs-you" ? [card] : [];
-      return [{ card, waiting: [...itself, ...waitingThreads(id)].sort(byUrgency)[0] ?? card }];
-    }
-    // The board hides an archived conversation's threads, but one that waits on you still counts.
-    return card.column === "archived" ? waitingThreads(id).filter((thread) => own.has(thread.record.sessionId)).map((thread) => ({ card: thread, waiting: thread })) : [];
-  });
-  return {
-    needsYou: needsYou.sort((a, b) => (a.waiting.needsYouRank ?? 0) - (b.waiting.needsYouRank ?? 0)),
-    working: board.filter((card) => card.column === "working").length
-  };
+  const needsYou = cards
+    .filter((card) => card.column === "needs-you")
+    .map((card) => {
+      const threadIds = threads.get(card.record.sessionId);
+      const waiting = threadIds?.length ? threadsOf(threadIds).filter((thread) => threadColumn(thread) === "needs-you") : [];
+      const itself = ownColumn.get(card.record.sessionId) === "needs-you" ? [card] : [];
+      return { card, waiting: [...itself, ...waiting].sort(byUrgency)[0] ?? card };
+    })
+    .sort((a, b) => (a.waiting.needsYouRank ?? 0) - (b.waiting.needsYouRank ?? 0));
+  return { cards, needsYou, working: cards.filter((card) => card.column === "working").length };
 }
 
 type MovableCard = { record: Pick<SessionCard["record"], "sessionId" | "cwd" | "title"> };

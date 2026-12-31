@@ -7,7 +7,7 @@ import { SessionChipsRegistry } from "../api";
 import { ArchiveCleanupRegistry, archiveManyWithCleanup } from "../services/archiveSession";
 import { ArgusProject, notesDir, PROJECTS_DIR, projectDir, readProject, writeProject } from "../services/argusProjects";
 import { buildOverview, threadGroups } from "../services/projectOverview";
-import { Attention, boardAttention, boardCards, indexProjects, ProjectIndex } from "../services/projectThreads";
+import { Board, buildBoard, indexProjects, ProjectIndex } from "../services/projectThreads";
 import { SessionStore } from "../services/SessionStore";
 
 type FromWebview = { type: "ready" } | ProjectAction;
@@ -26,8 +26,7 @@ export function createProjectsTab(
   tab: ArgusTab;
   attach(handle: TabHandle): void;
   projectOf(sessionId: string): string | undefined;
-  boardCards(cards: readonly SessionCard[]): SessionCard[];
-  attention(): Attention<SessionCard>;
+  board(): Board<SessionCard>;
   onDidChangeBoard: vscode.Event<void>;
   overviewFor(sessionId: string): ProjectOverview | undefined;
   onDidChangeOverview: vscode.Event<void>;
@@ -42,14 +41,14 @@ export function createProjectsTab(
   const overviewChanged = new vscode.EventEmitter<void>();
   const boardChanged = new vscode.EventEmitter<void>();
 
-  // Every refresh makes a new cards array, so one result serves all the counts until sessions or projects change.
-  let counted: { cards: SessionCard[]; index: ProjectIndex; attention: Attention<SessionCard> } | undefined;
-  const attention = (): Attention<SessionCard> => {
+  // Every refresh makes a new cards array, so one result serves every view until sessions or projects change.
+  let built: { cards: SessionCard[]; index: ProjectIndex; board: Board<SessionCard> } | undefined;
+  const board = (): Board<SessionCard> => {
     const cards = sessions.getCards();
-    if (counted?.cards !== cards || counted.index !== index) {
-      counted = { cards, index, attention: boardAttention(cards, index, (threadIds) => sessions.cardsFor(threadIds)) };
+    if (built?.cards !== cards || built.index !== index) {
+      built = { cards, index, board: buildBoard(cards, index, (threadIds) => sessions.cardsFor(threadIds)) };
     }
-    return counted.attention;
+    return built.board;
   };
 
   const overviewFor = (sessionId: string): ProjectOverview | undefined => {
@@ -220,8 +219,7 @@ export function createProjectsTab(
       handle = h;
     },
     projectOf: (sessionId) => index.membership.get(sessionId)?.project.name,
-    boardCards: (cards) => boardCards([...cards], index, (threadIds) => sessions.cardsFor(threadIds)),
-    attention,
+    board,
     onDidChangeBoard: boardChanged.event,
     overviewFor,
     onDidChangeOverview: overviewChanged.event,

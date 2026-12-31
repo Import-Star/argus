@@ -182,12 +182,12 @@
     },
 
     archiveCard(sessionId) {
-      const sessionIds = this.membersOf(sessionId).filter((card) => card.column !== "archived" && !this.state.archiving.has(card.record.sessionId)).map((card) => card.record.sessionId);
+      const sessionIds = this.membersOf(sessionId).filter((card) => !card.archivedManually && !this.state.archiving.has(card.record.sessionId)).map((card) => card.record.sessionId);
       if (sessionIds.length) this.ctx.post({ type: "archiveSessions", sessionIds });
     },
 
     unarchiveCard(sessionId) {
-      const sessionIds = this.membersOf(sessionId).filter((card) => card.column === "archived").map((card) => card.record.sessionId);
+      const sessionIds = this.membersOf(sessionId).filter((card) => card.archivedManually).map((card) => card.record.sessionId);
       if (sessionIds.length) this.ctx.post({ type: "unarchiveSessions", sessionIds });
     },
 
@@ -234,7 +234,7 @@
 
     archivePicked() {
       const sessionIds = this.pickedCards()
-        .filter((card) => card.column !== "archived" && !this.state.archiving.has(card.record.sessionId))
+        .filter((card) => !card.archivedManually && !this.state.archiving.has(card.record.sessionId))
         .map((card) => card.record.sessionId);
       if (sessionIds.length === 0) return;
       this.ctx.post({ type: "archiveSessions", sessionIds });
@@ -242,7 +242,7 @@
     },
 
     unarchivePicked() {
-      const sessionIds = this.pickedCards().filter((card) => card.column === "archived").map((card) => card.record.sessionId);
+      const sessionIds = this.pickedCards().filter((card) => card.archivedManually).map((card) => card.record.sessionId);
       if (sessionIds.length === 0) return;
       this.ctx.post({ type: "unarchiveSessions", sessionIds });
       this.clearPicked();
@@ -251,7 +251,7 @@
     bulkBar() {
       const picked = this.pickedCards();
       if (picked.length === 0) return "";
-      const toArchive = picked.filter((card) => card.column !== "archived").length;
+      const toArchive = picked.filter((card) => !card.archivedManually).length;
       const toUnarchive = picked.length - toArchive;
       return `<div class="bulk-bar"><span class="mono">${picked.length} selected</span>
         ${toArchive ? `<button id="bulk-archive" class="primary">Archive ${toArchive} <kbd>e</kbd></button>` : ""}
@@ -415,7 +415,7 @@
       const unread = item.members.some((member) => member.column === "needs-you" && member.record.state === "done");
       const actions = [
         unread ? `<button data-action="read-session" data-session-id="${id}">mark read</button>` : "",
-        item.column === "archived"
+        item.members.every((member) => member.archivedManually)
           ? `<button data-action="unarchive-session" data-session-id="${id}">unarchive</button>`
           : archiving
             ? `<button disabled><span class="spinner"></span>archiving…</button>`

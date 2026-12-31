@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import type { Attention } from "../services/projectThreads";
+import type { Board } from "../services/projectThreads";
 import { formatElapsed } from "../services/SessionStore";
 import { SessionCard } from "../types";
 import { stateLabel } from "./SessionTreeProvider";
@@ -9,7 +9,7 @@ export class AttentionStatusBar implements vscode.Disposable {
   private readonly disposables: vscode.Disposable[] = [];
   private readonly tick: NodeJS.Timeout;
 
-  public constructor(private readonly attention: () => Attention<SessionCard>, onDidChangeBoard: vscode.Event<void>) {
+  public constructor(private readonly board: () => Board<SessionCard>, onDidChangeBoard: vscode.Event<void>) {
     this.item.name = "Argus sessions needing you";
     this.item.command = "argus.sessions.showAttention";
     this.disposables.push(onDidChangeBoard(() => this.render()));
@@ -19,7 +19,7 @@ export class AttentionStatusBar implements vscode.Disposable {
   }
 
   public async showPicker(open: (card: SessionCard) => Promise<void>): Promise<void> {
-    const { needsYou } = this.attention();
+    const { needsYou } = this.board();
     if (needsYou.length === 0) {
       void vscode.window.showInformationMessage("No Claude Code sessions are waiting on you.");
       return;
@@ -29,8 +29,7 @@ export class AttentionStatusBar implements vscode.Disposable {
         label: `$(bell-dot) ${card.record.title ?? "New chat"}`,
         description: `${card.repo} · ${stateLabel(waiting)} ${formatElapsed(waiting.record.stateSince)}`,
         detail: [waiting === card ? undefined : `Thread: ${waiting.record.title ?? "New chat"}`, waiting.record.pending ?? waiting.record.lastMessage].filter(Boolean).join(" · "),
-        // A project conversation shows its threads' prompts, but an interrupted thread is resumed from its own chat.
-        card: waiting.interrupted ? waiting : card
+        card
       })),
       { title: "Sessions needing you", matchOnDescription: true, matchOnDetail: true }
     );
@@ -48,7 +47,7 @@ export class AttentionStatusBar implements vscode.Disposable {
   }
 
   private render(): void {
-    const { needsYou, working } = this.attention();
+    const { needsYou, working } = this.board();
     if (needsYou.length === 0) {
       this.item.text = `$(telescope) ${working} working`;
       this.item.accessibilityInformation = { label: `Argus: ${working} ${working === 1 ? "session" : "sessions"} working, none waiting on you` };
