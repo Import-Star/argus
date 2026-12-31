@@ -1,0 +1,1 @@
+- Fix the status bar item, sidebar badge and Sessions tab badge counting every project thread, including finished ones you haven't opened. A project now counts once, when its conversation or one of its threads waits on you, and the status bar's "oldest" shows the longest wait.

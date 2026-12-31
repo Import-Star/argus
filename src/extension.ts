@@ -110,7 +110,7 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   const tracking = new TrackingMonitor(context);
   context.subscriptions.push(tracking);
   const projectsTab = createProjectsTab(context.extensionUri, sessions, archiveCleanup, chips, chat);
-  const sessionsTab = createSessionsTab(context.extensionUri, sessions, chips, archiveCleanup, chat, tracking, projectsTab.projectOf, projectsTab.boardCards);
+  const sessionsTab = createSessionsTab(context.extensionUri, sessions, chips, archiveCleanup, chat, tracking, projectsTab.projectOf, projectsTab.boardCards, projectsTab.attention);
   const sessionsTabHandle = api.registerTab(sessionsTab.tab);
   sessionsTab.attach(sessionsTabHandle);
 
@@ -137,10 +137,10 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   settingsTab.attach(settingsTabHandle);
   context.subscriptions.push(settingsTabHandle, ...settingsTab.disposables);
 
-  const tree = new SessionTreeProvider(sessions, tracking, compose);
+  const tree = new SessionTreeProvider(sessions, tracking, compose, projectsTab.attention, projectsTab.onDidChangeBoard);
   const treeView = vscode.window.createTreeView("argusSessions", { treeDataProvider: tree });
   tree.attach(treeView);
-  const status = new AttentionStatusBar(sessions);
+  const status = new AttentionStatusBar(projectsTab.attention, projectsTab.onDidChangeBoard);
   context.subscriptions.push(new AttentionNotifier(sessions, (sessionId) => chat.host?.isViewing(sessionId) ?? false, (sessionId) => chat.host?.isPromptOnScreen(sessionId) ?? false));
   context.subscriptions.push(new PrActivityWatcher(sessions, prSync, () => chat.host));
 

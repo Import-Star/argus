@@ -2,6 +2,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 import type { ComposeMonitor } from "../services/ComposeMonitor";
 import type { ComposeProject } from "../services/composeStacks";
+import type { Attention } from "../services/projectThreads";
 import { COLUMN_LABEL, COLUMN_ORDER, formatElapsed, SessionStore } from "../services/SessionStore";
 import type { TrackingMonitor } from "../services/TrackingMonitor";
 import { SessionCard, SessionColumn } from "../types";
@@ -27,9 +28,11 @@ export class SessionTreeProvider implements vscode.TreeDataProvider<Node>, vscod
   public constructor(
     private readonly store: SessionStore,
     private readonly tracking: TrackingMonitor,
-    private readonly compose: ComposeMonitor
+    private readonly compose: ComposeMonitor,
+    private readonly attention: () => Attention<SessionCard>,
+    onDidChangeBoard: vscode.Event<void>
   ) {
-    this.disposables.push(store.onDidChange(() => this.render()), tracking.onDidChange(() => this.render()), compose.onDidChange(() => this.emitter.fire(undefined)));
+    this.disposables.push(onDidChangeBoard(() => this.render()), tracking.onDidChange(() => this.render()), compose.onDidChange(() => this.emitter.fire(undefined)));
     this.tick = setInterval(() => this.emitter.fire(undefined), 30_000);
   }
 
@@ -127,7 +130,7 @@ export class SessionTreeProvider implements vscode.TreeDataProvider<Node>, vscod
   }
 
   private render(): void {
-    const count = this.store.needsYou().length;
+    const count = this.attention().needsYou.length;
     if (this.view) {
       this.view.badge = count > 0 ? { value: count, tooltip: `${count} session(s) need you` } : undefined;
     }

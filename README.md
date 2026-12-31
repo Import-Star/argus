@@ -74,7 +74,7 @@ A sidebar view (the Argus icon in the activity bar) groups your Claude Code sess
 - **Needs you** lists a tool waiting for approval first, then a question, then an interrupted session, then a
   finished turn that wrote or edited a file or opened a PR, then a finished turn that only replied in text.
 - The activity bar badge counts sessions that need you. A status bar item shows how many there are and the longest
-  wait; click it to jump to one.
+  wait; click it to jump to one. A project counts once, when its conversation or one of its threads waits on you.
 - Open a session from its card: it opens in Argus chat, resuming the session.
 - Under each session, the sidebar lists its worktrees and its Docker Compose projects, with a green light when a
   project has a running container. The chat's Details pane shows the same projects. Docker is checked every 10

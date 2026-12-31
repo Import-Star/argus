@@ -7,7 +7,7 @@ import { SessionChipsRegistry } from "../api";
 import { ArchiveCleanupRegistry, archiveManyWithCleanup } from "../services/archiveSession";
 import { ArgusProject, notesDir, PROJECTS_DIR, projectDir, readProject, writeProject } from "../services/argusProjects";
 import { buildOverview, threadGroups } from "../services/projectOverview";
-import { boardCards, indexProjects, ProjectIndex } from "../services/projectThreads";
+import { Attention, boardAttention, boardCards, indexProjects, ProjectIndex } from "../services/projectThreads";
 import { SessionStore } from "../services/SessionStore";
 
 type FromWebview = { type: "ready" } | ProjectAction;
@@ -27,6 +27,8 @@ export function createProjectsTab(
   attach(handle: TabHandle): void;
   projectOf(sessionId: string): string | undefined;
   boardCards(cards: readonly SessionCard[]): SessionCard[];
+  attention(): Attention<SessionCard>;
+  onDidChangeBoard: vscode.Event<void>;
   overviewFor(sessionId: string): ProjectOverview | undefined;
   onDidChangeOverview: vscode.Event<void>;
   setThreadArchived(sessionId: string, archived: boolean): Promise<void>;
@@ -38,6 +40,17 @@ export function createProjectsTab(
   const load = (): ProjectIndex => (enabled() ? indexProjects() : { projects: [], membership: new Map() });
   let index = load();
   const overviewChanged = new vscode.EventEmitter<void>();
+  const boardChanged = new vscode.EventEmitter<void>();
+
+  // Every refresh makes a new cards array, so one result serves all the counts until sessions or projects change.
+  let counted: { cards: SessionCard[]; index: ProjectIndex; attention: Attention<SessionCard> } | undefined;
+  const attention = (): Attention<SessionCard> => {
+    const cards = sessions.getCards();
+    if (counted?.cards !== cards || counted.index !== index) {
+      counted = { cards, index, attention: boardAttention(cards, index, (threadIds) => sessions.cardsFor(threadIds)) };
+    }
+    return counted.attention;
+  };
 
   const overviewFor = (sessionId: string): ProjectOverview | undefined => {
     const member = index.membership.get(sessionId);
@@ -83,11 +96,12 @@ export function createProjectsTab(
     chipHandle.refresh();
     push();
     overviewChanged.fire();
+    boardChanged.fire();
   };
 
   let debounce: NodeJS.Timeout | undefined;
   let needsReload = false;
-  const disposables: vscode.Disposable[] = [chipHandle, overviewChanged, vscode.workspace.onDidChangeConfiguration((event) => event.affectsConfiguration("argus.projects.enabled") && reload()), sessions.onDidChange(() => (push(), overviewChanged.fire()))];
+  const disposables: vscode.Disposable[] = [chipHandle, overviewChanged, boardChanged, vscode.workspace.onDidChangeConfiguration((event) => event.affectsConfiguration("argus.projects.enabled") && reload()), sessions.onDidChange(() => (push(), overviewChanged.fire(), boardChanged.fire()))];
   try {
     fs.mkdirSync(PROJECTS_DIR, { recursive: true });
     const watcher = fs.watch(PROJECTS_DIR, { recursive: true }, (_event, filename) => {
@@ -207,6 +221,8 @@ export function createProjectsTab(
     },
     projectOf: (sessionId) => index.membership.get(sessionId)?.project.name,
     boardCards: (cards) => boardCards([...cards], index, (threadIds) => sessions.cardsFor(threadIds)),
+    attention,
+    onDidChangeBoard: boardChanged.event,
     overviewFor,
     onDidChangeOverview: overviewChanged.event,
     setThreadArchived,

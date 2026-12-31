@@ -7,6 +7,7 @@ import type { ChatHost } from "../chat/types";
 import { answeredInput, toWirePending, type WirePending } from "../chat/pendingWire";
 import { newChat } from "../services/openSession";
 import { renameSessionPrompt, SessionStore } from "../services/SessionStore";
+import type { Attention } from "../services/projectThreads";
 import type { TrackingMonitor } from "../services/TrackingMonitor";
 
 interface WireChip {
@@ -48,7 +49,8 @@ export function createSessionsTab(
   chat: ChatLoader,
   tracking: TrackingMonitor,
   projectOf: (sessionId: string) => string | undefined,
-  boardCards: (cards: readonly SessionCard[]) => SessionCard[]
+  boardCards: (cards: readonly SessionCard[]) => SessionCard[],
+  attention: () => Attention<SessionCard>
 ): { tab: ArgusTab; attach(handle: TabHandle): void; disposables: vscode.Disposable[] } {
   let handle: TabHandle | undefined;
 
@@ -74,7 +76,7 @@ export function createSessionsTab(
       summary: group.summary
     }));
     handle.post({ type: "sessions", cards: wire, groups, refreshedAt: sessions.prsRefreshedAt, refreshing: sessions.prsRefreshing, archiving: [...archiveCleanup.archiving], chat: Boolean(host), tracking: tracking.message, handover: host?.handover(), projects: vscode.workspace.getConfiguration("argus").get("projects.enabled", false) });
-    handle.setBadge(sessions.needsYou().length || undefined);
+    handle.setBadge(attention().needsYou.length || undefined);
   };
 
   const listen = (host: ChatHost | undefined) => (host ? [host.onDidChangePending(() => push()), host.onDidChangeHandover(() => push())] : []);

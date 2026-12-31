@@ -5,7 +5,7 @@ import * as path from "node:path";
 import { describe, it } from "node:test";
 import type { PrSummary, SessionColumn, SessionState } from "../src/types.ts";
 import { addThread, createProject, listThreads, readThread, writeProject } from "../src/services/argusProjects.ts";
-import { boardCards, groupThreads, indexProjects, moveIntoProject, threadGroup } from "../src/services/projectThreads.ts";
+import { boardAttention, boardCards, groupThreads, indexProjects, moveIntoProject, threadGroup } from "../src/services/projectThreads.ts";
 
 const NOW = Date.UTC(2026, 0, 20);
 const DAY = 24 * 60 * 60 * 1000;
@@ -65,6 +65,33 @@ describe("indexProjects", () => {
     assert.deepEqual(board([card("c1", "idle")], ["unread", "working"]), [["c1", "working"]]);
     assert.deepEqual(board([card("c1", "archived")], ["working"]), [["c1", "archived"]]);
     assert.deepEqual(board([card("t1", "working")], ["working"]), [["t1", "working"]]);
+  });
+});
+
+describe("boardAttention", () => {
+  const card = (sessionId: string, column: SessionColumn, state: SessionState = "done", stateSince = NOW, needsYouRank = state === "permission" ? 0 : state === "question" ? 1 : 4) => ({ column, prs: [], needsYouRank: column === "needs-you" ? needsYouRank : undefined, record: { sessionId, state, stateSince } });
+  type Card = ReturnType<typeof card>;
+  const attention = (cards: Card[], projects: { conversation?: string; threadIds: string[] }[]) => {
+    const index = { projects: projects.map(({ conversation, threadIds }) => ({ project: { conversationSessionId: conversation }, threadIds })), membership: new Map() } as never;
+    const { needsYou, working } = boardAttention(cards, index, (ids) => cards.filter((entry) => ids.includes(entry.record.sessionId)));
+    return { needsYou: needsYou.map((entry) => [entry.card.record.sessionId, entry.waiting.record.sessionId]), working };
+  };
+  const finished = Array.from({ length: 40 }, (_, n) => card(`f${n}`, "needs-you"));
+  const finishedIds = finished.map((entry) => entry.record.sessionId);
+
+  it("leaves a project's finished threads out and counts its working threads once", () => {
+    const cards = [card("x", "needs-you", "question"), ...finished, card("w1", "working"), card("w2", "working"), card("c1", "idle")];
+    assert.deepEqual(attention(cards, [{ conversation: "c1", threadIds: [...finishedIds, "w1", "w2"] }]), { needsYou: [["x", "x"]], working: 1 });
+  });
+  it("counts a project once for its waiting threads, described by the most urgent and then the longest waiting", () => {
+    const cards = [card("x", "needs-you", "question"), card("q", "needs-you", "question", NOW - DAY), card("p1", "needs-you", "permission", NOW), card("p2", "needs-you", "permission", NOW - 1000), card("c1", "needs-you")];
+    assert.deepEqual(attention(cards, [{ conversation: "c1", threadIds: ["q", "p1", "p2"] }]).needsYou, [["c1", "p2"], ["x", "x"]]);
+  });
+  it("still counts a waiting thread whose conversation is missing, out of scope or archived", () => {
+    const thread = card("t1", "needs-you", "permission");
+    assert.deepEqual(attention([thread], [{ threadIds: ["t1"] }]).needsYou, [["t1", "t1"]]);
+    assert.deepEqual(attention([thread], [{ conversation: "elsewhere", threadIds: ["t1"] }]).needsYou, [["t1", "t1"]]);
+    assert.deepEqual(attention([thread, ...finished, card("c1", "archived")], [{ conversation: "c1", threadIds: ["t1", ...finishedIds] }]).needsYou, [["t1", "t1"]]);
   });
 });
 

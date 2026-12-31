@@ -133,10 +133,6 @@ export class SessionStore implements vscode.Disposable {
       .filter((card): card is SessionCard => card !== undefined);
   }
 
-  public needsYou(): SessionCard[] {
-    return this.cards.filter((card) => card.column === "needs-you");
-  }
-
   public refresh(): void {
     const state = this.readBoardState();
     const registry = this.readRegistry();

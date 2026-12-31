@@ -103,6 +103,40 @@ export function boardCards<T extends BoardCard>(cards: T[], index: ProjectIndex,
     });
 }
 
+type AttentionCard = BoardCard & Pick<SessionCard, "prs" | "needsYouRank"> & { record: Pick<SessionCard["record"], "sessionId" | "state" | "stateSince"> };
+
+export interface Attention<T> {
+  // `waiting` is the thread to act on when a project conversation counts for one of its threads, otherwise the card itself.
+  needsYou: { card: T; waiting: T }[];
+  working: number;
+}
+
+// The counts outside the board (status bar, sidebar badge, Sessions tab badge), taken from the cards the board shows.
+export function boardAttention<T extends AttentionCard>(cards: T[], index: ProjectIndex, threadsOf: (threadIds: string[]) => T[]): Attention<T> {
+  const board = boardCards(cards, index, threadsOf);
+  const own = new Map(cards.map((card) => [card.record.sessionId, card]));
+  const threads = new Map(index.projects.map(({ project, threadIds }) => [project.conversationSessionId, threadIds]));
+  const waitingThreads = (conversationId: string) => {
+    const threadIds = threads.get(conversationId);
+    return threadIds?.length ? threadsOf(threadIds).filter((thread) => threadColumn(thread) === "needs-you") : [];
+  };
+  const byUrgency = (a: T, b: T) => (a.needsYouRank ?? 0) - (b.needsYouRank ?? 0) || a.record.stateSince - b.record.stateSince;
+
+  const needsYou = board.flatMap((card) => {
+    const id = card.record.sessionId;
+    if (card.column === "needs-you") {
+      const itself = own.get(id)?.column === "needs-you" ? [card] : [];
+      return [{ card, waiting: [...itself, ...waitingThreads(id)].sort(byUrgency)[0] ?? card }];
+    }
+    // The board hides an archived conversation's threads, but one that waits on you still counts.
+    return card.column === "archived" ? waitingThreads(id).filter((thread) => own.has(thread.record.sessionId)).map((thread) => ({ card: thread, waiting: thread })) : [];
+  });
+  return {
+    needsYou: needsYou.sort((a, b) => (a.waiting.needsYouRank ?? 0) - (b.waiting.needsYouRank ?? 0)),
+    working: board.filter((card) => card.column === "working").length
+  };
+}
+
 type MovableCard = { record: Pick<SessionCard["record"], "sessionId" | "cwd" | "title"> };
 
 // Makes existing sessions threads of a project; `elsewhere` is a session running in another Claude process.
