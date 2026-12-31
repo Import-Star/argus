@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { createSandbox, mod } from "./harness.mjs";
+import { background, createSandbox, mod } from "./harness.mjs";
 
 const titles = ["Fix the login bug", "Write the release notes"];
 const other = "Review the other project";
@@ -82,7 +82,7 @@ await sandbox.run(async ({ userData, work, work2 }) => {
   fs.mkdirSync(third, { recursive: true });
   const electronPath = createRequire(import.meta.url)("electron");
   // Playwright adds --no-sandbox for the app it starts; this plain launch needs it too on a Linux runner (root, or a chrome-sandbox that is not setuid).
-  const launched = spawnSync(electronPath, [...(process.platform === "linux" ? ["--no-sandbox"] : []), "out/desktop/main.js", "--folder", third], { cwd: sandbox.env.PWD ?? process.cwd(), env: sandbox.env, timeout: 30000 });
+  const launched = spawnSync(electronPath, [...(process.platform === "linux" ? ["--no-sandbox"] : []), ...background, "out/desktop/main.js", "--folder", third], { cwd: sandbox.env.PWD ?? process.cwd(), env: sandbox.env, timeout: 30000 });
   assert.equal(launched.status, 0, "the second instance did not exit");
   const deadline = Date.now() + 20000;
   while ((await windows()).length < 3 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 200));
