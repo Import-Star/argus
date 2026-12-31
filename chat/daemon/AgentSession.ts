@@ -155,7 +155,6 @@ export class AgentSession {
   private input = new InputQueue();
   private readonly pending = new Map<string, Pending>();
   private q?: Query;
-  private pendingName?: string;
   private sentName?: string;
   private backgroundTasks = 0;
   public lastMessage?: string;
@@ -164,6 +163,8 @@ export class AgentSession {
   public turnReply?: string;
   // Turns the CLI has announced as started and not yet finished; above 0 at a result, an earlier turn's result is arriving.
   public openTurns = 0;
+  // True while the CLI goes idle with turns still counted open: the result held back for them was the last one.
+  public heldTurnEnded = false;
   // When the current Claude process started; until one starts, when the chat was created.
   public processStartedAt = Date.now();
   private historyLoaded?: Promise<SDKMessage[]>;
@@ -677,15 +678,18 @@ export class AgentSession {
   }
 
   // Other agents address a session by its Claude Code name, so keep it equal to the Argus title.
-  public syncName(name: string): void {
-    if (name === this.sentName) {
+  // A /rename message would run as a turn, and its output would read as the chat's reply.
+  public async syncName(name: string): Promise<void> {
+    // renameSession exists in the SDK runtime but not in sdk.d.ts.
+    const q = this.q as (Query & { renameSession(title: string, sessionId: string, source: "host"): Promise<void> }) | undefined;
+    if (!q || name === this.sentName) {
       return;
     }
-    this.pendingName = name;
-    if (this.q && this.meta.status === "idle") {
-      this.sentName = name;
-      this.input.push(this.userMessage(randomUUID(), `/rename ${name}`, []));
-      this.pendingName = undefined;
+    this.sentName = name;
+    try {
+      await q.renameSession(name, this.sessionId, "host");
+    } catch (error) {
+      this.options.log(`rename ${this.sessionId}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
@@ -790,7 +794,9 @@ export class AgentSession {
       // A queued message folded into a running turn starts twice but ends in one result.
       if (message.state === "idle" && this.openTurns > 0) {
         this.openTurns = 0;
+        this.heldTurnEnded = true;
         this.update({});
+        this.heldTurnEnded = false;
       }
     } else if (message.type === "result") {
       // The cached transcript stops at first load; a tab opened later must read the turns since.
@@ -803,9 +809,6 @@ export class AgentSession {
       void this.loadContext();
       if (this.q) {
         void this.loadMcpIssues(this.q);
-      }
-      if (this.pendingName && this.meta.status === "idle") {
-        this.syncName(this.pendingName);
       }
     }
   }
