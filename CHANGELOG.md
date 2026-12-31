@@ -2,6 +2,37 @@
 
 First public release.
 
+## 0.32.0
+
+### Highlights
+
+- **Scroll back past a compaction.** Scroll up past the line that marks where Claude Code compacted a chat, or click
+  **Show earlier messages**, to read the older messages, back through each compaction.
+
+  ![A chat showing messages from before and after the Conversation compacted line](media/whats-new/0.32.0-earlier-messages.png)
+
+- **See which project thread is waiting on you.** When a thread needs you, its project's card names the thread, what it
+  waits on and for how long. The status bar and badges now count each project once.
+
+  ![A project's card under Needs you, naming the thread that waits on a permission and two more](media/whats-new/0.32.0-waiting-thread.png)
+
+### Changes
+
+- Read the messages from before a compaction: scroll up past the line that marks it, or click **Show earlier messages**, and the chat loads them from the saved conversation, back through each compaction. The line shows the time and the size of the conversation before it, and looks the same after a reload.
+- Stop showing Claude Code's compaction summary as a message you sent when a compacted chat is reopened.
+- Stop offering **Rewind to here** and **Fork from here** on messages from before the last compaction, where they failed with an error.
+- Open long chats faster, without holding up the other running chats while the saved conversation is read.
+- Plugins can claim sessions for their own tab with `registerSessionClaims`. The Sessions board and the sidebar leave claimed sessions out, as they do a project's threads; they still count toward Needs you and show in search.
+- Plugins can read the models Argus chats offer in their model picker with `argus.models`, to offer the same choice when they start chats.
+- Fix a project thread losing the title `start_thread` gave it to one Claude Code generated.
+- Fix the status bar item, sidebar badge and Sessions tab badge counting every project thread, including finished ones you haven't opened. A project now counts once, when its conversation or one of its threads waits on you, and the status bar's "oldest" shows the longest wait.
+- The sidebar lists a project as its conversation only, like the Sessions board; its threads are in the conversation's Overview pane.
+- An archived project conversation shows under **Needs you** while one of its threads waits on a permission prompt, a question or an interrupted turn, then goes back to **Archived**.
+- A project conversation in **Needs you** because of its threads now shows the thread that has waited longest on its board card, in the sidebar and in the status bar picker: its name, state and wait, and how many others wait, such as `+2 more`.
+- Remove the line of counts above the Sessions board. Each column heading already shows how many sessions it holds.
+- Fix a project thread reporting "Session renamed to: ..." to the project conversation instead of its reply, and `list_threads` showing that as its last message. Argus now names the Claude Code session without sending `/rename` as a message.
+- Fix a project thread never sending its report when a message reached it while it was working and its turn ended with that message answered.
+
 ## 0.31.0
 
 ### Highlights

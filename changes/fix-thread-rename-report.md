@@ -1,2 +1,0 @@
-- Fix a project thread reporting "Session renamed to: ..." to the project conversation instead of its reply, and `list_threads` showing that as its last message. Argus now names the Claude Code session without sending `/rename` as a message.
-- Fix a project thread never sending its report when a message reached it while it was working and its turn ended with that message answered.
