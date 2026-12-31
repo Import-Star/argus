@@ -29,9 +29,17 @@ export class SessionTreeProvider implements vscode.TreeDataProvider<Node>, vscod
     private readonly tracking: TrackingMonitor,
     private readonly compose: ComposeMonitor,
     private readonly board: () => Board<SessionCard>,
-    onDidChangeBoard: vscode.Event<void>
+    onDidChangeBoard: vscode.Event<void>,
+    // Leaves out the sessions plugins have claimed for their own views.
+    private readonly unclaimed: <T extends SessionCard>(cards: readonly T[]) => T[],
+    onDidChangeClaims: vscode.Event<void>
   ) {
-    this.disposables.push(onDidChangeBoard(() => this.render()), tracking.onDidChange(() => this.render()), compose.onDidChange(() => this.emitter.fire(undefined)));
+    this.disposables.push(
+      onDidChangeBoard(() => this.render()),
+      tracking.onDidChange(() => this.render()),
+      compose.onDidChange(() => this.emitter.fire(undefined)),
+      onDidChangeClaims(() => this.emitter.fire(undefined))
+    );
     this.tick = setInterval(() => this.emitter.fire(undefined), 30_000);
   }
 
@@ -41,7 +49,8 @@ export class SessionTreeProvider implements vscode.TreeDataProvider<Node>, vscod
   }
 
   public getChildren(element?: Node): Node[] {
-    const { cards, needsYou } = this.board();
+    const board = this.board();
+    const cards = this.unclaimed(board.cards);
     if (!element) {
       const groups: Node[] = COLUMN_ORDER.filter((column) => cards.some((card) => card.column === column)).map((column) => ({ kind: "group", column }));
       const message = this.tracking.message;
@@ -49,7 +58,7 @@ export class SessionTreeProvider implements vscode.TreeDataProvider<Node>, vscod
       return message && groups.length > 0 ? [{ kind: "tracking", message }, ...groups] : groups;
     }
     if (element.kind === "group") {
-      const inColumn = element.column === "needs-you" ? needsYou : cards.filter((card) => card.column === element.column);
+      const inColumn = element.column === "needs-you" ? this.unclaimed(board.needsYou) : cards.filter((card) => card.column === element.column);
       return inColumn.map((card) => ({ kind: "session", card }));
     }
     if (element.kind === "session") {
@@ -74,7 +83,7 @@ export class SessionTreeProvider implements vscode.TreeDataProvider<Node>, vscod
       return item;
     }
     if (node.kind === "group") {
-      const count = this.board().cards.filter((card) => card.column === node.column).length;
+      const count = this.unclaimed(this.board().cards).filter((card) => card.column === node.column).length;
       const item = new vscode.TreeItem(
         COLUMN_LABEL[node.column],
         node.column === "archived" || node.column === "scheduled" ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.Expanded

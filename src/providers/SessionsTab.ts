@@ -49,7 +49,9 @@ export function createSessionsTab(
   chat: ChatLoader,
   tracking: TrackingMonitor,
   projectOf: (sessionId: string) => string | undefined,
-  board: () => Board<SessionCard>
+  board: () => Board<SessionCard>,
+  unclaimed: <T extends SessionCard>(cards: readonly T[]) => T[],
+  onDidChangeClaims: vscode.Event<void>
 ): { tab: ArgusTab; attach(handle: TabHandle): void; disposables: vscode.Disposable[] } {
   let handle: TabHandle | undefined;
 
@@ -59,7 +61,7 @@ export function createSessionsTab(
     }
     const { cards, needsYou } = board();
     const host = chat.host;
-    const wire: WireSessionCard[] = cards.map((card) => {
+    const wire: WireSessionCard[] = unclaimed(cards).map((card) => {
       const pending = host?.isChatSession(card.record.sessionId) ? host.pendingFor(card.record.sessionId).map(toWirePending) : [];
       return {
         ...card,
@@ -86,6 +88,7 @@ export function createSessionsTab(
     archiveCleanup.onDidChangeArchiving(() => push()),
     tracking.onDidChange(() => push()),
     chips.onDidRefresh(() => push()),
+    onDidChangeClaims(() => push()),
     chat.onDidChange((host) => {
       hostListeners.forEach((listener) => listener.dispose());
       hostListeners = listen(host);

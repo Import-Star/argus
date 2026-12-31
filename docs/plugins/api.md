@@ -269,6 +269,13 @@ export interface TabHandle {
   dispose(): void;
 }
 
+// A model Argus chats offer in their model picker.
+export interface ModelInfo {
+  value: string; // what NewChatOptions.model takes, e.g. "opus" or "claude-opus-4-6"; "default" is the account's default
+  displayName: string; // e.g. "Opus 4.6"
+  efforts: string[]; // the effort levels it supports, e.g. ["low", "medium", "high", "max"]
+}
+
 export interface ArgusApi {
   readonly version: 1;
 
@@ -284,6 +291,15 @@ export interface ArgusApi {
     // once its first prompt is submitted (the core appends a marker the hook strips).
     // `model`, `effort` and `cwd` override the chat's defaults for this session only.
     start(options: { prompt: string; link?: { plugin: string; id: string }; viewColumn?: vscode.ViewColumn } & NewChatOptions): Promise<void>;
+  };
+
+  // The models Argus chats list in their model picker: Claude Code's own list for the signed-in account, less
+  // argus.chat.hiddenModels. Chats keep it up to date and it is remembered across reloads. If no chat has reported it
+  // yet, list() returns [] and Argus asks a short-lived Claude process for it (no tokens); onDidChange fires when it
+  // arrives. Optional: older Argus versions don't have it.
+  models?: {
+    list(): readonly ModelInfo[];
+    onDidChange(listener: (models: readonly ModelInfo[]) => void): vscode.Disposable;
   };
 
   prs: {
@@ -302,6 +318,12 @@ export interface ArgusApi {
   // Chips for a session card, asked for on every render; keep it fast. Call `refresh` on the returned handle
   // when your chips change without a session change (e.g. a ticket was renamed).
   registerSessionChips(provider: (card: SessionCard) => SessionChip[] | undefined): vscode.Disposable & { refresh(): void };
+  // Claims sessions for your own view: the Sessions board (the Control Center tab and the sidebar) leaves out every
+  // card a provider returns true for, the way it leaves out a project's threads. A claimed session still counts
+  // toward "needs you" (badges, status bar, notifications) and still shows in Argus search. Asked for on every
+  // render; keep it fast. Call `refresh` when your claims change without a session change.
+  // Optional: older Argus versions don't have it.
+  registerSessionClaims?(provider: (card: SessionCard) => boolean): vscode.Disposable & { refresh(): void };
   // Extra cleanup offered when a session is archived. Return [] when there is nothing to do.
   registerArchiveCleanup(provider: (card: SessionCard) => Promise<CleanupItem[]> | CleanupItem[]): vscode.Disposable;
   // Sections in the Details pane of Argus chats. Call `refresh` when they change without a session change.
