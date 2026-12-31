@@ -120,9 +120,9 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   const tracking = new TrackingMonitor(context);
   context.subscriptions.push(tracking);
   const projectsTab = createProjectsTab(context.extensionUri, sessions, archiveCleanup, chips, chat);
-  // Project threads sit under their conversation's card, and sessions a plugin claims show in its own view.
-  const boardCards = (cards: readonly SessionCard[]) => claims.unclaimed(projectsTab.boardCards(cards));
-  const sessionsTab = createSessionsTab(context.extensionUri, sessions, chips, archiveCleanup, chat, tracking, projectsTab.projectOf, boardCards, claims.onDidRefresh);
+  // Sessions a plugin claims leave the lists, but still count as needing you.
+  const unclaimed = <T extends SessionCard>(cards: readonly T[]) => claims.unclaimed(cards);
+  const sessionsTab = createSessionsTab(context.extensionUri, sessions, chips, archiveCleanup, chat, tracking, projectsTab.projectOf, projectsTab.board, unclaimed, claims.onDidRefresh);
   const sessionsTabHandle = api.registerTab(sessionsTab.tab);
   sessionsTab.attach(sessionsTabHandle);
 
@@ -149,10 +149,10 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   settingsTab.attach(settingsTabHandle);
   context.subscriptions.push(settingsTabHandle, ...settingsTab.disposables);
 
-  const tree = new SessionTreeProvider(sessions, tracking, compose, (cards) => claims.unclaimed(cards), claims.onDidRefresh);
+  const tree = new SessionTreeProvider(tracking, compose, projectsTab.board, projectsTab.onDidChangeBoard, unclaimed, claims.onDidRefresh);
   const treeView = vscode.window.createTreeView("argusSessions", { treeDataProvider: tree });
   tree.attach(treeView);
-  const status = new AttentionStatusBar(sessions);
+  const status = new AttentionStatusBar(projectsTab.board, projectsTab.onDidChangeBoard);
   context.subscriptions.push(new AttentionNotifier(sessions, (sessionId) => chat.host?.isViewing(sessionId) ?? false, (sessionId) => chat.host?.isPromptOnScreen(sessionId) ?? false));
   context.subscriptions.push(new PrActivityWatcher(sessions, prSync, () => chat.host));
 

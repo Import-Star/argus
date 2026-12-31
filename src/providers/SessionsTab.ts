@@ -7,6 +7,7 @@ import type { ChatHost } from "../chat/types";
 import { answeredInput, toWirePending, type WirePending } from "../chat/pendingWire";
 import { newChat } from "../services/openSession";
 import { renameSessionPrompt, SessionStore } from "../services/SessionStore";
+import type { Board } from "../services/projectThreads";
 import type { TrackingMonitor } from "../services/TrackingMonitor";
 
 interface WireChip {
@@ -48,8 +49,9 @@ export function createSessionsTab(
   chat: ChatLoader,
   tracking: TrackingMonitor,
   projectOf: (sessionId: string) => string | undefined,
-  boardCards: (cards: readonly SessionCard[]) => SessionCard[],
-  onDidChangeBoard: vscode.Event<void>
+  board: () => Board<SessionCard>,
+  unclaimed: <T extends SessionCard>(cards: readonly T[]) => T[],
+  onDidChangeClaims: vscode.Event<void>
 ): { tab: ArgusTab; attach(handle: TabHandle): void; disposables: vscode.Disposable[] } {
   let handle: TabHandle | undefined;
 
@@ -57,9 +59,9 @@ export function createSessionsTab(
     if (!handle) {
       return;
     }
-    const cards = boardCards(sessions.getCards());
+    const { cards, needsYou } = board();
     const host = chat.host;
-    const wire: WireSessionCard[] = cards.map((card) => {
+    const wire: WireSessionCard[] = unclaimed(cards).map((card) => {
       const pending = host?.isChatSession(card.record.sessionId) ? host.pendingFor(card.record.sessionId).map(toWirePending) : [];
       return {
         ...card,
@@ -75,7 +77,7 @@ export function createSessionsTab(
       summary: group.summary
     }));
     handle.post({ type: "sessions", cards: wire, groups, refreshedAt: sessions.prsRefreshedAt, refreshing: sessions.prsRefreshing, archiving: [...archiveCleanup.archiving], chat: Boolean(host), tracking: tracking.message, handover: host?.handover(), projects: vscode.workspace.getConfiguration("argus").get("projects.enabled", false) });
-    handle.setBadge(sessions.needsYou().length || undefined);
+    handle.setBadge(needsYou.length || undefined);
   };
 
   const listen = (host: ChatHost | undefined) => (host ? [host.onDidChangePending(() => push()), host.onDidChangeHandover(() => push())] : []);
@@ -86,7 +88,7 @@ export function createSessionsTab(
     archiveCleanup.onDidChangeArchiving(() => push()),
     tracking.onDidChange(() => push()),
     chips.onDidRefresh(() => push()),
-    onDidChangeBoard(() => push()),
+    onDidChangeClaims(() => push()),
     chat.onDidChange((host) => {
       hostListeners.forEach((listener) => listener.dispose());
       hostListeners = listen(host);
