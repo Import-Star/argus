@@ -1,5 +1,8 @@
 // Entry point of the Electron utilityProcess that hosts the extension (bundled to out/desktop/exthost.js).
 import { startExtensionHost } from "./host.ts";
+import { trustSystemCertificates } from "./systemCertificates.ts";
+
+trustSystemCertificates();
 
 const port = (process as unknown as { parentPort?: { postMessage(message: unknown): void; on(event: "message", listener: (event: { data: unknown }) => void): void; off?(event: "message", listener: (event: { data: unknown }) => void): void } }).parentPort;
 if (!port) {

@@ -1,0 +1,1 @@
+- Fix "fetch failed" in Argus Desktop behind a proxy that inspects TLS: it now trusts the certificates in the system store.
