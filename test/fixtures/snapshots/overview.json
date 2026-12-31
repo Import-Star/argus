@@ -77,6 +77,16 @@
                 "prs": []
               },
               {
+                "sessionId": "t7",
+                "title": "Add retries to the invoice export",
+                "column": "idle",
+                "reason": "interrupted",
+                "since": "@now-5400000",
+                "where": "acme-web",
+                "lastMessage": "Retries are in; the tests still need to run.",
+                "prs": []
+              },
+              {
                 "sessionId": "t5",
                 "title": "Draft release notes",
                 "column": "idle",

@@ -9,6 +9,7 @@ import { output } from "./log";
 import { searchTerms, snippet } from "./search";
 import { TranscriptIndex, TranscriptRef } from "./TranscriptIndex";
 import { addToGroup, CardGroup, groupCards, GroupOf, pruneGroups, removeFromGroup } from "./sessionGroups";
+import { isDismissed, threadReason } from "./projectThreads";
 import { columnFor, isArchivedManually, isArchiveExpired, isInterrupted, LiveChat, needsYouRank, RegistryEntry, seenReplies, withLiveChats } from "./sessionColumn";
 import { describeCwd, existingWorktrees, replaceFileSync } from "./paths";
 import { windowFilter } from "./windowScope";
@@ -52,6 +53,8 @@ export class SessionStore implements vscode.Disposable {
   private prTimer?: NodeJS.Timeout;
   private retentionTimer?: NodeJS.Timeout;
   private readonly transcripts = new TranscriptIndex();
+  // Open project threads from outside this window's scope: their timers are only known once their transcript is read.
+  private readonly outsideThreads = new Map<string, TranscriptRef>();
   private usageScan?: Promise<void>;
   private usageRescan = false;
   private liveChats: () => LiveChat[] = () => [];
@@ -127,10 +130,24 @@ export class SessionStore implements vscode.Disposable {
     const wanted = new Set(sessionIds);
     const state = this.readBoardState();
     const registry = this.readRegistry();
-    return this.readRecords()
+    const cards = this.readRecords()
       .filter((record) => wanted.has(record.sessionId))
       .map((record) => this.toCard(record, registry.get(record.sessionId), state))
       .filter((card): card is SessionCard => card !== undefined);
+    const inWindow = new Set(this.cards.map((card) => card.record.sessionId));
+    let added = false;
+    for (const { open, record } of cards) {
+      if (open && record.transcriptPath && !inWindow.has(record.sessionId)) {
+        added ||= !this.outsideThreads.has(record.sessionId);
+        this.outsideThreads.set(record.sessionId, { sessionId: record.sessionId, transcriptPath: record.transcriptPath });
+      } else {
+        this.outsideThreads.delete(record.sessionId);
+      }
+    }
+    if (added) {
+      this.scanUsage();
+    }
+    return cards;
   }
 
   public refresh(): void {
@@ -219,7 +236,7 @@ export class SessionStore implements vscode.Disposable {
       this.usageRescan = true;
       return;
     }
-    const refs = transcriptRefs(this.cards.filter((card) => card.column !== "archived"));
+    const refs = [...transcriptRefs(this.cards.filter((card) => card.column !== "archived")), ...this.outsideThreads.values()];
     this.usageScan = this.transcripts.update(refs).then((changed) => {
       this.usageScan = undefined;
       if (changed || this.usageRescan) {
@@ -305,16 +322,22 @@ export class SessionStore implements vscode.Disposable {
   }
 
   private saveTitle(sessionId: string, title: string, titleSource?: "user"): void {
+    this.editRecord(sessionId, "title", (record) => {
+      record.title = title;
+      record.titleSource = titleSource ?? record.titleSource;
+    });
+  }
+
+  private editRecord(sessionId: string, what: string, edit: (record: SessionRecord) => void): void {
     const file = path.join(SESSIONS_DIR, `${sessionId}.json`);
     try {
       const record = JSON.parse(fs.readFileSync(file, "utf8")) as SessionRecord;
-      record.title = title;
-      record.titleSource = titleSource ?? record.titleSource;
+      edit(record);
       const tmp = `${file}.${process.pid}.tmp`;
       fs.writeFileSync(tmp, JSON.stringify(record, null, 2));
       replaceFileSync(tmp, file);
     } catch (error) {
-      output.appendLine(`Argus: could not save title for ${sessionId}: ${error instanceof Error ? error.message : String(error)}`);
+      output.appendLine(`Argus: could not save ${what} for ${sessionId}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
@@ -323,10 +346,21 @@ export class SessionStore implements vscode.Disposable {
     this.refresh();
   }
 
+  // Also dismisses the chat's own interruption, which only matters for a project thread.
   public markRead(sessionId: string): void {
+    this.dismissInterrupted([sessionId]);
     this.mutateBoardState((state) => {
       state.readAt[sessionId] = Date.now();
     });
+  }
+
+  // Kept in the session record, whose folder every window watches. The threads stay interrupted, but no longer need the user.
+  public dismissInterrupted(sessionIds: Iterable<string>): void {
+    for (const card of this.cardsFor(sessionIds)) {
+      if (threadReason(card) === "interrupted" && !isDismissed(card.record)) {
+        this.editRecord(card.record.sessionId, "dismissal", (record) => (record.interruptDismissedAt = Date.now()));
+      }
+    }
   }
 
   // Focusing a chat marks it read, but a reply that lands while the chat is already in front fires no focus event.

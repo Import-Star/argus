@@ -198,6 +198,7 @@
             "repo": "billing-api",
             "open": true,
             "read": false,
+            "canMarkRead": true,
             "interrupted": false,
             "archivedManually": false,
             "prs": [],
@@ -222,6 +223,7 @@
             "project": "Acme Rollout",
             "open": true,
             "read": false,
+            "canMarkRead": true,
             "interrupted": false,
             "archivedManually": false,
             "prs": [],
@@ -532,6 +534,7 @@
             "project": "Acme Checkout",
             "open": false,
             "read": true,
+            "canMarkRead": true,
             "interrupted": false,
             "archivedManually": true,
             "prs": [],
@@ -540,6 +543,42 @@
               {
                 "text": "Acme Checkout",
                 "tooltip": "Project: Acme Checkout"
+              }
+            ]
+          },
+          {
+            "record": {
+              "sessionId": "p3",
+              "cwd": "/work/billing",
+              "startedAt": "@now-950400000",
+              "updatedAt": "@now-240000",
+              "stateSince": "@now-240000",
+              "state": "done",
+              "prs": [],
+              "title": "Acme Invoices conversation",
+              "lastMessage": "The invoice export is ready for you to check. One thread was cut off before it finished its tests."
+            },
+            "column": "needs-you",
+            "needsYouRank": 2,
+            "waitingThread": {
+              "title": "Add retries to the invoice export",
+              "state": "interrupted",
+              "since": "@now-5400000",
+              "more": 1
+            },
+            "repo": "billing",
+            "project": "Acme Invoices",
+            "open": false,
+            "read": false,
+            "canMarkRead": true,
+            "interrupted": false,
+            "archivedManually": false,
+            "prs": [],
+            "timers": [],
+            "chips": [
+              {
+                "text": "Acme Invoices",
+                "tooltip": "Project: Acme Invoices"
               }
             ]
           }

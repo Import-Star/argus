@@ -38,7 +38,7 @@ It is a local copy of Claude Code's cloud Projects, so a chat on this machine ca
   the branch and pull request, what it needs), to stop and say so when something it needs is missing, and to work on a
   new branch rather than the default one unless the project instructions say otherwise. It is a normal chat
   with three extra tools: `start_thread` starts a chat in one of the project's folders with a first message,
-  `list_threads` shows each thread's state and last message, and `message_thread` sends a thread a message. Ask it to
+  `list_threads` shows each thread's state (including one still working in the background, scheduled to run again or interrupted) and last message, and `message_thread` sends a thread a message. Ask it to
   take a task and it starts a thread for it. These tools run without asking, and only this chat has them.
 - A thread keeps the title `start_thread` gave it: Claude Code's generated title doesn't replace it. Rename the thread
   on its card, or with `/rename` in the thread.
@@ -81,7 +81,7 @@ It is a local copy of Claude Code's cloud Projects, so a chat on this machine ca
   that was stopped is dropped. The conversation's header and the Projects tab show it as paused.
 - **Delete** in the conversation's **Settings** tab asks first, then removes the project's folder under `~/.claude/argus/projects`:
   its instructions, notes and thread list. Its chats stay as ordinary chats. **Archive** hides a project instead.
-- A thread in **Idle** for more than a week shows under **Resolved**. Nothing is written: it moves back to Idle on its
+- A thread in **Idle** for more than a week (counted from when you dismissed it, if it was interrupted) shows under **Resolved**. Nothing is written: it moves back to Idle on its
   next activity.
 - Notifications: a project thread that starts waiting on you uses the same `argus.notifications` setting and
   notification as any session, with a button that opens it, when the thread's folder is in the window's session scope.
@@ -101,11 +101,25 @@ is marked when a thread is waiting on you. **New project** creates one, and **Sh
 ones. The counts cover a project's chats from every VS Code window, not only the folders of this one.
 
 Each project chat's card on the Sessions board
-carries a label with the project's name; click it to open the project conversation. The Sessions board shows a project as its conversation only: the project's threads are left off the board while the conversation's card is on it, and that card sits under Needs you when any thread waits on a permission prompt, question or plan, or Working when any thread is working. A finished thread you haven't opened doesn't move it, because its report already went to the conversation. An archived conversation's card also sits under Needs you while a thread waits on you; it stays archived on disk and goes back to Archived once nothing is waiting. A conversation under Needs you only because of its threads keeps its title and shows the thread that has waited longest: its name, whether it waits on a permission, a question or was interrupted, how long it has waited, and how many others wait (`+2 more`). When the conversation needs you itself, the card shows its own state. The sidebar list and the status bar's picker show the same. The threads are in the Overview pane, where an interrupted one says **interrupted**: ask the conversation to message it, or press its row and send it a message. On the Sessions board, **by project** (`p`) splits
+carries a label with the project's name; click it to open the project conversation. The Sessions board shows a project as its conversation only: the project's threads are left off the board while the conversation's card is on it, and that card sits under Needs you when any thread waits on a permission prompt, question or plan, under Working when any thread is working or has a background command, Monitor or agent still running, or under Scheduled when one only waits on a wakeup or cron job. A finished thread you haven't opened doesn't move it, because its report already went to the conversation. An archived conversation's card also sits under Needs you while a thread waits on you; it stays archived on disk and goes back to Archived once nothing is waiting. A conversation under Needs you because of its threads keeps its title and names one of them: whether it waits on a permission, a question or was interrupted, how long it has waited, and how many others wait (`+2 more`). A permission prompt or question comes before an interrupted thread, then the longest wait. The card names the thread even while the conversation has an unread reply; when the conversation has a prompt or an interrupted turn of its own, the card shows that instead. The sidebar list and the status bar's picker show the same. The threads are in the Overview pane, where an [interrupted one](#interrupted-threads) says **interrupted**. On the Sessions board, **by project** (`p`) splits
 the columns into one row per project, with chats outside a project under "No project". 
 
 Projects live in `~/.claude/argus/projects/<id>/`: `project.json`, `instructions.md`, `memory/` and one file per
 chat in `threads/`. The goal, instructions and notes index are sent to Claude in the system prompt of the project's chats; Argus sends them nowhere else.
+
+### Interrupted threads
+
+A thread whose turn was cut short (Esc, a crash, or a process that ended while it waited on a prompt) puts its project
+under Needs you. To continue it, ask the conversation to message it, or press its row and send it a message. To leave
+it unfinished, dismiss it:
+
+- **mark read** on the project's card, in the Sessions tab or the sidebar, dismisses all of the project's interrupted
+  threads. Threads waiting on a permission prompt or a question still need you.
+- Opening the interrupted thread itself dismisses that one. Opening only the project conversation doesn't.
+
+A dismissed thread moves to **Idle**, still says **interrupted** in the Overview pane and beside the conversation, and can be continued later. If it is continued and cut
+short again, it needs you again. The dismissal is saved in the thread's session record, so it applies in every window
+and after a reload.
 
 ## Overview pane
 
@@ -113,8 +127,8 @@ The project conversation's side pane is an **Overview** with four tabs; **Thread
 
 - **Threads**: every thread grouped by state, with a count per group:
   - **Ready for review**: an open PR is linked and nothing else needs you.
-  - **Waiting on you**: a permission, a question or an interrupted chat. The row says which. A finished thread you haven't opened goes under Ready for review, Idle or Resolved, because its report already went to the conversation.
-  - **Working**, **Idle**, and **Resolved** (archived on the board, or idle for more than a week; **resolve** archives a chat, **unarchive** brings it back).
+  - **Waiting on you**: a permission, a question or an interrupted chat you haven't dismissed. The row says which. A finished thread you haven't opened goes under Ready for review, Idle or Resolved, because its report already went to the conversation.
+  - **Working** (also a thread with background work running, or waiting on a wakeup or cron job), **Idle**, and **Resolved** (archived on the board, or idle for more than a week; **resolve** archives a chat, **unarchive** brings it back).
 
   A row shows the title, what it is waiting on or its last message, the folder or worktree, its PRs with their state, and its age. A chat that has no session record yet isn't listed. With no threads it says Claude starts them when you hand it work.
 - **Context**: the goal, the project's folders, `instructions.md` with its length out of the 16,000 characters that reach Claude, and the notes in the project's `memory` folder (`MEMORY.md` first). Press the instructions or a note to open it in the editor.

@@ -8,7 +8,8 @@ import { Transcript } from "./Transcript";
 export function ThreadPane({ conversationId, sessionId }: { conversationId: string; sessionId: string }) {
   const { meta } = useSession(sessionId);
   const { overview } = useSession(conversationId);
-  const title = meta?.title || overview?.groups.flatMap((group) => group.threads).find((thread) => thread.sessionId === sessionId)?.title || "Untitled chat";
+  const row = overview?.groups.flatMap((group) => group.threads).find((thread) => thread.sessionId === sessionId);
+  const title = meta?.title || row?.title || "Untitled chat";
   const close = () => post({ type: "showBeside", sessionId: conversationId });
   return (
     <section class="chat-beside" aria-label={`Thread ${title}`}>
@@ -16,6 +17,7 @@ export function ThreadPane({ conversationId, sessionId }: { conversationId: stri
         <span class="beside-title" title={title}>
           {title}
         </span>
+        {row?.reason === "interrupted" && meta?.status === "idle" && <span class="muted">Interrupted</span>}
         {meta && <StatusPill status={meta.status} since={meta.statusSince} error={meta.error} />}
         <button
           type="button"

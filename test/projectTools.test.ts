@@ -98,6 +98,28 @@ describe("project conversation tools", () => {
     assert.match(await tools.list(), /"Renamed" \(idle\): Done/);
   });
 
+  it("tells a thread that waits on background work, will run again or was cut short from an idle one", async () => {
+    const { root, folder, project, tools, live } = setup();
+    addThread(project.id, "t1", { title: "Export", cwd: folder }, root);
+    fs.mkdirSync(path.join(root, "sessions"), { recursive: true });
+    const state = async (record: object, session?: Partial<ThreadSession>) => {
+      fs.writeFileSync(path.join(root, "sessions", "t1.json"), JSON.stringify(record));
+      live.delete("t1");
+      if (session) {
+        live.set("t1", { meta: { status: "idle" }, lastMessage: "Started", send: () => {}, syncName: () => {}, ...session });
+      }
+      return (await tools.list()).match(/"Export" \(([^)]+)\)/)?.[1];
+    };
+    assert.equal(await state({ state: "done" }, { runningBackgroundTasks: 1 }), "working in the background");
+    assert.equal(await state({ state: "done" }, { runningBackgroundTasks: 0, sessionCrons: [{}] }), "scheduled to run again");
+    assert.equal(await state({ state: "done" }, {}), "idle");
+    assert.equal(await state({ state: "working" }, {}), "interrupted");
+    assert.equal(await state({ state: "working" }, { meta: { status: "working" } }), "working");
+    assert.equal(await state({ state: "idle", interruptedAt: 1 }, {}), "interrupted");
+    assert.equal(await state({ state: "permission" }), "interrupted, not running");
+    assert.equal(await state({ state: "done" }), "not running");
+  });
+
   it("refuses an id that points outside the threads folder", async () => {
     const { root, project, opened, tools } = setup();
     const before = fs.readFileSync(path.join(root, project.id, "project.json"), "utf8");

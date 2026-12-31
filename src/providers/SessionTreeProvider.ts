@@ -125,7 +125,7 @@ export class SessionTreeProvider implements vscode.TreeDataProvider<Node>, vscod
     item.description = `${card.waitingThread ? `${threadLabel(card.waitingThread)} · ` : ""}${where}${card.name && card.name !== record.title ? ` · ${card.name}` : ""} · ${stateLabel(card)} ${formatElapsed(waitingSince(card))}`;
     item.iconPath = ICON[card.column];
     item.tooltip = tooltipFor(card);
-    item.contextValue = ["session", card.archivedManually ? "archived" : "active", card.column === "needs-you" && record.state === "done" && !card.waitingThread ? "unread" : ""].join(" ");
+    item.contextValue = ["session", card.archivedManually ? "archived" : "active", card.canMarkRead ? "unread" : ""].join(" ");
     item.command = { command: "argus.sessions.open", title: "Open Session Tab", arguments: [node] };
     return item;
   }

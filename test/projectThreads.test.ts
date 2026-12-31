@@ -3,13 +3,14 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { describe, it } from "node:test";
-import type { PrSummary, SessionCard, SessionColumn, SessionState } from "../src/types.ts";
+import type { PrSummary, SessionCard, SessionColumn, SessionRecord, SessionState, SessionTimer } from "../src/types.ts";
 import { addThread, createProject, listThreads, readThread, writeProject } from "../src/services/argusProjects.ts";
-import { boardCards, buildBoard, groupThreads, indexProjects, moveIntoProject, threadGroup } from "../src/services/projectThreads.ts";
+import { boardCards, buildBoard, groupThreads, indexProjects, moveIntoProject, threadGroup, threadReason } from "../src/services/projectThreads.ts";
+import { columnFor, isArchivedManually, isInterrupted, needsYouRank, type RegistryEntry } from "../src/services/sessionColumn.ts";
 
 const NOW = Date.UTC(2026, 0, 20);
 const DAY = 24 * 60 * 60 * 1000;
-const card = (column: SessionColumn, prs: string[] = [], idleDays = 0, state: SessionState = "permission") => ({ column, prs: prs.map((state) => ({ state }) as PrSummary), record: { updatedAt: NOW - idleDays * DAY, state } });
+const card = (column: SessionColumn, prs: string[] = [], idleDays = 0, state: SessionState = "permission") => ({ column, open: true, interrupted: false, timers: [], prs: prs.map((state) => ({ state }) as PrSummary), record: { updatedAt: NOW - idleDays * DAY, stateSince: NOW - idleDays * DAY, state } });
 
 describe("threadGroup", () => {
   it("puts a thread in review only while a PR is open", () => {
@@ -57,7 +58,7 @@ describe("indexProjects", () => {
   it("shows a project on the board as its conversation, in its threads busiest column", () => {
     const card = (sessionId: string, column: string) => ({ record: { sessionId }, column }) as never;
     const index = { projects: [{ project: { conversationSessionId: "c1" }, threadIds: ["t1", "t2"] }, { project: {}, threadIds: ["t3"] }], membership: new Map() } as never;
-    const threads = (columns: string[]) => () => columns.map((column) => (column === "unread" ? { column: "needs-you", record: { state: "done" } } : { column, record: { state: "permission" } })) as never;
+    const threads = (columns: string[]) => () => columns.map((column) => ({ open: true, timers: [], prs: [], ...(column === "unread" ? { column: "needs-you", record: { state: "done" } } : { column, record: { state: "permission" } }) })) as never;
     const board = (cards: never[], columns: string[]) => boardCards(cards, index, threads(columns)).map((entry: { record: { sessionId: string }; column: string }) => [entry.record.sessionId, entry.column]);
     assert.deepEqual(board([card("c1", "idle"), card("t1", "working"), card("t3", "idle"), card("x", "idle")], ["working", "idle"]), [["c1", "working"], ["t3", "idle"], ["x", "idle"]]);
     assert.deepEqual(board([card("c1", "working")], ["needs-you", "working"]), [["c1", "needs-you"]]);
@@ -72,7 +73,7 @@ describe("indexProjects", () => {
 describe("buildBoard", () => {
   const RANK: Partial<Record<SessionState, number>> = { permission: 0, question: 1, working: 2 };
   const card = (sessionId: string, column: SessionColumn, state: SessionState = "done", stateSince = NOW) =>
-    ({ column, prs: [], interrupted: column === "needs-you" && state === "working", needsYouRank: column === "needs-you" ? (RANK[state] ?? 4) : undefined, record: { sessionId, title: `Chat ${sessionId}`, state, stateSince, startedAt: stateSince } }) as unknown as SessionCard;
+    ({ column, open: true, timers: [], prs: [], interrupted: column === "needs-you" && state === "working", needsYouRank: column === "needs-you" ? (RANK[state] ?? 4) : undefined, record: { sessionId, title: `Chat ${sessionId}`, state, stateSince, startedAt: stateSince } }) as unknown as SessionCard;
   const board = (all: SessionCard[], projects: { conversation?: string; threadIds: string[] }[]) => {
     const index = { projects: projects.map(({ conversation, threadIds }) => ({ project: { conversationSessionId: conversation }, threadIds })), membership: new Map() } as never;
     const { cards, needsYou, working } = buildBoard(all, index, (ids) => all.filter((entry) => ids.includes(entry.record.sessionId)));
@@ -85,16 +86,16 @@ describe("buildBoard", () => {
     const cards = [card("x", "needs-you", "question"), ...finished, card("w1", "working"), card("w2", "working"), card("c1", "idle")];
     assert.deepEqual(board(cards, [{ conversation: "c1", threadIds: [...finishedIds, "w1", "w2"] }]), { cards: [["x", "needs-you"], ["c1", "working"]], needsYou: ["x"], working: 1, threads: [undefined] });
   });
-  it("describes a project by the thread that has waited longest and says how many others wait", () => {
+  it("describes a project by the prompt that has waited longest and says how many others wait", () => {
     const cards = [card("p1", "needs-you", "permission", NOW), card("q", "needs-you", "question", NOW - DAY), card("i", "needs-you", "working", NOW - 1000), ...finished, card("c1", "idle", "done", NOW - 9 * DAY)];
     const { needsYou, threads } = board(cards, [{ conversation: "c1", threadIds: ["p1", "q", "i", ...finishedIds] }]);
     assert.deepEqual(needsYou, ["c1"]);
     assert.deepEqual(threads, [{ title: "Chat q", state: "question", since: NOW - DAY, detail: undefined, more: 2 }]);
   });
-  it("keeps the conversation's own state when it needs you itself", () => {
-    const cards = [card("p1", "needs-you", "permission", NOW - DAY), card("c1", "needs-you")];
-    const { needsYou, threads } = board(cards, [{ conversation: "c1", threadIds: ["p1"] }]);
-    assert.deepEqual([needsYou, threads], [["c1"], [undefined]]);
+  it("keeps the conversation's own prompt ahead of its threads, but names a waiting thread over an unread reply", () => {
+    const waiting = (state: SessionState) => board([card("p1", "needs-you", "permission", NOW - DAY), card("c1", "needs-you", state)], [{ conversation: "c1", threadIds: ["p1"] }]).threads;
+    assert.deepEqual(waiting("question"), [undefined]);
+    assert.equal(waiting("done")[0]?.title, "Chat p1");
   });
   it("orders a project by its thread's state and wait, not the conversation's age", () => {
     const cards = [card("new", "needs-you", "question", NOW - 1000), card("old", "needs-you", "question", NOW - 2 * DAY), card("p", "needs-you", "permission", NOW - 3 * DAY), card("q", "needs-you", "question", NOW - DAY), card("c1", "idle", "done", NOW - 9 * DAY)];
@@ -110,6 +111,88 @@ describe("buildBoard", () => {
     const back = board([card("t1", "needs-you", "working"), ...finished, card("c1", "archived")], project);
     assert.deepEqual([back.cards, back.needsYou, back.threads[0]?.state], [[["c1", "needs-you"]], ["c1"], "interrupted"]);
     assert.deepEqual(board([card("t1", "idle"), card("w1", "working"), ...finished, card("c1", "archived")], project), { cards: [["c1", "archived"]], needsYou: [], working: 0, threads: [] });
+  });
+});
+
+// Every thread state through columnFor, as SessionStore builds cards, to what the project's card and the Overview show.
+describe("project thread states", () => {
+  const HOUR = 60 * 60 * 1000;
+  const TURN = NOW - 2 * HOUR;
+  const live = (status: string): RegistryEntry => ({ pid: 1, sessionId: "t", status, statusUpdatedAt: TURN + 1000 });
+  const timer = (kind: SessionTimer["kind"]): SessionTimer => ({ kind, label: "job", since: TURN });
+  const pr = { state: "OPEN" } as PrSummary;
+  type Thread = Partial<SessionRecord> & { registry?: RegistryEntry; read?: boolean; timers?: SessionTimer[]; pr?: boolean; archived?: boolean };
+
+  const cardOf = (sessionId: string, { registry, read = false, timers = [], pr: hasPr, archived, ...fields }: Thread): SessionCard => {
+    const record = { sessionId, title: sessionId, cwd: "/work/acme", startedAt: TURN, updatedAt: TURN, stateSince: TURN, lastPromptAt: TURN, lastPrompt: "go", state: "done", ...fields, prs: [] } as SessionRecord;
+    const prs = hasPr ? [pr] : [];
+    const interrupted = isInterrupted(record, registry);
+    const column = columnFor(record, registry, prs, read, isArchivedManually(record, archived ? NOW : undefined), interrupted, timers.length > 0) as SessionColumn;
+    return { record, column, prs, timers, interrupted, read, open: Boolean(registry), needsYouRank: column === "needs-you" ? needsYouRank(record, interrupted) : undefined } as unknown as SessionCard;
+  };
+  const show = (threads: Thread[], conversation: Thread = { registry: live("idle"), read: true }) => {
+    const all = [cardOf("c1", conversation), ...threads.map((thread, i) => cardOf(`t${i + 1}`, thread))];
+    const index = { projects: [{ project: { conversationSessionId: "c1" }, threadIds: threads.map((_, i) => `t${i + 1}`) }], membership: new Map() } as never;
+    const [card] = buildBoard(all, index, (ids) => all.filter((entry) => ids.includes(entry.record.sessionId))).cards;
+    const waiting = card.waitingThread;
+    return [card.column, all.slice(1).map((entry) => threadGroup(entry, NOW)).join(), waiting ? `${waiting.title} ${waiting.state} +${waiting.more}` : "", card.canMarkRead ? "mark read" : ""];
+  };
+
+  const idle = live("idle");
+  const busy = live("busy");
+  const cut: Thread = { state: "working" };
+  const unread: Thread = { registry: idle };
+  const dismissed: Thread = { ...cut, interruptDismissedAt: NOW - HOUR };
+  const reopened: Thread = { state: "idle", registry: idle, stateSince: NOW - HOUR, interruptedAt: TURN };
+
+  const TABLE: [name: string, threads: Thread[], expected: string[], conversation?: Thread][] = [
+    ["working", [{ state: "working", registry: busy }], ["working", "working", "", ""]],
+    ["sub-agent running after the turn", [{ registry: busy }], ["working", "working", "", ""]],
+    ["background command, unread", [{ registry: idle, timers: [timer("command")] }], ["working", "working", "", ""]],
+    ["background command, read", [{ registry: idle, read: true, timers: [timer("command")] }], ["working", "working", "", ""]],
+    ["background command with an open PR", [{ registry: idle, pr: true, timers: [timer("monitor")] }], ["working", "working", "", ""]],
+    ["wake-up, unread", [{ registry: idle, timers: [timer("wakeup")] }], ["scheduled", "working", "", ""]],
+    ["wake-up, read", [{ registry: idle, read: true, timers: [timer("cron")] }], ["scheduled", "working", "", ""]],
+    ["wake-up and a background command", [{ registry: idle, timers: [timer("wakeup"), timer("command")] }], ["working", "working", "", ""]],
+    ["done, unread", [{ registry: idle }], ["idle", "idle", "", ""]],
+    ["done, read", [{ registry: idle, read: true }], ["idle", "idle", "", ""]],
+    ["done, unread, process gone", [{}], ["idle", "idle", "", ""]],
+    ["done with an open PR", [{ registry: idle, pr: true }], ["idle", "review", "", ""]],
+    ["interrupted, process gone", [cut], ["needs-you", "waiting", "t1 interrupted +0", "mark read"]],
+    ["interrupted with Esc", [{ ...cut, registry: idle }], ["needs-you", "waiting", "t1 interrupted +0", "mark read"]],
+    ["interrupted, reopened with nothing sent", [reopened], ["needs-you", "waiting", "t1 interrupted +0", "mark read"]],
+    ["interrupted, conversation unread", [cut], ["needs-you", "waiting", "t1 interrupted +0", "mark read"], unread],
+    ["interrupted, conversation archived", [cut], ["needs-you", "waiting", "t1 interrupted +0", "mark read"], { read: true, archived: true }],
+    ["interrupted, conversation has a question", [cut], ["needs-you", "waiting", "", ""], { state: "question", registry: busy }],
+    ["permission", [{ state: "permission", registry: busy }], ["needs-you", "waiting", "t1 permission +0", ""]],
+    ["question", [{ state: "question", registry: busy }], ["needs-you", "waiting", "t1 question +0", ""]],
+    ["permission, conversation unread", [{ state: "permission", registry: busy }], ["needs-you", "waiting", "t1 permission +0", "mark read"], unread],
+    ["permission, process crashed", [{ state: "permission" }], ["needs-you", "waiting", "t1 interrupted +0", "mark read"]],
+    ["old interruption and a new prompt", [{ ...cut, updatedAt: NOW - 7 * DAY, stateSince: NOW - 7 * DAY }, { state: "permission", registry: busy }], ["needs-you", "waiting,waiting", "t2 permission +1", "mark read"]],
+    ["dismissed interruption and a prompt", [dismissed, { state: "permission", registry: busy }], ["needs-you", "idle,waiting", "t2 permission +0", ""]],
+    ["dismissed interruption and a working thread", [dismissed, { state: "working", registry: busy }], ["working", "idle,working", "", ""]],
+    ["dismissed", [dismissed], ["idle", "idle", "", ""]],
+    ["dismissed with an open PR", [{ ...dismissed, pr: true }], ["idle", "idle", "", ""]],
+    ["dismissed a week after it was cut short", [{ ...dismissed, updatedAt: NOW - 8 * DAY, stateSince: NOW - 8 * DAY, lastPromptAt: NOW - 8 * DAY }], ["idle", "idle", "", ""]],
+    ["dismissed, then reopened", [{ ...reopened, interruptDismissedAt: NOW - 1.5 * HOUR }], ["idle", "idle", "", ""]],
+    ["dismissed, continued, interrupted again", [{ ...dismissed, lastPromptAt: NOW - HOUR / 2 }], ["needs-you", "waiting", "t1 interrupted +0", "mark read"]],
+    ["dismissed, conversation archived", [dismissed], ["archived", "idle", "", ""], { read: true, archived: true }],
+    ["stopped while waiting", [{ state: "ended" }], ["idle", "idle", "", ""]],
+    ["archived while interrupted", [{ ...cut, archived: true }], ["idle", "resolved", "", ""]],
+    ["working, conversation archived", [{ state: "working", registry: busy }], ["archived", "working", "", ""], { read: true, archived: true }],
+    ["wake-up under a working conversation", [{ registry: idle, timers: [timer("wakeup")] }], ["working", "working", "", ""], { state: "working", registry: busy }]
+  ];
+  for (const [name, threads, expected, conversation] of TABLE) {
+    it(name, () => assert.deepEqual(show(threads, conversation), expected));
+  }
+
+  it("still says a dismissed thread was interrupted", () => {
+    assert.equal(threadReason(cardOf("t1", dismissed)), "interrupted");
+  });
+  it("leaves an ordinary chat's column alone", () => {
+    assert.equal(cardOf("x", { registry: idle, timers: [timer("command")] }).column, "needs-you");
+    assert.equal(cardOf("x", dismissed).column, "needs-you");
+    assert.equal(cardOf("x", reopened).column, "idle");
   });
 });
 

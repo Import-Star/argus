@@ -31,6 +31,8 @@ interface SessionRecord {
   chat?: boolean;
   // When the main agent last wrote or edited a file, or opened a PR.
   producedAt?: number;
+  // When the turn that was cut short began. Set when its session starts again, until it runs another turn.
+  interruptedAt?: number;
   endReason?: string;
   subagents?: Record<string, string>;
 }
@@ -335,6 +337,9 @@ function setState(record: SessionRecord, state: SessionState, now: number): void
     record.stateSince = now;
   }
   record.state = state;
+  if (state !== "idle" && state !== "ended") {
+    record.interruptedAt = undefined;
+  }
 }
 
 // Extracts every `[argus:<plugin>:<id>]` / legacy `[argus-card:<id>]` marker from a prompt, returning the
@@ -354,6 +359,9 @@ function extractLinks(raw: string): { prompt: string; links: Record<string, stri
 function apply(record: SessionRecord, input: HookInput, now: number): void {
   switch (input.hook_event_name) {
     case "SessionStart":
+      if (input.source !== "compact" && (record.state === "working" || record.state === "permission" || record.state === "question")) {
+        record.interruptedAt = Math.max(record.stateSince, record.lastPromptAt ?? 0);
+      }
       setState(record, "idle", now);
       record.pending = undefined;
       // Background agents keep running through a compaction, but not across a restart or resume.

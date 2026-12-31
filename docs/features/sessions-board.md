@@ -25,6 +25,10 @@ example `Ubuntu`): Argus then runs `wsl.exe -d <distro> -- docker` and maps its 
 | **PR open** | The session opened a PR that's still open, or one merged or closed after its last prompt. |
 | **Archived** | Done: see [Archiving](#archiving). |
 
+A [project](projects.md) is under **Working**, not Scheduled, while one of its threads has a background command, Monitor
+or agent running. When it is under **Needs you** for an interrupted thread, **mark read** on its card
+[dismisses it](projects.md#interrupted-threads).
+
 **Scheduled** and **Archived** show as a thin strip until you click them open.
 
 **Needs you** lists cards by what they need from you: a tool waiting for approval first, then a question, then an
@@ -34,8 +38,8 @@ as a text reply.
 
 - The activity bar badge counts sessions that need you. A status bar item shows how many there are and the longest
   wait; click it to jump to one (or run **Argus: Sessions Needing You**). These and the Sessions tab's badge count a
-  [project](projects.md) once, when its conversation or one of its threads waits on you; the entry names the thread that
-  has waited longest and opens the project conversation.
+  [project](projects.md) once, when its conversation or one of its threads waits on you; the entry names the thread it is
+  there for ([which one](projects.md#the-projects-page)) and opens the project conversation.
 - The sidebar lists the same cards as the board: a project shows as its conversation, and its threads are in the
   conversation's [Overview pane](projects.md#overview-pane).
 - Open a session from its card: it opens in [Argus chat](chat.md), resuming the session.

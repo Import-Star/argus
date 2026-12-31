@@ -41,6 +41,22 @@ describe("session-tracker hook", () => {
     fire({ hook_event_name: "SessionEnd", reason: "other" });
     assert.equal(saved().state, "done");
   });
+  it("remembers a turn that was cut short when the session starts again, until it runs another turn", () => {
+    fire({ hook_event_name: "UserPromptSubmit", prompt: "hi" });
+    const promptAt = saved().lastPromptAt;
+    fire({ hook_event_name: "SessionEnd", reason: "other" });
+    for (const source of ["resume", "resume"]) {
+      fire({ hook_event_name: "SessionStart", source });
+      assert.deepEqual([saved().state, saved().interruptedAt], ["idle", promptAt]);
+    }
+    fire({ hook_event_name: "UserPromptSubmit", prompt: "carry on" });
+    assert.equal(saved().interruptedAt, undefined);
+    fire({ hook_event_name: "SessionStart", source: "compact" });
+    assert.equal(saved().interruptedAt, undefined);
+    fire({ hook_event_name: "Stop" });
+    fire({ hook_event_name: "SessionStart", source: "resume" });
+    assert.equal(saved().interruptedAt, undefined);
+  });
   it("leaves lastPromptAt alone on Stop", () => {
     fire({ hook_event_name: "UserPromptSubmit", prompt: "hi" });
     const promptAt = saved().lastPromptAt;
