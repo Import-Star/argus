@@ -61,7 +61,10 @@ await sandbox.run(async ({ userData }) => {
     await item.waitFor({ timeout: 5000 });
     await item.click();
   };
+  // The terminal is drawn a moment before it gets the keyboard; keys pressed in between go to whatever had it.
+  const terminalFocused = () => win.evaluate(() => Boolean(document.activeElement?.closest(".terminal-pane:not(.hidden)")));
   const typeLine = async (text) => {
+    await waitFor(terminalFocused, "the terminal never got the keyboard");
     await win.keyboard.type(text);
     await win.keyboard.press("Enter");
   };

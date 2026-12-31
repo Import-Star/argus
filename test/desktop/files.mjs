@@ -199,6 +199,11 @@ await sandbox.run(async ({ work, work2 }) => {
   await row(first, "notes").click({ button: "right" });
   await menuItem(first, "New File...").click();
   const nameBox = first.locator("[data-explorer-input]");
+  // The box selects the old name a moment after it shows: text typed in between keeps the old extension.
+  const renameBox = async () => {
+    await nameBox.waitFor({ timeout: 5000 });
+    await wait("the old name is selected", () => nameBox.evaluate((el) => el === document.activeElement && el.selectionStart < el.selectionEnd), 5000);
+  };
   await nameBox.waitFor({ timeout: 5000 });
   await nameBox.fill("bad/name");
   await nameBox.press("Enter");
@@ -213,7 +218,7 @@ await sandbox.run(async ({ work, work2 }) => {
   // 8e. Rename from the menu, and F2 with Escape to cancel.
   await row(first, "fresh.md").click({ button: "right" });
   await menuItem(first, "Rename...").click();
-  await nameBox.waitFor({ timeout: 5000 });
+  await renameBox();
   await nameBox.fill("renamed.md");
   await nameBox.press("Enter");
   await wait("renamed on disk", async () => fs.existsSync(path.join(work, "notes", "renamed.md")) && !fs.existsSync(path.join(work, "notes", "fresh.md")));
@@ -230,7 +235,7 @@ await sandbox.run(async ({ work, work2 }) => {
   assert.ok(await first.evaluate(() => Boolean(document.activeElement?.closest(".explorer-body"))), "focus left the tree after Escape");
   for (const [from, to] of [["renamed.md", "renamed2.md"], ["renamed2.md", "renamed.md"]]) {
     await first.keyboard.press("F2");
-    await nameBox.waitFor({ timeout: 5000 });
+    await renameBox();
     await nameBox.fill(to);
     await nameBox.press("Enter");
     await wait(`${to} on disk`, async () => fs.existsSync(path.join(work, "notes", to)) && !fs.existsSync(path.join(work, "notes", from)));
@@ -245,7 +250,7 @@ await sandbox.run(async ({ work, work2 }) => {
     const activeTab = () => first.evaluate(() => document.querySelector(".tabs .tab.active")?.getAttribute("data-panel-tab") ?? "");
     const tabBefore = await activeTab();
     await first.keyboard.press("F2");
-    await nameBox.waitFor({ timeout: 5000 });
+    await renameBox();
     await nameBox.fill(to);
     await nameBox.press("Enter");
     await wait(`folder ${to} on disk`, async () => fs.existsSync(path.join(work, to)) && !fs.existsSync(path.join(work, from)));
@@ -269,7 +274,7 @@ await sandbox.run(async ({ work, work2 }) => {
   const activeLabel2 = () => first.evaluate(() => document.querySelector(".tabs .tab.active")?.textContent?.trim() ?? "");
   const tabBeforeHold = await activeTab2();
   await first.keyboard.press("F2");
-  await nameBox.waitFor({ timeout: 5000 });
+  await renameBox();
   await nameBox.fill("notes2");
   await nameBox.press("Enter");
   await wait("folder notes2 on disk", async () => fs.existsSync(path.join(work, "notes2")) && !fs.existsSync(path.join(work, "notes")));
@@ -287,7 +292,7 @@ await sandbox.run(async ({ work, work2 }) => {
   await first.keyboard.press("ArrowLeft");
   await wait("notes2 folded", async () => !(await rowNames(first)).includes("renamed.md"));
   await first.keyboard.press("F2");
-  await nameBox.waitFor({ timeout: 5000 });
+  await renameBox();
   await nameBox.fill("notes3");
   await nameBox.press("Enter");
   await wait("folder notes3 on disk", async () => fs.existsSync(path.join(work, "notes3")) && !fs.existsSync(path.join(work, "notes2")));
@@ -296,7 +301,7 @@ await sandbox.run(async ({ work, work2 }) => {
   assert.ok(!(await rowNames(first)).includes("renamed.md"), "the renamed folder expanded by itself");
   await row(first, "notes3").click();
   await first.keyboard.press("F2");
-  await nameBox.waitFor({ timeout: 5000 });
+  await renameBox();
   await nameBox.fill("notes");
   await nameBox.press("Enter");
   await wait("folder notes back on disk", async () => fs.existsSync(path.join(work, "notes")) && !fs.existsSync(path.join(work, "notes3")));
@@ -344,7 +349,7 @@ await sandbox.run(async ({ work, work2 }) => {
   await waitTab(first, "open-me.md");
   await row(first, "open-me.md").click({ button: "right" });
   await menuItem(first, "Rename...").click();
-  await nameBox.waitFor({ timeout: 5000 });
+  await renameBox();
   await nameBox.fill("moved.md");
   await nameBox.press("Enter");
   await wait("tab follows the rename", async () => {
@@ -373,7 +378,7 @@ await sandbox.run(async ({ work, work2 }) => {
   await wait("deep.md revealed in the tree", async () => (await rowNames(first)).includes("deep.md"));
   await row(first, "deepdir").click({ button: "right" });
   await menuItem(first, "Rename...").click();
-  await nameBox.waitFor({ timeout: 5000 });
+  await renameBox();
   await nameBox.fill("deeper");
   await nameBox.press("Enter");
   await wait("folder renamed on disk", async () => fs.existsSync(path.join(work, "deeper", "inner", "deep.md")) && !fs.existsSync(path.join(work, "deepdir")));
