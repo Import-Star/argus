@@ -118,7 +118,7 @@ src/services/
   claudeSettings.ts               model, effort, permission mode and Remote Control read from Claude Code's settings files; shared by the host and the daemon
   threadWorktree.ts               `createThreadWorktree` (git worktree add through `execFile`, for `start_thread` when a project's `worktrees` is on) and `worktreeSlug`; no vscode import
   projectOverview.ts              `threadGroups` (the rows the Overview pane draws and the Projects tab counts) and `buildOverview` (goal, folders, instructions length, notes, settings, the other projects); no vscode import
-  projectThreads.ts               thread state groups for the Projects tab (`threadGroup` shows a thread idle over a week as Resolved, computed at render), the in-memory session-to-project index, the cards the board shows (`boardCards`), those cards with their counts (`buildBoard`) and `moveIntoProject` (makes existing chats threads); no vscode import
+  projectThreads.ts               thread state groups for the Projects tab (`threadGroup` shows a thread idle over a week as Resolved, computed at render), the in-memory session-to-project index, the cards the board shows (`boardCards`), those cards with their counts and the thread each project waits for (`buildBoard`) and `moveIntoProject` (makes existing chats threads); no vscode import
   importChats.ts                  builds session records from existing Claude Code transcripts (Import Existing Claude Chats)
   PrLinkParser.ts                 PR URL parsing, exposed as api.prs.parse
   UsageService.ts                 Claude plan usage, reads from Anthropic's OAuth endpoint

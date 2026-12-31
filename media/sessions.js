@@ -152,7 +152,7 @@
         items.push({ lead: members[0], members, column: group.column, summary: group.summary, since: Math.min(...current.map((member) => member.record.stateSince)), latest: Math.max(...members.map(latestOf)) });
       }
       for (const card of this.state.cards) {
-        if (!grouped.has(card.record.sessionId)) items.push({ lead: card, members: [card], column: card.column, since: card.record.stateSince, latest: latestOf(card) });
+        if (!grouped.has(card.record.sessionId)) items.push({ lead: card, members: [card], column: card.column, since: card.waitingThread?.since ?? card.record.stateSince, latest: latestOf(card) });
       }
       for (const item of items) {
         item.lane = this.groupMode() === "project" ? item.lead.project || "No project" : item.lead.repo;
@@ -193,7 +193,7 @@
 
     readCard(sessionId) {
       for (const card of this.membersOf(sessionId)) {
-        if (card.column === "needs-you" && card.record.state === "done") this.ctx.post({ type: "markSessionRead", sessionId: card.record.sessionId });
+        if (isUnread(card)) this.ctx.post({ type: "markSessionRead", sessionId: card.record.sessionId });
       }
     },
 
@@ -312,6 +312,7 @@
 
     stateLabel(card) {
       const s = card.record.state;
+      if (card.waitingThread) return card.waitingThread.state;
       if (card.interrupted) return "interrupted";
       if (s === "permission") return "permission";
       if (s === "question") return "question";
@@ -321,9 +322,9 @@
     },
 
     glyphFor(card) {
-      if (card.interrupted) return `<span class="glyph dot">⏸</span>`;
+      if (card.waitingThread ? card.waitingThread.state === "interrupted" : card.interrupted) return `<span class="glyph dot">⏸</span>`;
       if (card.column === "working") return `<span class="glyph spin">✻</span>`;
-      if (card.column === "needs-you") return card.record.state === "done" ? `<span class="glyph ok">✓</span>` : `<span class="glyph dot">⏺</span>`;
+      if (card.column === "needs-you") return isUnread(card) ? `<span class="glyph ok">✓</span>` : `<span class="glyph dot">⏺</span>`;
       return `<span class="glyph">○</span>`;
     },
 
@@ -389,7 +390,9 @@
       const where = card.worktree ? `${card.repo} / ${card.worktree}` : card.repo;
       const working = item.column === "working";
       const archiving = item.members.some((member) => this.state.archiving.has(member.record.sessionId));
-      const prompt = grouped ? "" : this.promptFor(card);
+      const thread = grouped ? undefined : card.waitingThread;
+      const prompt = grouped || thread ? "" : this.promptFor(card);
+      const threadLine = thread ? `<div class="thread-line"><span class="name" title="${esc(thread.title)}">${esc(thread.title)}</span>${thread.more ? `<span class="mono">+${thread.more} more</span>` : ""}</div>` : "";
       const activity = !grouped && r.state === "working" && r.lastTool ? `<div class="activity mono">⎿ ${esc(r.lastTool)}</div>` : "";
       // Background agents from Claude Code's meta files, which stay running while one waits on its own commands, then
       // any other sub-agent the hook saw start.
@@ -412,7 +415,7 @@
         ),
         ...item.members.flatMap((member) => member.chips.map((chip, index) => `<button class="chip" data-action="chip" data-session-id="${esc(member.record.sessionId)}" data-index="${index}" title="${esc(chip.tooltip || chip.text)}">${esc(chip.text)}</button>`))
       ].join("");
-      const unread = item.members.some((member) => member.column === "needs-you" && member.record.state === "done");
+      const unread = item.members.some(isUnread);
       const actions = [
         unread ? `<button data-action="read-session" data-session-id="${id}">mark read</button>` : "",
         item.members.every((member) => member.archivedManually)
@@ -426,7 +429,7 @@
         <article class="row col-${esc(item.column)}${working ? " working" : ""}${grouped ? " group" : ""}${archiving ? " archiving" : ""}${this.state.selected === r.sessionId ? " selected" : ""}${this.state.picked.has(r.sessionId) ? " picked" : ""}" data-session-id="${id}">
           <div class="l1">${this.glyphFor(driver)}<span class="title" data-action="rename-session" data-session-id="${id}" title="Double-click to rename">${esc(r.title || "New chat")}</span><span class="t mono" data-since="${item.since}" data-precise="${working}">${esc(working ? this.ctx.elapsedPrecise(item.since) : this.ctx.elapsed(item.since))}</span></div>
           <div class="l2 mono"><span class="where"><span class="state">${esc(state)}</span> · ${esc(where)}${!grouped && card.name && card.open && card.name !== r.title ? ` · ${esc(card.name)}` : ""}</span><div class="actions">${actions}</div></div>
-          ${grouped ? this.renderAgents(item) : prompt}${activity}${agentLine}${last}
+          ${threadLine}${grouped ? this.renderAgents(item) : prompt}${activity}${agentLine}${last}
           ${chips ? `<div class="chips mono">${chips}</div>` : ""}
           
         </article>`;
@@ -731,8 +734,13 @@
     return [...lanes.values()].sort((a, b) => a.rank - b.rank || b.latest - a.latest);
   }
 
+  // A project conversation here for its thread has no unread reply of its own.
+  function isUnread(card) {
+    return card.column === "needs-you" && card.record.state === "done" && !card.waitingThread;
+  }
+
   function latestOf(card) {
-    return card.record.lastMessageAt || card.record.startedAt;
+    return card.waitingThread?.since || card.record.lastMessageAt || card.record.startedAt;
   }
 
   function uniqueBy(list, key) {

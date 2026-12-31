@@ -2,12 +2,12 @@ import * as path from "path";
 import * as vscode from "vscode";
 import type { ComposeMonitor } from "../services/ComposeMonitor";
 import type { ComposeProject } from "../services/composeStacks";
-import type { Board } from "../services/projectThreads";
+import { type Board, type Shown, type WaitingThread, waitingSince } from "../services/projectThreads";
 import { COLUMN_LABEL, COLUMN_ORDER, formatElapsed } from "../services/SessionStore";
 import type { TrackingMonitor } from "../services/TrackingMonitor";
 import { SessionCard, SessionColumn } from "../types";
 
-type Node = { kind: "tracking"; message: string } | { kind: "group"; column: SessionColumn } | { kind: "session"; card: SessionCard } | { kind: "worktree"; folder: string } | { kind: "compose"; project: ComposeProject };
+type Node = { kind: "tracking"; message: string } | { kind: "group"; column: SessionColumn } | { kind: "session"; card: Shown<SessionCard> } | { kind: "worktree"; folder: string } | { kind: "compose"; project: ComposeProject };
 
 const ICON: Record<SessionColumn, vscode.ThemeIcon> = {
   "needs-you": new vscode.ThemeIcon("bell-dot", new vscode.ThemeColor("notificationsWarningIcon.foreground")),
@@ -41,7 +41,7 @@ export class SessionTreeProvider implements vscode.TreeDataProvider<Node>, vscod
   }
 
   public getChildren(element?: Node): Node[] {
-    const { cards } = this.board();
+    const { cards, needsYou } = this.board();
     if (!element) {
       const groups: Node[] = COLUMN_ORDER.filter((column) => cards.some((card) => card.column === column)).map((column) => ({ kind: "group", column }));
       const message = this.tracking.message;
@@ -49,8 +49,8 @@ export class SessionTreeProvider implements vscode.TreeDataProvider<Node>, vscod
       return message && groups.length > 0 ? [{ kind: "tracking", message }, ...groups] : groups;
     }
     if (element.kind === "group") {
-      const inColumn = cards.filter((card) => card.column === element.column);
-      return inColumn.sort((a, b) => (a.needsYouRank ?? 0) - (b.needsYouRank ?? 0)).map((card) => ({ kind: "session", card }));
+      const inColumn = element.column === "needs-you" ? needsYou : cards.filter((card) => card.column === element.column);
+      return inColumn.map((card) => ({ kind: "session", card }));
     }
     if (element.kind === "session") {
       return this.sessionChildren(element.card);
@@ -113,10 +113,10 @@ export class SessionTreeProvider implements vscode.TreeDataProvider<Node>, vscod
       this.sessionChildren(card).length > 0 ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None
     );
     const where = card.worktree ? `${card.repo}/${card.worktree}` : card.repo;
-    item.description = `${where}${card.name && card.name !== record.title ? ` · ${card.name}` : ""} · ${stateLabel(card)} ${formatElapsed(record.stateSince)}`;
+    item.description = `${card.waitingThread ? `${threadLabel(card.waitingThread)} · ` : ""}${where}${card.name && card.name !== record.title ? ` · ${card.name}` : ""} · ${stateLabel(card)} ${formatElapsed(waitingSince(card))}`;
     item.iconPath = ICON[card.column];
     item.tooltip = tooltipFor(card);
-    item.contextValue = ["session", card.archivedManually ? "archived" : "active", card.column === "needs-you" && record.state === "done" && !card.read ? "unread" : ""].join(" ");
+    item.contextValue = ["session", card.archivedManually ? "archived" : "active", card.column === "needs-you" && record.state === "done" && !card.waitingThread ? "unread" : ""].join(" ");
     item.command = { command: "argus.sessions.open", title: "Open Session Tab", arguments: [node] };
     return item;
   }
@@ -138,7 +138,14 @@ export class SessionTreeProvider implements vscode.TreeDataProvider<Node>, vscod
   }
 }
 
-export function stateLabel(card: SessionCard): string {
+export function threadLabel(thread: WaitingThread): string {
+  return `${thread.title}${thread.more > 0 ? ` +${thread.more} more` : ""}`;
+}
+
+export function stateLabel(card: Shown<SessionCard>): string {
+  if (card.waitingThread) {
+    return card.waitingThread.state;
+  }
   if (card.interrupted) {
     return "interrupted";
   }
@@ -164,12 +171,15 @@ export function stateLabel(card: SessionCard): string {
 // Session-supplied text (title, cwd, pending tool, last message) is untrusted and must never be interpreted as
 // markdown: it is appended with appendText, which escapes it. Only the PR links below, built entirely from our
 // own data, use appendMarkdown.
-function tooltipFor(card: SessionCard): vscode.MarkdownString {
+function tooltipFor(card: Shown<SessionCard>): vscode.MarkdownString {
   const { record } = card;
   const md = new vscode.MarkdownString();
   md.appendText(`${record.title ?? "New chat"}\n\n`);
   md.appendText(`${record.cwd}\n\n`);
-  if (record.pending) {
+  if (card.waitingThread) {
+    const { state, detail } = card.waitingThread;
+    md.appendText(`Waiting thread: ${threadLabel(card.waitingThread)} (${state})${detail ? `: ${detail}` : ""}\n\n`);
+  } else if (record.pending) {
     md.appendText(`Waiting on: ${record.pending}\n\n`);
   }
   if (record.lastMessage) {

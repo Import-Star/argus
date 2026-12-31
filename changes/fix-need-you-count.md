@@ -1,3 +1,4 @@
 - Fix the status bar item, sidebar badge and Sessions tab badge counting every project thread, including finished ones you haven't opened. A project now counts once, when its conversation or one of its threads waits on you, and the status bar's "oldest" shows the longest wait.
 - The sidebar lists a project as its conversation only, like the Sessions board; its threads are in the conversation's Overview pane.
 - An archived project conversation shows under **Needs you** while one of its threads waits on a permission prompt, a question or an interrupted turn, then goes back to **Archived**.
+- A project conversation in **Needs you** because of its threads now shows the thread that has waited longest on its board card, in the sidebar and in the status bar picker: its name, state and wait, and how many others wait, such as `+2 more`.

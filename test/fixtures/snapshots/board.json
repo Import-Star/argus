@@ -474,6 +474,74 @@
             "prs": [],
             "timers": [],
             "chips": []
+          },
+          {
+            "record": {
+              "sessionId": "p1",
+              "cwd": "/work/platform",
+              "startedAt": "@now-950400000",
+              "updatedAt": "@now-864000000",
+              "stateSince": "@now-864000000",
+              "state": "done",
+              "prs": [],
+              "title": "Acme Rollout conversation"
+            },
+            "column": "needs-you",
+            "needsYouRank": 0,
+            "waitingThread": {
+              "title": "Migrate the payment client to v3 and update its callers",
+              "state": "permission",
+              "since": "@now-2700000",
+              "more": 2
+            },
+            "repo": "platform",
+            "project": "Acme Rollout",
+            "open": false,
+            "read": true,
+            "interrupted": false,
+            "archivedManually": false,
+            "prs": [],
+            "timers": [],
+            "chips": [
+              {
+                "text": "Acme Rollout",
+                "tooltip": "Project: Acme Rollout"
+              }
+            ]
+          },
+          {
+            "record": {
+              "sessionId": "p2",
+              "cwd": "/work/orders",
+              "startedAt": "@now-950400000",
+              "updatedAt": "@now-864000000",
+              "stateSince": "@now-864000000",
+              "state": "ended",
+              "prs": [],
+              "title": "Acme Checkout conversation"
+            },
+            "column": "needs-you",
+            "needsYouRank": 2,
+            "waitingThread": {
+              "title": "Fix rounding in order totals",
+              "state": "interrupted",
+              "since": "@now-1200000",
+              "more": 0
+            },
+            "repo": "orders",
+            "project": "Acme Checkout",
+            "open": false,
+            "read": true,
+            "interrupted": false,
+            "archivedManually": true,
+            "prs": [],
+            "timers": [],
+            "chips": [
+              {
+                "text": "Acme Checkout",
+                "tooltip": "Project: Acme Checkout"
+              }
+            ]
           }
         ],
         "refreshedAt": "@now-60000",

@@ -1,8 +1,8 @@
 import * as vscode from "vscode";
-import type { Board } from "../services/projectThreads";
+import { type Board, waitingSince } from "../services/projectThreads";
 import { formatElapsed } from "../services/SessionStore";
 import { SessionCard } from "../types";
-import { stateLabel } from "./SessionTreeProvider";
+import { stateLabel, threadLabel } from "./SessionTreeProvider";
 
 export class AttentionStatusBar implements vscode.Disposable {
   private readonly item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 1000);
@@ -25,10 +25,10 @@ export class AttentionStatusBar implements vscode.Disposable {
       return;
     }
     const picked = await vscode.window.showQuickPick(
-      needsYou.map(({ card, waiting }) => ({
+      needsYou.map((card) => ({
         label: `$(bell-dot) ${card.record.title ?? "New chat"}`,
-        description: `${card.repo} · ${stateLabel(waiting)} ${formatElapsed(waiting.record.stateSince)}`,
-        detail: [waiting === card ? undefined : `Thread: ${waiting.record.title ?? "New chat"}`, waiting.record.pending ?? waiting.record.lastMessage].filter(Boolean).join(" · "),
+        description: `${card.repo} · ${stateLabel(card)} ${formatElapsed(waitingSince(card))}`,
+        detail: card.waitingThread ? [`Thread: ${threadLabel(card.waitingThread)}`, card.waitingThread.detail].filter(Boolean).join(" · ") : card.record.pending ?? card.record.lastMessage,
         card
       })),
       { title: "Sessions needing you", matchOnDescription: true, matchOnDetail: true }
@@ -55,10 +55,10 @@ export class AttentionStatusBar implements vscode.Disposable {
       this.item.tooltip = "Argus: no sessions waiting on you";
       return;
     }
-    const oldest = formatElapsed(Math.min(...needsYou.map(({ waiting }) => waiting.record.stateSince)));
+    const oldest = formatElapsed(Math.min(...needsYou.map(waitingSince)));
     this.item.text = `$(bell-dot) ${needsYou.length} need you · oldest ${oldest}`;
     this.item.accessibilityInformation = { label: `Argus: ${needsYou.length} ${needsYou.length === 1 ? "session needs" : "sessions need"} you, oldest waiting ${oldest}` };
     this.item.backgroundColor = new vscode.ThemeColor("statusBarItem.warningBackground");
-    this.item.tooltip = needsYou.map(({ card, waiting }) => `${card.record.title ?? "New chat"} — ${stateLabel(waiting)}${waiting === card ? "" : ` (${waiting.record.title ?? "New chat"})`}`).join("\n");
+    this.item.tooltip = needsYou.map((card) => `${card.record.title ?? "New chat"} — ${stateLabel(card)}${card.waitingThread ? ` (${threadLabel(card.waitingThread)})` : ""}`).join("\n");
   }
 }

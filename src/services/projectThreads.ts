@@ -104,31 +104,49 @@ export function boardCards<T extends BoardCard>(cards: T[], index: ProjectIndex,
     });
 }
 
-type CountedCard = BoardCard & Pick<SessionCard, "prs" | "needsYouRank"> & { record: Pick<SessionCard["record"], "sessionId" | "state" | "stateSince"> };
+// The thread a project conversation is in "Needs you" for: the one that has waited longest, and how many others wait.
+export interface WaitingThread {
+  title: string;
+  state: ReturnType<typeof waitingReason>;
+  since: number;
+  detail?: string;
+  more: number;
+}
+
+// `waitingThread` is set only when the conversation doesn't need the user itself.
+export type Shown<T> = T & { waitingThread?: WaitingThread };
 
 export interface Board<T> {
-  cards: T[];
-  // `waiting` is the thread to act on when a project conversation counts for one of its threads, otherwise the card itself.
-  needsYou: { card: T; waiting: T }[];
+  cards: Shown<T>[];
+  needsYou: Shown<T>[];
   working: number;
 }
 
+type CountedCard = Pick<SessionCard, "column" | "prs" | "needsYouRank" | "interrupted" | "record">;
+
+export const waitingSince = (card: Shown<Pick<SessionCard, "record">>): number => card.waitingThread?.since ?? card.record.stateSince;
+
 // The cards the board shows and the counts taken from them, for the Sessions tab, sidebar and status bar.
 export function buildBoard<T extends CountedCard>(all: T[], index: ProjectIndex, threadsOf: (threadIds: string[]) => T[]): Board<T> {
-  const cards = boardCards(all, index, threadsOf);
   const ownColumn = new Map(all.map((card) => [card.record.sessionId, card.column]));
   const threads = new Map(index.projects.map(({ project, threadIds }) => [project.conversationSessionId, threadIds]));
-  const byUrgency = (a: T, b: T) => (a.needsYouRank ?? 0) - (b.needsYouRank ?? 0) || a.record.stateSince - b.record.stateSince;
-
-  const needsYou = cards
-    .filter((card) => card.column === "needs-you")
-    .map((card) => {
-      const threadIds = threads.get(card.record.sessionId);
-      const waiting = threadIds?.length ? threadsOf(threadIds).filter((thread) => threadColumn(thread) === "needs-you") : [];
-      const itself = ownColumn.get(card.record.sessionId) === "needs-you" ? [card] : [];
-      return { card, waiting: [...itself, ...waiting].sort(byUrgency)[0] ?? card };
-    })
-    .sort((a, b) => (a.waiting.needsYouRank ?? 0) - (b.waiting.needsYouRank ?? 0));
+  const cards = boardCards(all, index, threadsOf).map((card): Shown<T> => {
+    if (card.column !== "needs-you" || ownColumn.get(card.record.sessionId) === "needs-you") {
+      return card;
+    }
+    const waiting = threadsOf(threads.get(card.record.sessionId) ?? [])
+      .filter((thread) => threadColumn(thread) === "needs-you")
+      .sort((a, b) => a.record.stateSince - b.record.stateSince);
+    const [thread] = waiting;
+    if (!thread) {
+      return card;
+    }
+    const { title, stateSince, pending, lastMessage } = thread.record;
+    return { ...card, needsYouRank: thread.needsYouRank, waitingThread: { title: title ?? "New chat", state: waitingReason(thread), since: stateSince, detail: pending ?? lastMessage, more: waiting.length - 1 } };
+  });
+  // The order the board uses: most urgent first, then newest.
+  const latest = (card: Shown<T>) => card.waitingThread?.since ?? card.record.lastMessageAt ?? card.record.startedAt;
+  const needsYou = cards.filter((card) => card.column === "needs-you").sort((a, b) => (a.needsYouRank ?? 0) - (b.needsYouRank ?? 0) || latest(b) - latest(a));
   return { cards, needsYou, working: cards.filter((card) => card.column === "working").length };
 }
 

@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { describe, it } from "node:test";
-import type { PrSummary, SessionColumn, SessionState } from "../src/types.ts";
+import type { PrSummary, SessionCard, SessionColumn, SessionState } from "../src/types.ts";
 import { addThread, createProject, listThreads, readThread, writeProject } from "../src/services/argusProjects.ts";
 import { boardCards, buildBoard, groupThreads, indexProjects, moveIntoProject, threadGroup } from "../src/services/projectThreads.ts";
 
@@ -70,36 +70,46 @@ describe("indexProjects", () => {
 });
 
 describe("buildBoard", () => {
-  const card = (sessionId: string, column: SessionColumn, state: SessionState = "done", stateSince = NOW, needsYouRank = state === "permission" ? 0 : state === "question" ? 1 : 4) => ({ column, prs: [], needsYouRank: column === "needs-you" ? needsYouRank : undefined, record: { sessionId, state, stateSince } });
-  type Card = ReturnType<typeof card>;
-  const board = (all: Card[], projects: { conversation?: string; threadIds: string[] }[]) => {
+  const RANK: Partial<Record<SessionState, number>> = { permission: 0, question: 1, working: 2 };
+  const card = (sessionId: string, column: SessionColumn, state: SessionState = "done", stateSince = NOW) =>
+    ({ column, prs: [], interrupted: column === "needs-you" && state === "working", needsYouRank: column === "needs-you" ? (RANK[state] ?? 4) : undefined, record: { sessionId, title: `Chat ${sessionId}`, state, stateSince, startedAt: stateSince } }) as unknown as SessionCard;
+  const board = (all: SessionCard[], projects: { conversation?: string; threadIds: string[] }[]) => {
     const index = { projects: projects.map(({ conversation, threadIds }) => ({ project: { conversationSessionId: conversation }, threadIds })), membership: new Map() } as never;
     const { cards, needsYou, working } = buildBoard(all, index, (ids) => all.filter((entry) => ids.includes(entry.record.sessionId)));
-    // The sidebar lists `cards`, so its "Needs you" group and the counts must hold the same cards.
-    assert.deepEqual(cards.filter((entry) => entry.column === "needs-you").map((entry) => entry.record.sessionId).sort(), needsYou.map((entry) => entry.card.record.sessionId).sort());
-    return { cards: cards.map((entry) => [entry.record.sessionId, entry.column]), needsYou: needsYou.map((entry) => [entry.card.record.sessionId, entry.waiting.record.sessionId]), working };
+    return { cards: cards.map((entry) => [entry.record.sessionId, entry.column]), needsYou: needsYou.map((entry) => entry.record.sessionId), working, threads: needsYou.map((entry) => entry.waitingThread) };
   };
   const finished = Array.from({ length: 40 }, (_, n) => card(`f${n}`, "needs-you"));
   const finishedIds = finished.map((entry) => entry.record.sessionId);
 
   it("lists a project as its conversation, leaves its finished threads out and counts its working threads once", () => {
     const cards = [card("x", "needs-you", "question"), ...finished, card("w1", "working"), card("w2", "working"), card("c1", "idle")];
-    assert.deepEqual(board(cards, [{ conversation: "c1", threadIds: [...finishedIds, "w1", "w2"] }]), { cards: [["x", "needs-you"], ["c1", "working"]], needsYou: [["x", "x"]], working: 1 });
+    assert.deepEqual(board(cards, [{ conversation: "c1", threadIds: [...finishedIds, "w1", "w2"] }]), { cards: [["x", "needs-you"], ["c1", "working"]], needsYou: ["x"], working: 1, threads: [undefined] });
   });
-  it("counts a project once for its waiting threads, described by the most urgent and then the longest waiting", () => {
-    const cards = [card("x", "needs-you", "question"), card("q", "needs-you", "question", NOW - DAY), card("p1", "needs-you", "permission", NOW), card("p2", "needs-you", "permission", NOW - 1000), card("c1", "needs-you")];
-    assert.deepEqual(board(cards, [{ conversation: "c1", threadIds: ["q", "p1", "p2"] }]).needsYou, [["c1", "p2"], ["x", "x"]]);
+  it("describes a project by the thread that has waited longest and says how many others wait", () => {
+    const cards = [card("p1", "needs-you", "permission", NOW), card("q", "needs-you", "question", NOW - DAY), card("i", "needs-you", "working", NOW - 1000), ...finished, card("c1", "idle", "done", NOW - 9 * DAY)];
+    const { needsYou, threads } = board(cards, [{ conversation: "c1", threadIds: ["p1", "q", "i", ...finishedIds] }]);
+    assert.deepEqual(needsYou, ["c1"]);
+    assert.deepEqual(threads, [{ title: "Chat q", state: "question", since: NOW - DAY, detail: undefined, more: 2 }]);
+  });
+  it("keeps the conversation's own state when it needs you itself", () => {
+    const cards = [card("p1", "needs-you", "permission", NOW - DAY), card("c1", "needs-you")];
+    const { needsYou, threads } = board(cards, [{ conversation: "c1", threadIds: ["p1"] }]);
+    assert.deepEqual([needsYou, threads], [["c1"], [undefined]]);
+  });
+  it("orders a project by its thread's state and wait, not the conversation's age", () => {
+    const cards = [card("new", "needs-you", "question", NOW - 1000), card("old", "needs-you", "question", NOW - 2 * DAY), card("p", "needs-you", "permission", NOW - 3 * DAY), card("q", "needs-you", "question", NOW - DAY), card("c1", "idle", "done", NOW - 9 * DAY)];
+    assert.deepEqual(board(cards, [{ conversation: "c1", threadIds: ["q"] }]).needsYou, ["p", "new", "c1", "old"]);
   });
   it("keeps a thread whose conversation is missing or out of scope", () => {
     const thread = card("t1", "needs-you", "permission");
-    assert.deepEqual(board([thread], [{ threadIds: ["t1"] }]).needsYou, [["t1", "t1"]]);
-    assert.deepEqual(board([thread], [{ conversation: "elsewhere", threadIds: ["t1"] }]).needsYou, [["t1", "t1"]]);
+    assert.deepEqual(board([thread], [{ threadIds: ["t1"] }]).needsYou, ["t1"]);
+    assert.deepEqual(board([thread], [{ conversation: "elsewhere", threadIds: ["t1"] }]).needsYou, ["t1"]);
   });
   it("brings an archived conversation back only while a thread waits on you", () => {
     const project = [{ conversation: "c1", threadIds: ["t1", "w1", ...finishedIds] }];
-    const interrupted = card("t1", "needs-you", "working", NOW, 2);
-    assert.deepEqual(board([interrupted, ...finished, card("c1", "archived")], project), { cards: [["c1", "needs-you"]], needsYou: [["c1", "t1"]], working: 0 });
-    assert.deepEqual(board([card("t1", "idle"), card("w1", "working"), ...finished, card("c1", "archived")], project), { cards: [["c1", "archived"]], needsYou: [], working: 0 });
+    const back = board([card("t1", "needs-you", "working"), ...finished, card("c1", "archived")], project);
+    assert.deepEqual([back.cards, back.needsYou, back.threads[0]?.state], [[["c1", "needs-you"]], ["c1"], "interrupted"]);
+    assert.deepEqual(board([card("t1", "idle"), card("w1", "working"), ...finished, card("c1", "archived")], project), { cards: [["c1", "archived"]], needsYou: [], working: 0, threads: [] });
   });
 });
 
