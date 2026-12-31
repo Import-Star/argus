@@ -422,6 +422,13 @@ end. `SMOKE_KEEP=1` keeps the temp folder, `SMOKE_DEBUG=1` prints tabs, toasts a
 `test/desktop/harness.mjs`, which gives the app a temp HOME/USERPROFILE/APPDATA, a private daemon socket and user data folder,
 and stops the daemon afterwards.
 
+On macOS a local run stays in the background, so you can keep working: the harness loads `test/desktop/background.cjs` into
+Electron before the app, which makes the windows transparent, lets clicks through them, never activates them, hides the Dock
+icon and gives the app a stand-in clipboard. To watch a run, turn it off: `ARGUS_TEST_BACKGROUND=0 npm run test:desktop`. The
+Dock icon can still flash as the app starts, and the app's menu bar icon shows during a run. CI (`CI` is set), Windows, Linux
+and `test:desktop:packaged` always run with normal windows. A test that starts Electron itself must pass the harness's
+`background` arguments too, as `windows.mjs` does.
+
 `npm run test:desktop` also runs `test/desktop/restore.mjs` (also `npm run test:desktop:restore`): three chat tabs, quit, start
 again on the same user data folder; the layout file has every tab with its state, the tabs come back, only the shown tab (the
 Control Center) is restored (read from the "restoring" log lines) and clicking a chat restores only that chat. The smoke test

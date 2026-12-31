@@ -1,5 +1,5 @@
-// Loaded into Electron before the app (harness.mjs, ARGUS_TEST_BACKGROUND=1, macOS only): windows are transparent, let
-// clicks through and never take the keyboard, there is no Dock icon, and the clipboard is a stand-in.
+// Loaded into Electron before the app on local macOS runs (harness.mjs): windows are transparent, let clicks through and
+// never take the keyboard, there is no Dock icon, and the clipboard is a stand-in.
 const { app, BrowserWindow, clipboard } = require("electron");
 
 app.setActivationPolicy("accessory");

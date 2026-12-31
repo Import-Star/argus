@@ -52,8 +52,8 @@ async function closeApp(app) {
 
 export const root = path.resolve(import.meta.dirname, "..", "..");
 
-// ARGUS_TEST_BACKGROUND=1 on macOS: the windows stay out of the way of whoever is using the machine (background.cjs).
-export const background = process.platform === "darwin" && process.env.ARGUS_TEST_BACKGROUND === "1" ? ["-r", path.join(import.meta.dirname, "background.cjs")] : [];
+// Local macOS runs stay out of the way of whoever is using the machine; ARGUS_TEST_BACKGROUND=0 shows the windows.
+export const background = process.platform === "darwin" && !process.env.CI && process.env.ARGUS_TEST_BACKGROUND !== "0" ? ["-r", path.join(import.meta.dirname, "background.cjs")] : [];
 
 export function createSandbox(name, { titles, stopLast = false, deadlineMs = 100000, extraSessions = [], noSettingsFile = false, vscodeSettings } = {}) {
   const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), `argus-desktop-${name}-`)));
