@@ -34,7 +34,13 @@ With a screen reader, the chat reads out the start of each reply when Claude fin
 permission. The working line says "Working" instead of changing verbs, and the status bar items have spoken labels.
 
 - **Rewind to here** restores files and the conversation to a message. **Fork from here** starts a new chat from it.
-- Cmd/Ctrl+F searches the transcript, folded tool output included.
+- When Claude Code compacts a chat, a line across the transcript marks the spot, with the time and the size of the
+  conversation before it. After a reload the chat opens with the messages since the last compaction. Scroll up past
+  the line, or click **Show earlier messages**, to load the older ones a part at a time, back through each compaction
+  to the start of the chat. This only changes what you see: Claude still works from its summary. **Rewind to here** and
+  **Fork from here** aren't offered on messages from before the last compaction.
+- Cmd/Ctrl+F searches the transcript, folded tool output included. It covers the messages loaded in the chat, so load
+  the ones from before a compaction first to find something there. The Control Center's search covers them all.
 - **Ask aside** (Cmd/Ctrl+;) asks a side question without adding it to the transcript. It's answered from the
   conversation so far, using only read-only tools (Read, Grep, Glob), and changes nothing. It can read the chat's
   `/add-dir` folders and, in a project chat, the project's other folders and notes.

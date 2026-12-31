@@ -6,6 +6,7 @@ import type { Panel } from "../../src/chat/panels";
 import type { McpStatus } from "../../src/chat/panels/mcp";
 import type { ChatMeta, EffortLevel, HostMessage, PermissionDecision, PermissionMode, PermissionRequest, PlanUsage, QueuedMessage, ShellRun, ThreadPrompt } from "../../src/chat/protocol";
 import { terminalSpelling } from "../../src/services/paths";
+import type { EarlierMessages } from "./compaction";
 import { ConnectionLostError, type DaemonClient } from "./daemonClient";
 import type { QueueAction } from "./messageQueue";
 import { refreshPanel } from "./panels";
@@ -158,6 +159,10 @@ export class ChatSession implements vscode.Disposable {
   public async history(): Promise<SDKMessage[]> {
     await this.opened;
     return this.call("history");
+  }
+
+  public earlierHistory(before: string): Promise<EarlierMessages> {
+    return this.call("earlierHistory", before);
   }
 
   public setRemoteControl(enabled: boolean): Promise<string | undefined> {

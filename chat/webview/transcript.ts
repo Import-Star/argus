@@ -50,6 +50,7 @@ export type Item =
   | { kind: "findings"; id: string; level?: string; findings: Finding[]; pending: boolean; error?: string }
   | { kind: "answers"; id: string; pairs: Answer[]; pending: boolean; skipped?: boolean }
   | { kind: "note"; id: string; text: string; tone: "muted" | "error"; reply?: boolean }
+  | { kind: "compaction"; id: string; text: string }
   | { kind: "usage"; id: string; input: number; output: number; cacheRead: number; cacheWrite: number; cost?: number };
 
 type Block = { type: string; [key: string]: unknown };
@@ -285,7 +286,8 @@ function systemNote(message: Raw, id: string): Item[] {
   }
   if (message.subtype === "compact_boundary") {
     const tokens = message.compact_metadata?.pre_tokens;
-    return [{ kind: "note", id, text: `Conversation compacted${tokens ? ` · ${Math.round(tokens / 1000)}k tokens before` : ""}`, tone: "muted" }];
+    const at = message.timestamp ? new Date(message.timestamp).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : undefined;
+    return [{ kind: "compaction", id, text: ["Conversation compacted", at, tokens && `${Math.round(tokens / 1000)}k tokens before`].filter(Boolean).join(" · ") }];
   }
   if (message.subtype === "local_command_output" && str(message.content).trim()) {
     const text = str(message.content).trim();
@@ -536,7 +538,7 @@ const CALL_KINDS = new Set<Item["kind"]>(["edit", "bash", "todos", "agent", "wor
 
 const callCount = (item: Item): number => (item.kind === "lookups" ? item.calls.length : CALL_KINDS.has(item.kind) ? 1 : 0);
 
-const showsInTextOnly = (item: Item): boolean => item.kind === "user" || item.kind === "text" || item.kind === "usage" || item.kind === "findings" || item.kind === "html" || (item.kind === "note" && (item.tone === "error" || item.reply === true));
+const showsInTextOnly = (item: Item): boolean => item.kind === "user" || item.kind === "text" || item.kind === "usage" || item.kind === "compaction" || item.kind === "findings" || item.kind === "html" || (item.kind === "note" && (item.tone === "error" || item.reply === true));
 
 export function textOnlyRows(items: Item[]): Row[] {
   const rows: Row[] = [];
@@ -613,6 +615,7 @@ export function searchText(item: Item): string {
     case "text":
     case "thinking":
     case "note":
+    case "compaction":
       return item.text;
     case "lookups":
       return [item.summary, ...item.calls.map((call) => `${call.name} ${call.label}`)].join("\n");

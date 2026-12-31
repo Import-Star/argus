@@ -255,7 +255,10 @@ export type HostMessage =
   | { type: "rail"; sessions: RailSession[] }
   // Sent only to a project conversation; without an overview once its project is deleted.
   | { type: "overview"; sessionId: string; overview?: ProjectOverview }
-  | { type: "history"; sessionId: string; messages: SDKMessage[] }
+  // earlier: set when the host can load older messages, from before a compaction; the chat sends it back to ask.
+  | { type: "history"; sessionId: string; messages: SDKMessage[]; earlier?: string }
+  // Answers an "earlier" request; a new earlier value means there are more. On an error the same request can be retried.
+  | { type: "earlier"; sessionId: string; before: string; messages: SDKMessage[]; earlier?: string; error?: string }
   | { type: "sdk"; sessionId: string; message: SDKMessage }
   | { type: "permission"; sessionId: string; request: PermissionRequest }
   | { type: "permissionResolved"; sessionId: string; id: string }
@@ -289,6 +292,7 @@ export type WebviewMessage =
   | { type: "openWorktree"; sessionId: string; folder: string }
   | { type: "deleteWorktree"; sessionId: string; folder: string }
   | { type: "ready" }
+  | { type: "earlier"; sessionId: string; before: string }
   | { type: "send"; sessionId: string; text: string; images?: { mediaType: string; data: string }[] }
   | { type: "interrupt"; sessionId: string }
   | { type: "setModel"; sessionId: string; model: string }

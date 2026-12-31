@@ -268,6 +268,25 @@ async function historySteps(page) {
   await page.locator(".tr-item", { has: page.locator(".tr-text", { hasText: "multiply" }) }).hover();
 }
 
+async function compactedSteps(page, { older }) {
+  const divider = page.locator(".tr-compaction").last();
+  const actions = (text) => page.locator(".tr-item", { hasText: text }).locator(".tr-actions").count();
+  await page.getByRole("button", { name: "Show earlier messages" }).click();
+  const asked = await page.evaluate(() => window.__posted.filter((message) => message.type === "earlier"));
+  const top = (await divider.boundingBox()).y;
+  await page.evaluate((message) => window.__harness.play([message]), { type: "earlier", sessionId: asked[0].sessionId, before: asked[0].before, messages: older });
+  await page.locator(".tr-user", { hasText: "a cent off" }).waitFor({ state: "attached" });
+  const moved = Math.abs((await divider.boundingBox()).y - top);
+  const kept = await page.locator(".tr-text", { hasText: "once per invoice line" }).count();
+  if (asked.length !== 1 || moved > 1 || kept !== 1) {
+    throw new Error(`earlier messages: asked ${asked.length} times, the divider moved ${moved}px, the kept message shows ${kept} times`);
+  }
+  if ((await actions("a cent off")) !== 0 || (await actions("same rounding to refunds")) !== 1) {
+    throw new Error("rewind and fork should show only after the last compaction");
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+}
+
 async function searchSteps(page) {
   await page.keyboard.press("Meta+f");
   await page.getByLabel("Search conversation").fill("rejects NaN");
@@ -497,6 +516,7 @@ const SCREENS = [
   { name: "overview-light", ...CHAT_PAGE, theme: "light", messages: () => [...fixture("chat").messages, ...fixture("overview").messages], fixture: "overview", expect: { rows: ".ov-row" } },
   { name: "overview-thread", ...CHAT_PAGE, width: 1700, fixture: "overview", messages: () => [...fixture("chat").messages, ...fixture("overview").messages, ...fixture("overview-thread").messages], whatsNew: { file: "0.28.0-projects.png", clip: (page) => [page.locator("body")] }, expect: { thread: ".chat-beside", head: ".beside-head .hdr-pill", reply: ".chat-beside .tr-text", composer: ".chat-beside .chat-composer", shown: ".ov-row.ov-shown" } },
   { name: "history", ...CHAT_PAGE, steps: historySteps, expect: { actions: ".tr-actions", usage: ".tr-usage", user: ".tr-user" } },
+  ...[undefined, "light", "hc"].map((theme) => ({ name: `compacted${theme ? `-${theme}` : ""}`, ...CHAT_PAGE, height: 520, theme, fixture: "compacted", messages: () => [...fixture("history").messages, ...fixture("compacted").messages], steps: compactedSteps, expect: { dividers: ".tr-compaction" } })),
   { name: "history-search", ...CHAT_PAGE, messages: () => fixture("history").messages, steps: searchSteps, expect: { search: ".tr-search", count: ".tr-search-count", output: ".tr-output", thinking: ".tr-thinking-body" } },
   { name: "working", ...CHAT_PAGE, expect: { working: ".tr-working", glyph: ".tr-working-glyph", meta: ".tr-working-meta" } },
   { name: "queue", ...CHAT_PAGE, messages: () => [...fixture("working").messages, ...fixture("queue").messages], steps: queueSteps, expect: { queue: ".queue", rows: ".queue-row", sent: ".queue-sent .queue-warn", editor: ".queue-edit", sendNow: ".queue-now" } },

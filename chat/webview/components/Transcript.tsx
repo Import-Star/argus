@@ -6,7 +6,7 @@ import { highlightCode, languageFor } from "../highlight";
 import { renderMarkdown } from "../markdown";
 import type { ShellRun } from "../../../src/chat/protocol";
 import { hasKeys } from "../keys";
-import { post, setUi, useSession, useStore, type State } from "../store";
+import { loadEarlier, post, setUi, useSession, useStore, type State } from "../store";
 import { scenarioParts, severityOf, type Severity } from "../findings";
 import { buildItems, displayPath, MAX_OUTPUT, messageUuid, searchText, textOnlyRows, turnOutputTokens, type Finding, type Item, type Row as TranscriptRow } from "../transcript";
 import { clearMatches, fillComposer, findMatches, paintMatches, revealMatch } from "../transcriptSearch";
@@ -460,15 +460,21 @@ export function Row({ item, sessionId, cwd, forceOpen }: { item: Item; sessionId
       return <Answers item={item} />;
     case "note":
       return <div class={`tr-note${item.tone === "error" ? " tr-note-error" : ""}`}>{item.text}</div>;
+    case "compaction":
+      return (
+        <div class="tr-compaction" role="separator" aria-label={item.text}>
+          <span>{item.text}</span>
+        </div>
+      );
     case "usage":
       return <Usage item={item} />;
   }
 }
 
-function RowActions({ item, sessionId, rewindable, first }: { item: Item; sessionId: string; rewindable: boolean; first: boolean }) {
+function RowActions({ item, sessionId, rewindable }: { item: Item; sessionId: string; rewindable: boolean }) {
   const uuid = messageUuid(item);
   const on = features();
-  if (!uuid || first || !(on.fork || (on.rewind && rewindable && item.kind === "user"))) {
+  if (!uuid || !(on.fork || (on.rewind && rewindable && item.kind === "user"))) {
     return null;
   }
   const text = item.kind === "user" ? item.text : undefined;
@@ -490,11 +496,11 @@ function RowActions({ item, sessionId, rewindable, first }: { item: Item; sessio
 
 type Anchor = { id: string; offset: number };
 
-function captureAnchor(scroller: HTMLElement): Anchor | undefined {
+function captureAnchor(scroller: HTMLElement, keep?: Set<string>): Anchor | undefined {
   const top = scroller.getBoundingClientRect().top;
   for (const el of scroller.querySelectorAll<HTMLElement>("[data-item]")) {
     const rect = el.getBoundingClientRect();
-    if (rect.bottom > top) {
+    if (rect.bottom > top && (!keep || keep.has(el.dataset.item!))) {
       return { id: el.dataset.item!, offset: rect.top - top };
     }
   }
@@ -529,7 +535,12 @@ export function Transcript({ sessionId, compact }: { sessionId: string; compact?
   const [limit, setLimit] = useState(COMPACT_ITEMS);
   const shown = compact ? rows.slice(-limit) : rows;
   const matched = useMemo(() => new Set(needle ? shown.filter((row) => row.kind !== "hidden" && searchText(row).toLowerCase().includes(needle)).map((row) => row.id) : []), [shown, needle]);
-  const firstUserId = useMemo(() => items.find((item) => item.kind === "user")?.id, [items]);
+  // Rewind and fork can't find a message from before the last compaction, nor go back past the chat's first one.
+  const fixed = useMemo(() => {
+    const compacted = items.map((item) => item.kind).lastIndexOf("compaction");
+    const first = items.find((item) => item.kind === "user");
+    return new Set(compacted >= 0 ? items.slice(0, compacted).map((item) => item.id) : first && [first.id]);
+  }, [items]);
   const rewindable = !!session.meta && !BUSY.has(session.meta.status);
   const working = session.meta?.status === "working" && session.permissions.length === 0;
   const tokens = useMemo(() => (working ? turnOutputTokens(session.messages) : 0), [working, session.messages]);
@@ -562,6 +573,24 @@ export function Transcript({ sessionId, compact }: { sessionId: string; compact?
     wasWorking.current = working;
   }, [working, sessionId]);
 
+  const oldest = useRef(session.messages[0]);
+  if (oldest.current !== session.messages[0]) {
+    oldest.current = session.messages[0];
+    // Taken while the old rows are still drawn. A group of lookups can join one in the older messages, so skip rows that go.
+    if (scroller.current && !pinned.current) {
+      anchor.current = captureAnchor(scroller.current, new Set(items.map((item) => item.id)));
+    }
+  }
+
+  const wasLoading = useRef(false);
+  useEffect(() => {
+    if (wasLoading.current && !session.earlier?.loading) {
+      const text = session.earlier?.error ? "Couldn't load earlier messages" : "Earlier messages loaded";
+      setAnnouncement((last) => ({ text, count: last.count + 1 }));
+    }
+    wasLoading.current = session.earlier?.loading === true;
+  }, [session.earlier]);
+
   const scrollToEnd = () => {
     const el = scroller.current;
     if (el) {
@@ -578,9 +607,22 @@ export function Transcript({ sessionId, compact }: { sessionId: string; compact?
 
   const loadOlder = () => {
     const el = scroller.current;
-    if (el && compact && limit < rows.length && el.scrollTop < TOP_SLACK) {
+    if (!el || el.scrollTop >= TOP_SLACK) {
+      return;
+    }
+    if (compact && limit < rows.length) {
       anchor.current = captureAnchor(el);
       setLimit(limit + COMPACT_ITEMS);
+    } else if (!pinned.current && !session.earlier?.error) {
+      loadEarlier(sessionId);
+    }
+  };
+
+  // A short chat has nothing to scroll, so turning the wheel up is the only sign the user wants more.
+  const onWheel = (event: WheelEvent) => {
+    if (event.deltaY < 0 && session.earlier && scroller.current?.scrollTop === 0) {
+      pinned.current = false;
+      loadOlder();
     }
   };
 
@@ -725,7 +767,7 @@ export function Transcript({ sessionId, compact }: { sessionId: string; compact?
       }
       anchor.current = undefined;
     }
-  }, [textOnly, limit]);
+  }, [textOnly, limit, session.messages[0]]);
 
   useLayoutEffect(() => {
     if (pinned.current) {
@@ -736,20 +778,33 @@ export function Transcript({ sessionId, compact }: { sessionId: string; compact?
 
   return (
     <div class={`chat-transcript${compact ? " tr-compact" : ""}`} data-session={sessionId} ref={root}>
-      <div class="tr-scroll" ref={scroller} onScroll={onScroll} onClick={onClick}>
+      <div class="tr-scroll" ref={scroller} onScroll={onScroll} onWheel={onWheel} onClick={onClick}>
         <div class="tr-pillbar">
           <button type="button" class="tr-pill" aria-pressed={textOnly} title="Show only messages (Ctrl/Cmd+Shift+T)" onClick={() => setTextOnly(!textOnly)}>
             Text only
           </button>
         </div>
         <div class="tr-inner">
+          {session.earlier && shown.length === rows.length && (
+            <button
+              type="button"
+              class="ghost tr-earlier"
+              aria-disabled={session.earlier.loading}
+              onClick={() => {
+                pinned.current = false;
+                loadEarlier(sessionId);
+              }}
+            >
+              {session.earlier.loading ? "Loading earlier messages…" : session.earlier.error ? "Couldn't load earlier messages. Try again" : "Show earlier messages"}
+            </button>
+          )}
           {shown.map((row) =>
             row.kind === "hidden" ? (
               <HiddenDivider key={row.id} calls={row.calls} onShow={() => revealHidden(row.firstId)} />
             ) : (
               <div key={row.id} class="tr-item" data-item={row.id}>
                 <Row item={row} sessionId={sessionId} cwd={session.meta?.cwd} forceOpen={matched.has(row.id)} />
-                <RowActions item={row} sessionId={sessionId} rewindable={rewindable} first={row.id === firstUserId} />
+                {!fixed.has(row.id) && <RowActions item={row} sessionId={sessionId} rewindable={rewindable} />}
               </div>
             )
           )}

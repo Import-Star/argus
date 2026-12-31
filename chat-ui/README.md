@@ -54,6 +54,11 @@ SDK messages (`SDKMessage`): `assistant` messages with `text`, `thinking` and `t
 with `tool_result` blocks, which are the same content blocks the Claude API uses. A host on another agent backend,
 such as Claude Managed Agents, turns its events into those messages before sending them.
 
+A `system` message with subtype `compact_boundary` draws the line that marks a compaction. A host that can load older
+messages sets `earlier` on `history` to any string. When the user scrolls to the top, the chat sends
+`{ type: "earlier", sessionId, before }` with that string, and the host answers with an `earlier` message holding the
+same `before`, the older `messages` and a new `earlier` string if there are more.
+
 The types refer to `@anthropic-ai/claude-agent-sdk` for `SDKMessage`, so install it as a dev dependency to
 type-check against them. Nothing from it is needed at run time.
 

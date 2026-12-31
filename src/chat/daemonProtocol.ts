@@ -66,6 +66,7 @@ export const SESSION_METHODS = [
   "setChrome",
   "addDirectory",
   "history",
+  "earlierHistory",
   "send",
   "queueAction",
   "interrupt",
