@@ -52,6 +52,9 @@ async function closeApp(app) {
 
 export const root = path.resolve(import.meta.dirname, "..", "..");
 
+// ARGUS_TEST_BACKGROUND=1 on macOS: the windows stay out of the way of whoever is using the machine (background.cjs).
+export const background = process.platform === "darwin" && process.env.ARGUS_TEST_BACKGROUND === "1" ? ["-r", path.join(import.meta.dirname, "background.cjs")] : [];
+
 export function createSandbox(name, { titles, stopLast = false, deadlineMs = 100000, extraSessions = [], noSettingsFile = false, vscodeSettings } = {}) {
   const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), `argus-desktop-${name}-`)));
   const home = path.join(tmp, "home");
@@ -143,7 +146,7 @@ export function createSandbox(name, { titles, stopLast = false, deadlineMs = 100
     async launch(extraArgs = ["--folder", work], { packaged } = {}) {
       sandbox.app = packaged
         ? await electron.launch({ executablePath: packaged, args: extraArgs, cwd: sandbox.tmp, env, timeout: 60000 })
-        : await electron.launch({ executablePath: createRequire(import.meta.url)("electron"), args: ["out/desktop/main.js", ...extraArgs], cwd: root, env, timeout: 40000 });
+        : await electron.launch({ executablePath: createRequire(import.meta.url)("electron"), args: [...background, "out/desktop/main.js", ...extraArgs], cwd: root, env, timeout: 40000 });
       const win = await sandbox.app.firstWindow();
       win.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
       win.on("console", (msg) => {
