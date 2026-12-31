@@ -512,6 +512,10 @@ export class AppWindow {
     // Events the window page needs to see (and the log files).
     for (const name of FORWARDED_TO_SHELL) {
       bridge.on(name, (params) => {
+        // Quitting removes the Control Center's tabs one by one, and each reloads a page that is about to go.
+        if (name === "webview.html" && this.shutdownPromise) {
+          return;
+        }
         if (name === "log.append") {
           this.logs.append(params.channel, params.text);
         } else if (name === "log.replace") {
@@ -1141,6 +1145,8 @@ export class AppWindow {
     }
     if (message.name === "explorer.watch") {
       this.explorer.watch(Array.isArray(message.params?.dirs) ? message.params.dirs.map(String) : []);
+      // macOS can drop the event of a file saved just before a watcher is added, so look at the settings files again.
+      this.settingsChanged();
       return;
     }
     if (message.name === "explorer.create") {

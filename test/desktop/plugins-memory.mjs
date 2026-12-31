@@ -45,7 +45,7 @@ await sandbox.run(async ({ home, userData, work }) => {
 
   // The description is the third line of the front matter.
   await editor.click();
-  await win.keyboard.press("Control+Home");
+  await win.keyboard.press(`${mod}+Home`);
   await win.keyboard.press("ArrowDown");
   await win.keyboard.press("ArrowDown");
   await win.keyboard.press("End");
