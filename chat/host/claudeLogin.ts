@@ -135,8 +135,8 @@ async function open(url: string): Promise<void> {
 }
 
 // For signing in with no chat running: a Claude process that only answers the sign-in requests. Hooks and MCP
-// servers stay off, so the board never sees it and nothing else starts.
-function shortLivedQuery(source: SignInSource): { query: Query; close(): void } {
+// servers stay off, so the board never sees it and nothing else starts. Also used to read the model list.
+export function shortLivedQuery(source: SignInSource): { query: Query; close(): void } {
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
   async function* prompt(): AsyncGenerator<SDKUserMessage> {
