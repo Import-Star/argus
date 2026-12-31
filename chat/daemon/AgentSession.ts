@@ -164,6 +164,8 @@ export class AgentSession {
   public turnReply?: string;
   // Turns the CLI has announced as started and not yet finished; above 0 at a result, an earlier turn's result is arriving.
   public openTurns = 0;
+  // True while the CLI goes idle with turns still counted open: the result held back for them was the last one.
+  public heldTurnEnded = false;
   // When the current Claude process started; until one starts, when the chat was created.
   public processStartedAt = Date.now();
   private historyLoaded?: Promise<SDKMessage[]>;
@@ -790,7 +792,9 @@ export class AgentSession {
       // A queued message folded into a running turn starts twice but ends in one result.
       if (message.state === "idle" && this.openTurns > 0) {
         this.openTurns = 0;
+        this.heldTurnEnded = true;
         this.update({});
+        this.heldTurnEnded = false;
       }
     } else if (message.type === "result") {
       // The cached transcript stops at first load; a tab opened later must read the turns since.

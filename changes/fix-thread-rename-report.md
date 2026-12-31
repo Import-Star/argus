@@ -1,0 +1,1 @@
+- Fix a project thread never sending its report when a message reached it while it was working and its turn ended with that message answered.

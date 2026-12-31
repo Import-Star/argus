@@ -229,7 +229,7 @@ function reportBack(entry: Entry, trigger: "meta" | "result" | "stopped"): void 
   const status = trigger === "stopped" ? "ended" : session.meta.status;
   const membership = projectOfSession(session.sessionId);
   const thread = membership?.role === "thread" ? readThread(membership.project.id, session.sessionId) : undefined;
-  const state = { reportTurn: session.reportTurn, status, backgroundTasks: session.runningBackgroundTasks, turnsOpen: session.openTurns, turnEnded: trigger === "result" };
+  const state = { reportTurn: session.reportTurn, status, backgroundTasks: session.runningBackgroundTasks, turnsOpen: session.openTurns, turnEnded: trigger === "result" || session.heldTurnEnded };
   if (!membership || !thread || !shouldReport(state)) {
     if (thread && state.reportTurn && trigger === "result") {
       log(`report held ${session.sessionId}: status=${status} backgroundTasks=${state.backgroundTasks} turnsOpen=${state.turnsOpen}`);
