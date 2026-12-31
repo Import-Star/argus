@@ -16,7 +16,7 @@ interface SessionRecord {
   lastPromptAt?: number;
   state: SessionState;
   title?: string;
-  titleSource?: "user";
+  titleSource?: "user" | "thread";
   titled?: boolean;
   lastPrompt?: string;
   pending?: string;
@@ -435,7 +435,7 @@ function apply(record: SessionRecord, input: HookInput, now: number): void {
         record.lastMessage = clip(input.last_assistant_message, 300);
       }
       record.lastMessageAt = now;
-      if (record.titleSource !== "user") {
+      if (!record.titleSource) {
         const title = chatTitle(input.transcript_path ?? record.transcriptPath);
         record.title = title ?? record.title;
         record.titled ||= title !== undefined;

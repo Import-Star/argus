@@ -39,7 +39,8 @@ as a text reply.
   checkout or worktree of the same git repo. Set `argus.sessions.scope` to `folder` in a window's Workspace settings
   to show only that window's folders, or `all` to see every session in every window. A window with no folder open
   shows everything.
-- A card's title is the session's first prompt until Claude names it. Double-click the title (or use **Rename
+- A card's title is the session's first prompt until Claude names it; a [project](projects.md) thread keeps the title it
+  was started with. Double-click the title (or use **Rename
   Chat**) to rename it in Argus. Claude Code's `/rename` also works, and changes the name in `/resume` and for other
   sessions too. Once you rename a card, Argus keeps that name.
 - Cards show open PRs with their checks, review decision and unresolved review comments (`💬 2`). A

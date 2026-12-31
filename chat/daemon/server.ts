@@ -182,7 +182,7 @@ function createEntry(options: OpenOptions): Entry {
         send(client, { event: "newAgent", sessionId, request });
       }
       return Boolean(client);
-    }, threads: projectThreads(options, { live: (id) => entries.get(id)?.session, open: openDetached }, () => projectOfSession(sessionId)?.project) }),
+    }, threads: projectThreads(options, { live: (id) => entries.get(id)?.session, open: openDetached }, () => projectOfSession(sessionId)?.project, paths.sessions) }),
     options,
     idleMinutes: options.idleMinutes,
     subscribers: new Set(),

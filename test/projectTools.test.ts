@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -24,7 +25,7 @@ function setup() {
     }
   };
   const base = { claudePath: "claude", env: {}, hiddenModels: [], idleMinutes: 60, textOnly: true, chrome: true, model: "opus", effort: "max" } as unknown as OpenOptions;
-  return { root, folder, project, opened, sent, named, live, tools: projectThreads(base, host, () => project, root) };
+  return { root, folder, project, opened, sent, named, live, tools: projectThreads(base, host, () => project, path.join(root, "sessions"), root) };
 }
 
 describe("project conversation tools", () => {
@@ -43,6 +44,25 @@ describe("project conversation tools", () => {
     assert.equal(opened[0].textOnly, true);
     assert.equal(opened[0].chrome, true);
     assert.deepEqual(readThread(project.id, id, root), { title: "Fix it", cwd: folder, model: "haiku", effort: opened[0].effort });
+  });
+
+  it("keeps a thread's title when Claude Code writes its own after it", async () => {
+    const { root, folder, project } = setup();
+    const sessions = path.join(root, ".claude", "argus", "sessions");
+    const tools = projectThreads({ env: {} } as unknown as OpenOptions, { live: () => undefined, open: () => ({ meta: { status: "idle" }, send: () => {}, syncName: () => {} }) }, () => project, sessions, root);
+    const titleAfterTurn = async (title: string) => {
+      const before = listThreads(project.id, root);
+      await tools.start({ title, prompt: "go" });
+      const id = listThreads(project.id, root).find((thread) => !before.includes(thread)) as string;
+      const transcript = path.join(root, `${id}.jsonl`);
+      fs.writeFileSync(transcript, [{ type: "custom-title", customTitle: title }, { type: "ai-title", aiTitle: "Claude's" }].map((entry) => JSON.stringify(entry)).join("\n"));
+      for (const event of [{ hook_event_name: "UserPromptSubmit", prompt: "go" }, { hook_event_name: "Stop", transcript_path: transcript }]) {
+        spawnSync(process.execPath, [path.join(import.meta.dirname, "..", "hooks", "session-tracker.ts")], { input: JSON.stringify({ session_id: id, cwd: folder, ...event }), env: { ...process.env, HOME: root, USERPROFILE: root } });
+      }
+      return JSON.parse(fs.readFileSync(path.join(sessions, `${id}.json`), "utf8")).title;
+    };
+    assert.equal(await titleAfterTurn("Fix it"), "Fix it");
+    assert.equal(await titleAfterTurn(" "), "Claude's");
   });
 
   it("resumes a thread the daemon has closed and rejects an unknown id", async () => {
@@ -88,9 +108,10 @@ describe("project conversation tools", () => {
 
   it("leaves no thread behind when the session fails to open", async () => {
     const { root, project } = setup();
-    const failing = projectThreads({} as OpenOptions, { live: () => undefined, open: () => { throw new Error("claude not found"); } }, () => project, root);
+    const failing = projectThreads({} as OpenOptions, { live: () => undefined, open: () => { throw new Error("claude not found"); } }, () => project, path.join(root, "sessions"), root);
     await assert.rejects(failing.start({ title: "Fix it", prompt: "go" }), /claude not found/);
     assert.deepEqual(listThreads(project.id, root), []);
+    assert.deepEqual(fs.readdirSync(path.join(root, "sessions")), []);
   });
 
   it("says when a message only queued, and resumes a thread in its saved folder after the project dropped it", async () => {

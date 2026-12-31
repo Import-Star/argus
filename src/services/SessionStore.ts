@@ -313,7 +313,7 @@ export class SessionStore implements vscode.Disposable {
     try {
       const record = JSON.parse(fs.readFileSync(file, "utf8")) as SessionRecord;
       record.title = title;
-      record.titleSource ??= titleSource;
+      record.titleSource = titleSource ?? record.titleSource;
       const tmp = `${file}.${process.pid}.tmp`;
       fs.writeFileSync(tmp, JSON.stringify(record, null, 2));
       replaceFileSync(tmp, file);

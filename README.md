@@ -84,8 +84,9 @@ A sidebar view (the Argus icon in the activity bar) groups your Claude Code sess
   checkout or worktree of the same git repo. Set `argus.sessions.scope` to `folder` in a window's Workspace
   settings to show only that window's folders (not the rest of its repo), or `all` to see every session in every
   window. A window with no folder open shows everything.
-- A card's title is the session's first prompt. Double-click the title (or use **Rename Chat**) to rename it in
-  Argus. Claude Code's `/rename` also works, and changes the name in `/resume` and for other sessions too.
+- A card's title is the session's first prompt, or the title a project thread was started with. Double-click the title
+  (or use **Rename Chat**) to rename it in Argus. Claude Code's `/rename` also works, and changes the name in `/resume`
+  and for other sessions too.
 - Cards show open PRs with their checks, review decision and unresolved review comments (`💬 2`). A
   `+ 2 merged · 1 closed` chip shows the merged and closed ones too; click it again to hide them. A card stays in
   **PR open** while one of its PRs merged or closed after the session's last prompt, so newly finished work is easy
