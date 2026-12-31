@@ -1,0 +1,1 @@
+- Remove the line of counts above the Sessions board. Each column heading already shows how many sessions it holds.
