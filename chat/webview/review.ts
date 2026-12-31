@@ -61,6 +61,11 @@ export function splitSections(text: string): Map<string, string> {
   return sections;
 }
 
+// Loading older messages moves every message along by `count`, so a batch's start moves with them.
+export function shiftBatches(review: ReviewState, count: number): ReviewState {
+  return review.batches.length > 0 ? { ...review, batches: review.batches.map((batch) => ({ ...batch, from: batch.from + count })) } : review;
+}
+
 // Assistant text after the batch's prompt echo, up to the turn's result message.
 export function batchReply(messages: SDKMessage[], batch: ReviewBatch): { done: boolean; text: string } | undefined {
   const raw = messages as Raw[];

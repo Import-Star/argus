@@ -1,0 +1,4 @@
+- Read the messages from before a compaction: scroll up past the line that marks it, or click **Show earlier messages**, and the chat loads them from the saved conversation, back through each compaction. The line shows the time and the size of the conversation before it, and looks the same after a reload.
+- Stop showing Claude Code's compaction summary as a message you sent when a compacted chat is reopened.
+- Stop offering **Rewind to here** and **Fork from here** on messages from before the last compaction, where they failed with an error.
+- Open long chats faster, without holding up the other running chats while the saved conversation is read.

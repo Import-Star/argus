@@ -531,6 +531,27 @@
   text-align: left;
 }
 
+.tr-earlier {
+  align-self: center;
+}
+
+.tr-compaction {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.tr-compaction::before,
+.tr-compaction::after {
+  content: "";
+  flex: 1;
+  min-width: 16px;
+  border-top: 1px solid var(--border);
+}
+
 .tr-ok {
   flex: none;
   color: var(--green);

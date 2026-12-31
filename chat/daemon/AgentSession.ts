@@ -7,8 +7,8 @@ import { EventEmitter } from "events";
 import { z } from "zod";
 import { MessageQueue, type QueueAction } from "../host/messageQueue";
 import { ShellRunner } from "../host/shell";
-import { hasTranscript, withLocalCommandOutput } from "../host/restore";
-import { withWorkflowTasks } from "../host/workflowHistory";
+import { earlierMessages, savedHistory, type EarlierMessages } from "../host/compaction";
+import { hasTranscript, readTranscript } from "../host/restore";
 import { chromeArgs, withLocalCommands } from "../../src/chat/localCommands";
 import type { PanelKind } from "../../src/chat/panels";
 import type { NewAgentRequest, SessionState } from "../../src/chat/daemonProtocol";
@@ -443,19 +443,27 @@ export class AgentSession {
     if (!this.options.resume) {
       return Promise.resolve([]);
     }
-    this.historyLoaded ??= getSessionMessages(this.sessionId, { dir: this.options.cwd })
-      .then((messages) => {
-        if (!this.historyRead) {
-          this.historyRead = true;
-          this.restoreLastResponse(messages as unknown as { type: string; parent_tool_use_id?: string | null; timestamp?: string }[]);
-        }
-        return withWorkflowTasks(withLocalCommandOutput(messages, this.sessionId)) as unknown as SDKMessage[];
-      })
-      .catch((error) => {
-        this.options.log(`history ${this.sessionId}: ${error instanceof Error ? error.message : String(error)}`);
-        return [];
-      });
+    this.historyLoaded ??= this.loadHistory().catch((error) => {
+      this.options.log(`history ${this.sessionId}: ${error instanceof Error ? error.message : String(error)}`);
+      return [];
+    });
     return this.historyLoaded;
+  }
+
+  // upTo leaves out what comes after that message, which a rewind has just dropped.
+  private async loadHistory(upTo?: string): Promise<SDKMessage[]> {
+    const [chain, lines] = await Promise.all([getSessionMessages(this.sessionId, { dir: this.options.cwd }), readTranscript(this.sessionId).catch(() => [])]);
+    if (!this.historyRead) {
+      this.historyRead = true;
+      this.restoreLastResponse(chain as unknown as { type: string; parent_tool_use_id?: string | null; timestamp?: string }[]);
+    }
+    const messages = upTo === undefined ? chain : chain.slice(0, chain.findIndex((entry) => entry.uuid === upTo) + 1);
+    return savedHistory(messages, lines) as unknown as SDKMessage[];
+  }
+
+  // The messages from before a compaction; `before` comes from the last call, or from the divider in history().
+  public earlierHistory(before: string): Promise<EarlierMessages> {
+    return earlierMessages(this.sessionId, before);
   }
 
   public lastTurnFiles(): string[] {
@@ -635,9 +643,7 @@ export class AgentSession {
     const remote = Boolean(this.meta.remoteControlUrl);
     this.stopProcess();
     this.options.resume = true;
-    this.historyLoaded = getSessionMessages(this.sessionId, { dir: this.options.cwd })
-      .then((chain) => chain.slice(0, chain.findIndex((entry) => entry.uuid === at) + 1) as unknown as SDKMessage[])
-      .catch(() => []);
+    this.historyLoaded = this.loadHistory(at).catch(() => []);
     this.start(at);
     this.restoreRemoteControl(remote);
     this.emit({ type: "rewound", sessionId: this.sessionId, userMessageId, text });
@@ -780,6 +786,9 @@ export class AgentSession {
       this.turnReply = text || this.turnReply;
     } else if (message.type === "system" && message.subtype === "init") {
       this.update({ model: this.modelValue(message.model), permissionMode: message.permissionMode });
+    } else if (message.type === "system" && message.subtype === "compact_boundary") {
+      // The saved line has the time; the live message doesn't.
+      Object.assign(message, { timestamp: new Date().toISOString() });
     } else if (message.type === "system" && message.subtype === "commands_changed") {
       this.setCommands(message.commands);
     } else if (message.type === "system" && message.subtype === "background_tasks_changed") {

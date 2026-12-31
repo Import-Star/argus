@@ -44,17 +44,13 @@ describe("panel restore", () => {
     assert.equal(hasTranscript("a", dir), true);
   });
   it("puts a local command's output back after the nearest message history kept", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "argus-proj-"));
-    fs.mkdirSync(path.join(dir, "-x"));
     const lines = [
       { type: "user", uuid: "prompt", parentUuid: null },
       { type: "user", uuid: "caveat", parentUuid: "prompt", isMeta: true },
       { type: "system", subtype: "local_command", uuid: "out", parentUuid: "caveat", sessionId: "a", content: "<local-command-stdout>Findings</local-command-stdout>" },
       { type: "system", subtype: "local_command", uuid: "empty", parentUuid: "prompt", content: "<local-command-stdout></local-command-stdout>" }
     ];
-    fs.writeFileSync(path.join(dir, "-x", "a.jsonl"), lines.map((line) => JSON.stringify(line)).join("\n"));
-    const merged = withLocalCommandOutput([{ uuid: "prompt" }, { uuid: "reply" }], "a", dir);
+    const merged = withLocalCommandOutput([{ uuid: "prompt" }, { uuid: "reply" }], lines);
     assert.deepEqual(merged, [{ uuid: "prompt" }, { type: "system", subtype: "local_command_output", content: "Findings", uuid: "out", session_id: "a" }, { uuid: "reply" }]);
-    assert.deepEqual(withLocalCommandOutput([{ uuid: "prompt" }], "missing", dir), [{ uuid: "prompt" }]);
   });
 });

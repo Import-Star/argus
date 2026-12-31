@@ -1,0 +1,405 @@
+{
+  "messages": [
+    {
+      "type": "card",
+      "card": {
+        "sessionId": "11111111-0000-4000-8000-000000000001",
+        "usedTokens": 912400,
+        "compactions": 2
+      }
+    },
+    {
+      "type": "changes",
+      "sessionId": "11111111-0000-4000-8000-000000000001",
+      "scope": "session",
+      "files": [
+        {
+          "path": "src/refund.ts",
+          "status": "modified",
+          "added": 1,
+          "removed": 1
+        },
+        {
+          "path": "src/total.ts",
+          "status": "modified",
+          "added": 1,
+          "removed": 1
+        }
+      ]
+    },
+    {
+      "type": "history",
+      "sessionId": "11111111-0000-4000-8000-000000000001",
+      "messages": [
+        {
+          "type": "assistant",
+          "uuid": "22222222-0000-4000-8000-000000000010",
+          "session_id": "11111111-0000-4000-8000-000000000001",
+          "parent_tool_use_id": null,
+          "message": {
+            "id": "msg_10",
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Rounding now happens once per invoice line, so the total always matches the sum of its lines."
+              }
+            ]
+          }
+        },
+        {
+          "type": "system",
+          "subtype": "compact_boundary",
+          "uuid": "22222222-0000-4000-8000-000000000011",
+          "session_id": "11111111-0000-4000-8000-000000000001",
+          "timestamp": "@now-5400000",
+          "compact_metadata": {
+            "trigger": "auto",
+            "pre_tokens": 366253
+          }
+        },
+        {
+          "type": "user",
+          "uuid": "22222222-0000-4000-8000-000000000012",
+          "session_id": "11111111-0000-4000-8000-000000000001",
+          "parent_tool_use_id": null,
+          "message": {
+            "role": "user",
+            "content": "Now add the same rounding to refunds."
+          }
+        },
+        {
+          "type": "assistant",
+          "uuid": "22222222-0000-4000-8000-000000000013",
+          "session_id": "11111111-0000-4000-8000-000000000001",
+          "parent_tool_use_id": null,
+          "message": {
+            "id": "msg_13",
+            "role": "assistant",
+            "content": [
+              {
+                "type": "tool_use",
+                "id": "toolu_20",
+                "name": "Read",
+                "input": {
+                  "file_path": "/work/orders/src/refund.ts"
+                }
+              },
+              {
+                "type": "tool_use",
+                "id": "toolu_21",
+                "name": "Grep",
+                "input": {
+                  "pattern": "roundCents"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "type": "user",
+          "uuid": "22222222-0000-4000-8000-000000000014",
+          "session_id": "11111111-0000-4000-8000-000000000001",
+          "parent_tool_use_id": null,
+          "message": {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "toolu_20",
+                "content": "export function refund() {}"
+              }
+            ]
+          }
+        },
+        {
+          "type": "user",
+          "uuid": "22222222-0000-4000-8000-000000000015",
+          "session_id": "11111111-0000-4000-8000-000000000001",
+          "parent_tool_use_id": null,
+          "message": {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "toolu_21",
+                "content": "src/total.ts:4"
+              }
+            ]
+          }
+        },
+        {
+          "type": "assistant",
+          "uuid": "22222222-0000-4000-8000-000000000016",
+          "session_id": "11111111-0000-4000-8000-000000000001",
+          "parent_tool_use_id": null,
+          "message": {
+            "id": "msg_16",
+            "role": "assistant",
+            "content": [
+              {
+                "type": "tool_use",
+                "id": "toolu_22",
+                "name": "Edit",
+                "input": {
+                  "file_path": "/work/orders/src/refund.ts",
+                  "old_string": "return amount * rate;",
+                  "new_string": "return roundCents(amount * rate);"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "type": "user",
+          "uuid": "22222222-0000-4000-8000-000000000017",
+          "session_id": "11111111-0000-4000-8000-000000000001",
+          "parent_tool_use_id": null,
+          "message": {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "toolu_22",
+                "content": "ok"
+              }
+            ]
+          }
+        },
+        {
+          "type": "assistant",
+          "uuid": "22222222-0000-4000-8000-000000000018",
+          "session_id": "11111111-0000-4000-8000-000000000001",
+          "parent_tool_use_id": null,
+          "message": {
+            "id": "msg_18",
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Refunds use `roundCents` too, with a test for a half-cent refund."
+              }
+            ]
+          }
+        },
+        {
+          "type": "user",
+          "uuid": "22222222-0000-4000-8000-000000000019",
+          "session_id": "11111111-0000-4000-8000-000000000001",
+          "parent_tool_use_id": null,
+          "message": {
+            "role": "user",
+            "content": "Run the tests."
+          }
+        },
+        {
+          "type": "assistant",
+          "uuid": "22222222-0000-4000-8000-000000000030",
+          "session_id": "11111111-0000-4000-8000-000000000001",
+          "parent_tool_use_id": null,
+          "message": {
+            "id": "msg_30",
+            "role": "assistant",
+            "content": [
+              {
+                "type": "tool_use",
+                "id": "toolu_23",
+                "name": "Bash",
+                "input": {
+                  "command": "npm test -- refund total",
+                  "description": "Run the rounding tests"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "type": "user",
+          "uuid": "22222222-0000-4000-8000-000000000031",
+          "session_id": "11111111-0000-4000-8000-000000000001",
+          "parent_tool_use_id": null,
+          "message": {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "toolu_23",
+                "content": "24 passed"
+              }
+            ]
+          }
+        },
+        {
+          "type": "assistant",
+          "uuid": "22222222-0000-4000-8000-000000000032",
+          "session_id": "11111111-0000-4000-8000-000000000001",
+          "parent_tool_use_id": null,
+          "message": {
+            "id": "msg_32",
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "All 24 rounding tests pass, refunds included."
+              }
+            ]
+          }
+        }
+      ],
+      "earlier": "22222222-0000-4000-8000-000000000011"
+    }
+  ],
+  "older": [
+    {
+      "type": "system",
+      "subtype": "compact_boundary",
+      "uuid": "22222222-0000-4000-8000-000000000001",
+      "session_id": "11111111-0000-4000-8000-000000000001",
+      "timestamp": "@now-93600000",
+      "compact_metadata": {
+        "trigger": "auto",
+        "pre_tokens": 351020
+      }
+    },
+    {
+      "type": "user",
+      "uuid": "22222222-0000-4000-8000-000000000002",
+      "session_id": "11111111-0000-4000-8000-000000000001",
+      "parent_tool_use_id": null,
+      "message": {
+        "role": "user",
+        "content": "The invoice total is a cent off for some orders. Find out why and fix it."
+      }
+    },
+    {
+      "type": "assistant",
+      "uuid": "22222222-0000-4000-8000-000000000003",
+      "session_id": "11111111-0000-4000-8000-000000000001",
+      "parent_tool_use_id": null,
+      "message": {
+        "id": "msg_3",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_1",
+            "name": "Read",
+            "input": {
+              "file_path": "/work/orders/src/total.ts"
+            }
+          },
+          {
+            "type": "tool_use",
+            "id": "toolu_2",
+            "name": "Grep",
+            "input": {
+              "pattern": "toFixed"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "user",
+      "uuid": "22222222-0000-4000-8000-000000000004",
+      "session_id": "11111111-0000-4000-8000-000000000001",
+      "parent_tool_use_id": null,
+      "message": {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_1",
+            "content": "export function total() {}"
+          }
+        ]
+      }
+    },
+    {
+      "type": "user",
+      "uuid": "22222222-0000-4000-8000-000000000005",
+      "session_id": "11111111-0000-4000-8000-000000000001",
+      "parent_tool_use_id": null,
+      "message": {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_2",
+            "content": "src/total.ts:12"
+          }
+        ]
+      }
+    },
+    {
+      "type": "assistant",
+      "uuid": "22222222-0000-4000-8000-000000000006",
+      "session_id": "11111111-0000-4000-8000-000000000001",
+      "parent_tool_use_id": null,
+      "message": {
+        "id": "msg_6",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "Each line is rounded for display but the total adds the unrounded amounts, so three half-cent lines drift by a cent."
+          }
+        ]
+      }
+    },
+    {
+      "type": "assistant",
+      "uuid": "22222222-0000-4000-8000-000000000007",
+      "session_id": "11111111-0000-4000-8000-000000000001",
+      "parent_tool_use_id": null,
+      "message": {
+        "id": "msg_7",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_3",
+            "name": "Edit",
+            "input": {
+              "file_path": "/work/orders/src/total.ts",
+              "old_string": "return lines.reduce((sum, line) => sum + line.amount, 0);",
+              "new_string": "return lines.reduce((sum, line) => sum + roundCents(line.amount), 0);"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "user",
+      "uuid": "22222222-0000-4000-8000-000000000008",
+      "session_id": "11111111-0000-4000-8000-000000000001",
+      "parent_tool_use_id": null,
+      "message": {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "toolu_3",
+            "content": "ok"
+          }
+        ]
+      }
+    },
+    {
+      "type": "assistant",
+      "uuid": "22222222-0000-4000-8000-000000000010",
+      "session_id": "11111111-0000-4000-8000-000000000001",
+      "parent_tool_use_id": null,
+      "message": {
+        "id": "msg_10",
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "Rounding now happens once per invoice line, so the total always matches the sum of its lines."
+          }
+        ]
+      }
+    }
+  ]
+}

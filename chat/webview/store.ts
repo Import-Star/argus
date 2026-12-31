@@ -4,7 +4,7 @@ import type { CardInfo, ChangeScope, ChatGroup, ChatMeta, FileChange, FileDiff, 
 
 import type { CodeColors } from "../../src/chat/themeColors";
 import { noteArrival } from "./backgroundTasks";
-import { EMPTY_REVIEW, type ReviewState } from "./review";
+import { EMPTY_REVIEW, shiftBatches, type ReviewState } from "./review";
 import { rewindMessages } from "./rewind";
 
 // Where the chat sends its messages: VS Code's webview API in Argus, a server connection in a web app.
@@ -47,6 +47,8 @@ export interface SessionState {
   // Set only on a project conversation.
   overview?: ProjectOverview;
   messages: SDKMessage[];
+  // Older messages the host can still load.
+  earlier?: { before: string; loading?: boolean; error?: string };
   permissions: PermissionRequest[];
   // A project conversation's: the prompts its threads wait on.
   threadPrompts: ThreadPrompt[];
@@ -110,6 +112,14 @@ export function setUi(sessionId: string, patch: Partial<SessionUi>): void {
   updateSession(sessionId, (session) => ({ ...session, ui: { ...session.ui, ...patch } }));
 }
 
+export function loadEarlier(sessionId: string): void {
+  const earlier = state.sessions[sessionId]?.earlier;
+  if (earlier && !earlier.loading) {
+    updateSession(sessionId, (session) => ({ ...session, earlier: { before: earlier.before, loading: true } }));
+    post({ type: "earlier", sessionId, before: earlier.before });
+  }
+}
+
 export function updateReview(sessionId: string, update: (review: ReviewState) => ReviewState): void {
   updateSession(sessionId, (session) => ({ ...session, review: update(session.review) }));
 }
@@ -145,7 +155,22 @@ export function dispatch(message: HostMessage): void {
       updateSession(message.sessionId, (session) => ({ ...session, overview: message.overview }));
       return;
     case "history":
-      updateSession(message.sessionId, (session) => ({ ...session, messages: message.messages }));
+      updateSession(message.sessionId, (session) => ({ ...session, messages: message.messages, earlier: message.earlier ? { before: message.earlier } : undefined }));
+      return;
+    case "earlier":
+      updateSession(message.sessionId, (session) => {
+        // The chat was reloaded while this was on its way.
+        if (session.earlier?.before !== message.before) {
+          return session;
+        }
+        if (message.error) {
+          return { ...session, earlier: { before: message.before, error: message.error } };
+        }
+        // Messages a compaction kept are on both sides of it.
+        const loaded = new Set(session.messages.map((entry) => entry.uuid));
+        const older = message.messages.filter((entry) => !entry.uuid || !loaded.has(entry.uuid));
+        return { ...session, messages: [...older, ...session.messages], review: shiftBatches(session.review, older.length), earlier: message.earlier ? { before: message.earlier } : undefined };
+      });
       return;
     case "sdk":
       noteArrival(message.message);

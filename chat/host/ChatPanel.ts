@@ -2,11 +2,12 @@ import { randomBytes } from "crypto";
 import * as path from "path";
 import * as vscode from "vscode";
 import { keepAwakeMode } from "../../src/services/keepAwakeMode";
-import type { HostMessage, WebviewMessage } from "../../src/chat/protocol";
+import type { HostMessage, SDKMessage, WebviewMessage } from "../../src/chat/protocol";
 import type { ChatManager } from "./ChatManager";
 import type { ChatSession } from "./ChatSession";
 import { parseLocalCommand } from "../../src/chat/localCommands";
 import { shellCommand } from "../../src/chat/conversationText";
+import { earlierCursor } from "./compaction";
 import { rewind } from "./history";
 import { runLocalCommand } from "./localCommands";
 import { pathSuggestions } from "./shell";
@@ -204,7 +205,8 @@ export class ChatPanel implements vscode.Disposable {
         this.post({ type: "card", card });
       }
       this.postOverview(id);
-      this.post({ type: "history", sessionId: id, messages: await session.history() });
+      const messages = await session.history();
+      this.post({ type: "history", sessionId: id, messages, earlier: earlierCursor(messages) });
       for (const request of session.pendingRequests()) {
         this.post({ type: "permission", sessionId: id, request });
       }
@@ -381,6 +383,14 @@ export class ChatPanel implements vscode.Disposable {
         case "sendComments":
           session.send(commentsPrompt(message.comments, session.meta.cwd));
           return;
+        case "earlier": {
+          const reply = { type: "earlier" as const, sessionId: session.sessionId, before: message.before };
+          await session.earlierHistory(message.before).then(
+            (result) => this.post({ ...reply, messages: result.messages as SDKMessage[], earlier: result.earlier }),
+            (error) => this.post({ ...reply, messages: [], error: error instanceof Error ? error.message : String(error) })
+          );
+          return;
+        }
         case "taskOutput":
           this.post({ type: "taskOutput", sessionId: session.sessionId, taskId: message.taskId, output: (await shellTaskOutput(session, message.taskId)) ?? (await taskOutput(session, message.taskId)) });
           return;
