@@ -1145,6 +1145,8 @@ export class AppWindow {
     }
     if (message.name === "explorer.watch") {
       this.explorer.watch(Array.isArray(message.params?.dirs) ? message.params.dirs.map(String) : []);
+      // macOS can drop the event of a file saved just before a watcher is added, so look at the settings files again.
+      this.settingsChanged();
       return;
     }
     if (message.name === "explorer.create") {
