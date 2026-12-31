@@ -540,15 +540,6 @@
       }
     },
 
-    statusLine() {
-      const { esc, elapsed } = this.ctx;
-      const items = this.items();
-      const count = (column) => items.filter((item) => item.column === column).length;
-      const waiting = items.filter((item) => item.column === "needs-you");
-      const oldest = waiting.length ? Math.min(...waiting.map((item) => item.since)) : undefined;
-      return `<div class="statusline mono"><span><span class="n">${count("needs-you")}</span> need you</span><span>${count("working")} working</span><span>${count("pr-open")} PR open</span><span>${count("idle")} idle</span>${oldest ? `<span class="right">oldest wait ${esc(elapsed(oldest))}</span>` : ""}</div>`;
-    },
-
     render() {
       const { esc } = this.ctx;
       const focused = document.activeElement && document.activeElement.id && this.root.contains(document.activeElement)
@@ -568,7 +559,6 @@
         ${this.state.tracking ? `<div class="tracking-notice" role="status"><span>⚠ ${esc(this.state.tracking)}</span><button id="set-up-tracking" class="primary">Set Up Session Tracking</button></div>` : ""}
         ${this.state.handover ? `<div class="tracking-notice" role="status"><span>⚠ ${esc(HANDOVER_NOTICES[this.state.handover])}</span><button id="restart-chats" class="primary">Restart Chats Now</button></div>` : ""}
         ${this.bulkBar()}
-        ${this.statusLine()}
         ${this.renderBoard()}
         <footer class="keys"><kbd>/</kbd>search <kbd>j</kbd><kbd>k</kbd>move <kbd>↵</kbd>open <kbd>e</kbd>archive <kbd>x</kbd>select <kbd>${isMac ? "⌘" : "ctrl"}</kbd>+click multi-select <kbd>shift</kbd>+click range <kbd>esc</kbd>clear selection <kbd>n</kbd>new chat <kbd>g</kbd>group by repo${this.hasProjects() ? " <kbd>p</kbd>group by project" : ""}</footer>
       `;
