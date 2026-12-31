@@ -1,0 +1,1 @@
+- Fix a project thread losing the title `start_thread` gave it to one Claude Code generated.

@@ -40,6 +40,8 @@ It is a local copy of Claude Code's cloud Projects, so a chat on this machine ca
   with three extra tools: `start_thread` starts a chat in one of the project's folders with a first message,
   `list_threads` shows each thread's state and last message, and `message_thread` sends a thread a message. Ask it to
   take a task and it starts a thread for it. These tools run without asking, and only this chat has them.
+- A thread keeps the title `start_thread` gave it: Claude Code's generated title doesn't replace it. Rename the thread
+  on its card, or with `/rename` in the thread.
 - The conversation also has `update_setup`, to add folders to the project and replace its instructions. Every call
   shows a **Setup recommendations** card in the chat, whatever the chat's permission mode: each change is ticked, untick
   the ones you don't want, then **Update setup** applies the rest, or **Dismiss** applies none. A folder that doesn't

@@ -81,7 +81,7 @@ describe("thread worktrees", () => {
     writeProject(project, root);
     const opened: OpenOptions[] = [];
     const host: ThreadHost = { live: () => undefined, open: (options) => (opened.push(options), { meta: { status: "idle" }, send: () => {}, syncName: () => {} }) };
-    const tools = projectThreads({ claudePath: "claude", env: {} } as unknown as OpenOptions, host, () => project, root);
+    const tools = projectThreads({ claudePath: "claude", env: {} } as unknown as OpenOptions, host, () => project, path.join(root, "sessions"), root);
     assert.match(await tools.start({ title: "Fix it", prompt: "go" }), /on branch argus\/fix-it/);
     assert.equal(opened[0].cwd, path.join(folder, ".claude", "worktrees", "fix-it"));
     await tools.message(listThreads(project.id, root)[0], "more");
@@ -96,7 +96,7 @@ describe("thread worktrees", () => {
     project.worktrees = true;
     writeProject(project, root);
     const host: ThreadHost = { live: () => undefined, open: () => { throw new Error("boom"); } };
-    const tools = projectThreads({ claudePath: "claude", env: {} } as unknown as OpenOptions, host, () => project, root);
+    const tools = projectThreads({ claudePath: "claude", env: {} } as unknown as OpenOptions, host, () => project, path.join(root, "sessions"), root);
     await assert.rejects(tools.start({ title: "Fix it", prompt: "go" }), /boom/);
     assert.ok(!fs.existsSync(path.join(folder, ".claude", "worktrees", "fix-it")));
     assert.equal(execFileSync("git", ["branch", "--list", "argus/fix-it"], { cwd: folder }).toString(), "");

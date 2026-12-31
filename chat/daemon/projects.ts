@@ -1,11 +1,13 @@
 import { randomUUID } from "crypto";
 import * as fs from "fs";
+import * as path from "path";
 import { getSessionInfo, getSessionMessages, type SDKMessageOrigin } from "@anthropic-ai/claude-agent-sdk";
 import type { OpenOptions } from "../../src/chat/daemonProtocol.ts";
 import { threadReportText, type ChatMeta, type EffortLevel, type PermissionMode, type PermissionRequest, type ThreadPrompt } from "../../src/chat/protocol.ts";
 import { addThread, listThreads, readProject, readThread, removeThread, threadSetup, writeInstructions, writeProject, type ArgusProject } from "../../src/services/argusProjects.ts";
 import { textOf } from "../../src/chat/conversationText.ts";
 import { readClaudeSettings } from "../../src/services/claudeSettings.ts";
+import { writeChats } from "../../src/services/importChats.ts";
 import { pathKey } from "../../src/services/paths.ts";
 import { createThreadWorktree, removeThreadWorktree } from "../../src/services/threadWorktree.ts";
 
@@ -149,7 +151,7 @@ export function applySetup(projectId: string, change: SetupChange, root?: string
   return done.length > 0 ? done.join("\n") : "The user didn't pick any of the changes, so nothing changed.";
 }
 
-export function projectThreads(base: OpenOptions, host: ThreadHost, project: () => ArgusProject | undefined, root?: string) {
+export function projectThreads(base: OpenOptions, host: ThreadHost, project: () => ArgusProject | undefined, sessionsDir: string, root?: string) {
   const current = (): ArgusProject => {
     const found = project();
     if (!found) {
@@ -167,6 +169,12 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
       return { error: folders.length > 0 ? `${requested ?? "No folder"} is not one of the project's folders: ${folders.join(", ")}.` : "The project has no folders, so a thread has nowhere to run. Ask the user to add one." };
     }
     return fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory() ? { folder } : { error: `No folder at ${folder}.` };
+  };
+
+  // Saved before claude starts, so the hook adds to this record and keeps the title over Claude's own.
+  const saveTitle = (sessionId: string, cwd: string, title: string): void => {
+    const now = Date.now();
+    writeChats([{ sessionId, cwd: fs.realpathSync(cwd), startedAt: now, updatedAt: now, stateSince: now, state: "idle", title, titleSource: "thread", titled: true, prs: [] }], sessionsDir);
   };
 
   return {
@@ -195,11 +203,16 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
       const sessionId = randomUUID();
       const { model, effort, permissionMode } = threadSetup(project, { model: request.model, effort: request.effort }, claude);
       addThread(id, sessionId, { title: request.title, cwd: folder, model, effort }, root);
+      const title = request.title.replace(/\s+/g, " ").trim().slice(0, 120);
       let session: ThreadSession;
       try {
+        if (title) {
+          saveTitle(sessionId, folder, title);
+        }
         session = open(sessionId, folder, false, { title: request.title, model, effort, permissionMode });
       } catch (error) {
         removeThread(id, sessionId, root);
+        fs.rmSync(path.join(sessionsDir, `${sessionId}.json`), { force: true });
         if (created && "path" in created) {
           await removeThreadWorktree(found.folder, created);
         }

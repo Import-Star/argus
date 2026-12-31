@@ -32,8 +32,9 @@ export interface SessionRecord {
   lastPromptAt?: number;
   state: SessionState;
   title?: string;
-  // "user" once set by /rename or a board rename, so the hook stops replacing it with Claude's title.
-  titleSource?: "user";
+  // Set when Claude's own title must not replace this one: "user" after a rename on the board, "thread" for a title
+  // from a project's start_thread, which /rename can still change.
+  titleSource?: "user" | "thread";
   // True once the title comes from Claude or the user, not the first prompt Argus shows until then.
   titled?: boolean;
   lastPrompt?: string;
