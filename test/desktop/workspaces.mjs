@@ -17,6 +17,7 @@ sandbox.expectDaemon = false;
 await sandbox.run(async ({ userData, work, work2, tmp }) => {
   const work3 = path.join(tmp, "work3");
   fs.mkdirSync(work3, { recursive: true });
+  fs.mkdirSync(path.join(work, "nested"));
   const notes = path.join(work, "notes.txt");
   fs.writeFileSync(notes, "remember the milk\n");
   const wsFile = path.join(tmp, "team.code-workspace");
@@ -178,6 +179,25 @@ await sandbox.run(async ({ userData, work, work2, tmp }) => {
   await wait("two folders", async () => (await info()).folders.length === 2);
   await treeHas(first, other);
   console.log("folders added and removed in the file show up in the window");
+
+  // An edit whose watcher event never came is picked up when the watched folders change (macOS can drop events then).
+  await sandbox.app.evaluate(() => {
+    const fs = process.mainModule.require("node:fs");
+    globalThis.__watch = fs.watch;
+    fs.watch = () => ({ on() {}, close() {} });
+  });
+  fs.writeFileSync(wsFile, JSON.stringify({ folders: [{ path: "work" }], settings: {} }));
+  await wait("one folder, with watchers that say nothing from now on", async () => (await info()).folders.length === 1);
+  await first.waitForTimeout(500);
+  fs.writeFileSync(wsFile, JSON.stringify({ folders: [{ path: "work" }, { path: "work2" }], settings: {} }));
+  await first.waitForTimeout(500);
+  assert.equal((await info()).folders.length, 1, "the silent watchers still reported the edit");
+  await sandbox.app.evaluate(() => {
+    process.mainModule.require("node:fs").watch = globalThis.__watch;
+  });
+  await first.locator('[data-explorer-name="nested"]').click();
+  await wait("the missed edit", async () => (await info()).folders.length === 2);
+  console.log("an edit the watchers missed is picked up when the watched folders change");
 
   // ---- Close Workspace, then the recent list ------------------------------------------------------------------------
   await stub({});
