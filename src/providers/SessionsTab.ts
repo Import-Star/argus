@@ -50,6 +50,7 @@ export function createSessionsTab(
   tracking: TrackingMonitor,
   projectOf: (sessionId: string) => string | undefined,
   board: () => Board<SessionCard>,
+  markRead: (sessionId: string) => void,
   unclaimed: <T extends SessionCard>(cards: readonly T[]) => T[],
   onDidChangeClaims: vscode.Event<void>
 ): { tab: ArgusTab; attach(handle: TabHandle): void; disposables: vscode.Disposable[] } {
@@ -123,7 +124,7 @@ export function createSessionsTab(
           await sessions.refreshPrs(true);
           return;
         case "markSessionRead":
-          sessions.markRead(msg.sessionId);
+          markRead(msg.sessionId);
           return;
         case "renameSession":
           await renameSessionPrompt(sessions, msg.sessionId);

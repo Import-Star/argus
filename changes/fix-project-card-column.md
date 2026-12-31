@@ -1,0 +1,4 @@
+- Show a project under Working while one of its threads has a background command, Monitor or agent running, and under Scheduled while one waits on a wakeup or cron job, instead of Idle. `list_threads` tells such a thread from an idle one too.
+- Dismiss a project's interrupted threads with **mark read** on its card, or one by opening it. The project leaves Needs you and the thread still says **interrupted** in the Overview pane. A thread waiting on a permission or question still needs you.
+- Name the waiting thread on a project's card while the conversation has an unread reply, a permission prompt or question before an interrupted thread, and show a prompt whose process died as interrupted.
+- Fix Argus stopping a chat no window has open as it starts to read the result of a background command, agent or workflow, which left it interrupted.

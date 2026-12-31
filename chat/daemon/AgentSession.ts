@@ -103,6 +103,7 @@ class InputQueue implements AsyncIterable<SDKUserMessage> {
 
 const FIVE_MINUTES = 5 * 60_000;
 const ONE_HOUR = 60 * 60_000;
+const RESULT_TURN_MS = 5_000;
 
 function parseTtl(value: unknown): number | undefined {
   return value === "5m" ? FIVE_MINUTES : value === "1h" ? ONE_HOUR : undefined;
@@ -157,6 +158,8 @@ export class AgentSession {
   private q?: Query;
   private sentName?: string;
   private backgroundTasks = 0;
+  // Runs from a background task's end until the CLI starts the turn that reads its result, or a few seconds if none comes.
+  private resultDue?: NodeJS.Timeout;
   public lastMessage?: string;
   // Whether the turn now running was started by the project conversation, and the last top-level text it wrote.
   public reportTurn = false;
@@ -237,6 +240,7 @@ export class AgentSession {
       return;
     }
     this.backgroundTasks = 0;
+    this.clearResultDue();
     this.openTurns = 0;
     this.processStartedAt = Date.now();
     // A chat killed during its first turn has a transcript but no result yet; starting it as new fails "already in use".
@@ -789,6 +793,9 @@ export class AgentSession {
       this.lastMessage = text || this.lastMessage;
       this.turnReply = text || this.turnReply;
     } else if (message.type === "system" && message.subtype === "init") {
+      // Every turn starts with one. The CLI doesn't announce "running" again for a turn that reads a sub-agent's result.
+      this.clearResultDue();
+      this.setStatus(this.pending.size > 0 ? "needs-you" : "working");
       this.update({ model: this.modelValue(message.model), permissionMode: message.permissionMode });
     } else if (message.type === "system" && message.subtype === "compact_boundary") {
       // The saved line has the time; the live message doesn't.
@@ -796,7 +803,7 @@ export class AgentSession {
     } else if (message.type === "system" && message.subtype === "commands_changed") {
       this.setCommands(message.commands);
     } else if (message.type === "system" && message.subtype === "background_tasks_changed") {
-      this.backgroundTasks = message.tasks.filter((task) => !task.ambient).length;
+      this.setBackgroundTasks(message.tasks.filter((task) => !task.ambient).length);
     } else if (message.type === "system" && message.subtype === "session_state_changed") {
       const status: ChatStatus = message.state === "running" ? "working" : message.state === "requires_action" ? "needs-you" : "idle";
       this.setStatus(this.pending.size > 0 ? "needs-you" : status);
@@ -820,6 +827,22 @@ export class AgentSession {
         void this.loadMcpIssues(this.q);
       }
     }
+  }
+
+  private setBackgroundTasks(count: number): void {
+    if (count === 0 && this.backgroundTasks > 0) {
+      this.clearResultDue();
+      this.resultDue = setTimeout(() => {
+        this.resultDue = undefined;
+        this.update({});
+      }, RESULT_TURN_MS).unref();
+    }
+    this.backgroundTasks = count;
+  }
+
+  private clearResultDue(): void {
+    clearTimeout(this.resultDue);
+    this.resultDue = undefined;
   }
 
   // The CLI reports a failed sign-in as a synthetic assistant message. Any real reply means it works again, e.g. after
@@ -971,7 +994,7 @@ export class AgentSession {
   // Background agents live in the CLI process, so stopping it while one runs kills the agent.
   public get stoppable(): boolean {
     const { status } = this.meta;
-    return status === "ended" || status === "error" || (status === "idle" && this.backgroundTasks === 0);
+    return status === "ended" || status === "error" || (status === "idle" && this.backgroundTasks === 0 && !this.resultDue);
   }
 
   private setStatus(status: ChatStatus): void {

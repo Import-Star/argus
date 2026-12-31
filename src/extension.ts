@@ -122,7 +122,7 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   const projectsTab = createProjectsTab(context.extensionUri, sessions, archiveCleanup, chips, chat);
   // Sessions a plugin claims leave the lists, but still count as needing you.
   const unclaimed = <T extends SessionCard>(cards: readonly T[]) => claims.unclaimed(cards);
-  const sessionsTab = createSessionsTab(context.extensionUri, sessions, chips, archiveCleanup, chat, tracking, projectsTab.projectOf, projectsTab.board, unclaimed, claims.onDidRefresh);
+  const sessionsTab = createSessionsTab(context.extensionUri, sessions, chips, archiveCleanup, chat, tracking, projectsTab.projectOf, projectsTab.board, projectsTab.markRead, unclaimed, claims.onDidRefresh);
   const sessionsTabHandle = api.registerTab(sessionsTab.tab);
   sessionsTab.attach(sessionsTabHandle);
 
@@ -249,7 +249,7 @@ export function activate(context: vscode.ExtensionContext): ArgusApi {
   register("argus.sessions.markRead", (arg) => {
     const card = cardOf(arg);
     if (card) {
-      sessions.markRead(card.record.sessionId);
+      projectsTab.markRead(card.record.sessionId);
     }
   });
   register("argus.sessions.archive", async (arg) => {

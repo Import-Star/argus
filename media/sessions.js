@@ -193,7 +193,7 @@
 
     readCard(sessionId) {
       for (const card of this.membersOf(sessionId)) {
-        if (isUnread(card)) this.ctx.post({ type: "markSessionRead", sessionId: card.record.sessionId });
+        if (card.canMarkRead) this.ctx.post({ type: "markSessionRead", sessionId: card.record.sessionId });
       }
     },
 
@@ -324,7 +324,7 @@
     glyphFor(card) {
       if (card.waitingThread ? card.waitingThread.state === "interrupted" : card.interrupted) return `<span class="glyph dot">⏸</span>`;
       if (card.column === "working") return `<span class="glyph spin">✻</span>`;
-      if (card.column === "needs-you") return isUnread(card) ? `<span class="glyph ok">✓</span>` : `<span class="glyph dot">⏺</span>`;
+      if (card.column === "needs-you") return card.canMarkRead && !card.waitingThread ? `<span class="glyph ok">✓</span>` : `<span class="glyph dot">⏺</span>`;
       return `<span class="glyph">○</span>`;
     },
 
@@ -415,7 +415,7 @@
         ),
         ...item.members.flatMap((member) => member.chips.map((chip, index) => `<button class="chip" data-action="chip" data-session-id="${esc(member.record.sessionId)}" data-index="${index}" title="${esc(chip.tooltip || chip.text)}">${esc(chip.text)}</button>`))
       ].join("");
-      const unread = item.members.some(isUnread);
+      const unread = item.members.some((member) => member.canMarkRead);
       const actions = [
         unread ? `<button data-action="read-session" data-session-id="${id}">mark read</button>` : "",
         item.members.every((member) => member.archivedManually)
@@ -722,11 +722,6 @@
       lanes.set(item.lane, lane);
     }
     return [...lanes.values()].sort((a, b) => a.rank - b.rank || b.latest - a.latest);
-  }
-
-  // A project conversation here for its thread has no unread reply of its own.
-  function isUnread(card) {
-    return card.column === "needs-you" && card.record.state === "done" && !card.waitingThread;
   }
 
   function latestOf(card) {

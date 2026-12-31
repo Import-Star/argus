@@ -9,6 +9,7 @@ import { textOf } from "../../src/chat/conversationText.ts";
 import { readClaudeSettings } from "../../src/services/claudeSettings.ts";
 import { writeChats } from "../../src/services/importChats.ts";
 import { pathKey } from "../../src/services/paths.ts";
+import type { SessionRecord } from "../../src/types.ts";
 import { createThreadWorktree, removeThreadWorktree } from "../../src/services/threadWorktree.ts";
 
 export interface StartThreadRequest {
@@ -23,6 +24,8 @@ export interface StartThreadRequest {
 export interface ThreadSession {
   meta: Pick<ChatMeta, "status" | "title">;
   lastMessage?: string;
+  runningBackgroundTasks?: number;
+  sessionCrons?: unknown[];
   send(prompt: string, images?: { mediaType: string; data: string }[], origin?: SDKMessageOrigin, report?: boolean): void;
   syncName(name: string): void;
 }
@@ -37,6 +40,21 @@ export interface ThreadHost {
 export const PROJECT_TOOLS = new Set(["start_thread", "list_threads", "message_thread", "update_setup"].map((name) => `mcp__argus__${name}`));
 
 const STATES: Record<string, string> = { working: "working", "needs-you": "waiting on you", idle: "idle", starting: "working", ended: "stopped", error: "stopped" };
+
+// A thread's state for list_threads, in step with threadColumn in projectThreads.ts.
+function threadState(session: ThreadSession | undefined, record: Partial<SessionRecord> | undefined): string {
+  const state = session && (STATES[session.meta.status] ?? session.meta.status);
+  if (state && state !== "idle") {
+    return state;
+  }
+  if (record && (record.interruptedAt !== undefined || record.state === "working" || record.state === "permission" || record.state === "question")) {
+    return session ? "interrupted" : "interrupted, not running";
+  }
+  if (!session) {
+    return "not running";
+  }
+  return session.runningBackgroundTasks ? "working in the background" : session.sessionCrons?.length ? "scheduled to run again" : "idle";
+}
 
 function lastReply(messages: unknown[]): string | undefined {
   for (const message of [...messages].reverse()) {
@@ -177,6 +195,15 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
     writeChats([{ sessionId, cwd: fs.realpathSync(cwd), startedAt: now, updatedAt: now, stateSince: now, state: "idle", title, titleSource: "thread", titled: true, prs: [] }], sessionsDir);
   };
 
+  const readRecord = (sessionId: string): Partial<SessionRecord> | undefined => {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(sessionsDir, `${sessionId}.json`), "utf8")) as Partial<SessionRecord>;
+    } catch {
+      // The thread hasn't started yet, or session tracking is off.
+      return undefined;
+    }
+  };
+
   return {
     async start(request: StartThreadRequest): Promise<string> {
       const project = current();
@@ -232,7 +259,7 @@ export function projectThreads(base: OpenOptions, host: ThreadHost, project: () 
           const cwd = thread?.cwd ?? folders[0];
           const last = session?.lastMessage ?? (cwd ? lastReply(await getSessionMessages(sessionId, { dir: cwd }).catch(() => [])) : undefined);
           const title = session?.meta.title ?? thread?.title ?? (cwd ? (await getSessionInfo(sessionId, { dir: cwd }).catch(() => undefined))?.summary : undefined);
-          return `- ${sessionId} "${title ?? "Untitled"}" (${session ? (STATES[session.meta.status] ?? session.meta.status) : "not running"}): ${last?.trim().slice(0, 500) ?? "no message yet"}`;
+          return `- ${sessionId} "${title ?? "Untitled"}" (${threadState(session, readRecord(sessionId))}): ${last?.trim().slice(0, 500) ?? "no message yet"}`;
         })
       );
       return rows.length > 0 ? rows.join("\n") : "No threads yet.";

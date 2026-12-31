@@ -150,7 +150,8 @@ it runs on VS Code's own Node, so there's nothing to install. Closing or reloadi
 a reply that's still running finishes, and reopening the chat (or the restored tab after a reload) shows it. The
 same chat open in two windows shares one Claude process, and either window can answer its permission prompts.
 Archiving a chat stops it at once in every window. A chat that no window has open stops after it has been idle for
-`argus.chat.backgroundIdleMinutes`.
+`argus.chat.backgroundIdleMinutes`. One with a background command, agent or workflow running isn't idle, nor is one
+reading the result.
 
 Windows talk to the process over a local socket only: `~/.claude/argus/chat.sock` on macOS and Linux, a named pipe on
 Windows. Each connection must send a random token from `~/.claude/argus/chat-daemon.json`, which only your user can

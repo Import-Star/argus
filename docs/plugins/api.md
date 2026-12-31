@@ -71,6 +71,10 @@ export interface SessionRecord {
   chat?: boolean;
   // When the main agent last wrote or edited a file, or opened a PR. At or after lastPromptAt: this turn made something.
   producedAt?: number;
+  // When the turn that was cut short began. Set when its session starts again, until it runs another turn.
+  interruptedAt?: number;
+  // When the user dismissed this project thread's interruption. A later prompt or state change makes it out of date.
+  interruptDismissedAt?: number;
   endReason?: string;
   // Sub-agents running right now, agent id to agent type. Cleared when the session restarts or ends.
   subagents?: Record<string, string>;

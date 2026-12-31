@@ -31,6 +31,7 @@ export function createProjectsTab(
   overviewFor(sessionId: string): ProjectOverview | undefined;
   onDidChangeOverview: vscode.Event<void>;
   setThreadArchived(sessionId: string, archived: boolean): Promise<void>;
+  markRead(sessionId: string): void;
   act(action: ProjectAction): Promise<void>;
   disposables: vscode.Disposable[];
 } {
@@ -71,6 +72,15 @@ export function createProjectsTab(
     } else {
       sessions.setArchived(sessionId, true);
     }
+  };
+
+  // The user's mark read action. Opening a conversation only calls sessions.markRead, so it leaves the threads alone.
+  const markRead = (sessionId: string): void => {
+    const member = index.membership.get(sessionId);
+    if (member?.role === "conversation") {
+      sessions.dismissInterrupted(index.projects.find((entry) => entry.project.id === member.project.id)?.threadIds ?? []);
+    }
+    sessions.markRead(sessionId);
   };
 
   const push = () => {
@@ -224,6 +234,7 @@ export function createProjectsTab(
     overviewFor,
     onDidChangeOverview: overviewChanged.event,
     setThreadArchived,
+    markRead,
     act,
     disposables
   };
