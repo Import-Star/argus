@@ -25,7 +25,8 @@ running there warns you first, since two processes would write to one transcript
   that line. **Keep planning** sends the saved comments back with the plan.
 - The chat's details pane lists the latest plan under **Plan**, so you can reopen it after the approval request is
   gone (for example after a window reload).
-- A chat's name is sent to Claude Code with `/rename`, so `/resume` and other sessions show the same title.
+- A chat's title is also set as its Claude Code session name, so `/resume` and other sessions show the same title.
+  This needs Claude Code 2.1.280 or newer; older versions keep their own name.
 
 ## Working in a chat
 

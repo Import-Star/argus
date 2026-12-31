@@ -233,7 +233,8 @@ is `~/.claude/argus/chat-daemon.log`.
   Whether an agent has finished comes from Claude Code's files, so the list is still right after the chat reloads.
 - A workflow or background agent opens in a side pane with its phases and agents. Click an agent for its result and
   output; **Open conversation** shows its whole conversation the way the chat shows its own.
-- A chat's name is sent to Claude Code with `/rename`, so `/resume` and other sessions show the same title.
+- A chat's title is also set as its Claude Code session name, so `/resume` and other sessions show the same title.
+  This needs Claude Code 2.1.280 or newer; older versions keep their own name.
 - A chat whose tab you close keeps running until it has been idle for `argus.chat.backgroundIdleMinutes`, so other
   agents can message it and its timers keep firing. A reply that finishes after its tab closed shows in
   **Needs you**.
@@ -332,7 +333,7 @@ tick "Don't ask again", or any web page could start a chat.
 ## Plugins
 
 A plugin adds a tab to the Control Center, chips to session cards, items to Argus search, or extra steps when a
-session is archived.
+session is archived. It can also claim sessions for its own tab, which leaves them off the Sessions board.
 Plugins are folders in `~/.claude/argus/plugins` that Argus loads on startup; nothing is installed into VS Code.
 
 ### Installing one
