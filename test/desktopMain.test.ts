@@ -13,7 +13,7 @@ import { SecretStore } from "../desktop/main/secretStore.ts";
 import { parseJsonc, SettingsStore } from "../desktop/main/settingsStore.ts";
 import { bootstrapScript, injectBootstrap, serveShellRequest, serveWebviewRequest } from "../desktop/main/webviewProtocol.ts";
 import type { PanelEntry } from "../desktop/main/webviewProtocol.ts";
-import { themeVariables, THEME_VARIABLE_NAMES } from "../desktop/shared/theme.ts";
+import { defaultTheme, themeVariables, THEME_VARIABLE_NAMES } from "../desktop/shared/theme.ts";
 
 const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), "argus-main-test-"));
 // Objects made inside vm contexts have another realm's prototypes.
@@ -22,7 +22,7 @@ const root = path.resolve(import.meta.dirname, "..");
 
 describe("webview page", () => {
   const page = `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'"><title>x</title></head><body></body></html>`;
-  const options = { id: "panel-1", seq: 3, theme: "dark" as const };
+  const options = { id: "panel-1", seq: 3, theme: defaultTheme("dark") };
 
   it("puts the start-up script first in <head>, before the CSP meta", () => {
     const html = injectBootstrap(page, options);
@@ -97,7 +97,7 @@ describe("webview protocol", () => {
   fs.writeFileSync(path.join(media, "b b.css"), "body{}");
   fs.writeFileSync(path.join(secret, "key.txt"), "private");
   const entry: PanelEntry = { html: "<html><head></head><body>hi</body></html>", seq: 2, roots: [media] };
-  const lookup = { panel: (id: string) => (id === "panel-1" ? entry : undefined), theme: () => "light" as const };
+  const lookup = { panel: (id: string) => (id === "panel-1" ? entry : undefined), theme: () => defaultTheme("light") };
   // /file plus the file's URI path, as toWebviewUri builds it: that path starts with one slash on every system.
   const url = (file: string) => `argus-webview://panel-1/file/${encodeURIComponent(file.replace(/\\/g, "/").replace(/^\//, "")).replace(/%2F/g, "/")}`;
 

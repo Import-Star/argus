@@ -1,0 +1,2 @@
+- Argus Desktop has colour themes: **Argus Desktop: Change Theme...** previews and applies any of the 462 built-in themes to the whole app, terminals and editor included (`argus.desktop.theme`).
+- Argus Desktop: drag the edge of the sidebar to resize it; each window remembers the width.

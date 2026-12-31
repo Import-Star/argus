@@ -156,6 +156,20 @@ which folders are open are kept per folder or workspace and come back after a re
   opens a file or toggles a folder, **F2** renames, **Delete** deletes (Cmd+Backspace on macOS). The section's buttons: New File, New Folder, Refresh, Collapse All.
 - **Limit.** Deleting a file that is open in an editor tab does not close the tab; a renamed file's tab follows it unless it has unsaved changes.
 
+## Themes
+
+Argus Desktop follows the OS with Dark Modern or Light Modern. **Argus Desktop: Change Theme...** in the command
+palette offers 462 built-in colour themes, from
+[iTerm2-Color-Schemes](https://github.com/mbadolato/iTerm2-Color-Schemes): arrow through the list to preview one,
+Enter keeps it, Escape goes back. A theme colours the whole app: the board and chats, plugin pages, the editor and
+the terminals. Text is darkened or lightened where a theme's own colour would be hard to read on a panel; terminals
+use the theme's colours unchanged. It is saved as `argus.desktop.theme`; choose **System** to follow the OS again.
+
+## Sidebar
+
+Drag the sidebar's right edge to resize it (or focus the edge and use the arrow keys); double-click it for the default
+width. Each window remembers its width. **Ctrl/Cmd+B** hides and shows the sidebar.
+
 ## Terminal panel
 
 Terminals live in a panel under the editor area, like VS Code, not in the tab strip.

@@ -3,6 +3,37 @@
 // starts using a variable that isn't here.
 export type ThemeKind = "dark" | "light";
 
+export interface CodeColours {
+  keyword: string;
+  string: string;
+  number: string;
+  comment: string;
+  type: string;
+  fn: string;
+  prop: string;
+  heading: string;
+  link: string;
+  meta: string;
+}
+
+export interface Theme {
+  name: string;
+  kind: ThemeKind;
+  vars: Record<string, string>;
+  terminal: Record<string, string>;
+  code: CodeColours;
+}
+
+const DEFAULT_TERMINAL: Record<ThemeKind, Record<string, string>> = {
+  dark: { background: "#1f1f1f", foreground: "#cccccc", cursor: "#cccccc", cursorAccent: "#1f1f1f", selectionBackground: "#264f78" },
+  light: { background: "#ffffff", foreground: "#3b3b3b", cursor: "#3b3b3b", cursorAccent: "#ffffff", selectionBackground: "#add6ff" }
+};
+
+const DEFAULT_CODE: Record<ThemeKind, CodeColours> = {
+  dark: { keyword: "#569cd6", string: "#ce9178", number: "#b5cea8", comment: "#6a9955", type: "#4ec9b0", fn: "#dcdcaa", prop: "#9cdcfe", heading: "#569cd6", link: "#4daafc", meta: "#c586c0" },
+  light: { keyword: "#0000ff", string: "#a31515", number: "#098658", comment: "#008000", type: "#267f99", fn: "#795e26", prop: "#001080", heading: "#800000", link: "#005fb8", meta: "#af00db" }
+};
+
 const common: Record<string, string> = {
   "--vscode-font-family": '-apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Ubuntu, sans-serif',
   "--vscode-font-size": "13px",
@@ -114,3 +145,7 @@ export function themeVariables(kind: ThemeKind): Record<string, string> {
 }
 
 export const THEME_VARIABLE_NAMES = Object.keys(dark);
+
+export function defaultTheme(kind: ThemeKind): Theme {
+  return { name: "", kind, vars: themeVariables(kind), terminal: { ...DEFAULT_TERMINAL[kind] }, code: DEFAULT_CODE[kind] };
+}

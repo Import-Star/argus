@@ -3,8 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileForWebviewPath, isInsideRoots } from "../shim/webviewUri.ts";
-import { themeVariables } from "../shared/theme.ts";
-import type { ThemeKind } from "../shared/theme.ts";
+import type { Theme } from "../shared/theme.ts";
 
 export interface PanelEntry {
   html: string;
@@ -60,8 +59,8 @@ function safeJson(value: unknown): string {
 // shell's messages to the page as ordinary window "message" events, applies the theme, and tells the shell when
 // the page has loaded. Plain ES5-ish JavaScript: it is inserted before the page's own CSP <meta>, so it needs no
 // nonce.
-export function bootstrapScript(options: { id: string; seq: number; theme: ThemeKind; state?: unknown }): string {
-  const config = safeJson({ id: options.id, seq: options.seq, kind: options.theme, vars: themeVariables(options.theme), state: options.state });
+export function bootstrapScript(options: { id: string; seq: number; theme: Theme; state?: unknown }): string {
+  const config = safeJson({ id: options.id, seq: options.seq, kind: options.theme.kind, vars: options.theme.vars, state: options.state });
   return `(function () {
   var config = ${config};
   var parentWindow = window.parent;
@@ -144,7 +143,7 @@ export function bootstrapScript(options: { id: string; seq: number; theme: Theme
 
 // The script goes first inside <head>, before any <meta http-equiv="Content-Security-Policy">: a CSP given by a
 // <meta> only governs what comes after it.
-export function injectBootstrap(html: string, options: { id: string; seq: number; theme: ThemeKind; state?: unknown }): string {
+export function injectBootstrap(html: string, options: { id: string; seq: number; theme: Theme; state?: unknown }): string {
   const tag = `<script>${bootstrapScript(options)}</script>`;
   const head = /<head(\s[^>]*)?>/i.exec(html);
   if (head) {
@@ -161,7 +160,7 @@ export function injectBootstrap(html: string, options: { id: string; seq: number
 
 export interface PanelLookup {
   panel(id: string): PanelEntry | undefined;
-  theme(): ThemeKind;
+  theme(): Theme;
 }
 
 // url is the full request URL, for example argus-webview://panel-ab12/file/c%3A/x/media/a.js.

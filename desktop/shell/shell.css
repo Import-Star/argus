@@ -55,7 +55,11 @@ body {
 .icon-button:hover { background: var(--vscode-list-hoverBackground); }
 
 /* Sidebar */
-.sidebar { flex: none; width: 280px; display: flex; flex-direction: column; overflow-y: auto; background: var(--vscode-sideBar-background); border-right: 1px solid var(--vscode-panel-border); }
+.sidebar { flex: none; width: 280px; max-width: calc(100% - 320px); display: flex; flex-direction: column; overflow-y: auto; background: var(--vscode-sideBar-background); border-right: 1px solid var(--vscode-panel-border); }
+.sidebar-sash { flex: none; width: 6px; margin: 0 -3px; cursor: ew-resize; z-index: 2; }
+.sidebar-sash:hover, .sidebar-sash:focus-visible { background: var(--vscode-focusBorder); outline: none; }
+body.sidebar-dragging { cursor: ew-resize; user-select: none; }
+body.sidebar-dragging iframe { pointer-events: none; }
 .pane { display: flex; flex-direction: column; min-height: 0; }
 .pane-header { display: flex; align-items: center; gap: 6px; padding: 0 6px 0 12px; height: 35px; flex: none; text-transform: uppercase; font-size: 11px; font-weight: 600; }
 .pane-description { text-transform: none; font-weight: 400; color: var(--vscode-descriptionForeground); }

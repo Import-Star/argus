@@ -355,6 +355,7 @@ section of the sidebar shows the folders as a tree (lazy, live, with New File, R
 Open in Terminal in its right-click menu; `argus.desktop.explorer.exclude` hides `node_modules` and `.git` by default).
 **Ctrl+`** (View > Terminal, or the status bar button) shows a terminal panel under the editor, with a list of terminals, new,
 clear, kill and maximise buttons and a draggable height; Terminal > New Terminal is Ctrl+Shift+`.
+**Argus Desktop: Change Theme...** colours the whole app with any of the built-in themes (`argus.desktop.theme`).
 
 Install, update flow, data folders, settings import and troubleshooting are on the
 [Argus Desktop page](https://import-star.github.io/argus/desktop).

@@ -17,6 +17,12 @@
           "default": true,
           "description": "Check for a new version of Argus Desktop a minute after start and every few hours, and download it in the background. You are told when it is ready and choose when to restart; it is never installed while a chat is working unless you say so. Off: only Help > Check for Updates looks. Only an installed app updates itself."
         },
+        "argus.desktop.theme": {
+          "type": "string",
+          "default": "",
+          "scope": "application",
+          "markdownDescription": "Colour theme of the app, its terminals and editor: the name of a built-in theme, for example `Catppuccin Mocha`. Run **Argus Desktop: Change Theme** to pick one with a preview. Empty: Dark or Light Modern, as the OS is."
+        },
         "argus.desktop.terminal.shell": {
           "type": "string",
           "default": "",
@@ -151,6 +157,11 @@
       {
         "command": "argus.desktop.showWelcome",
         "title": "Welcome",
+        "category": "Argus Desktop"
+      },
+      {
+        "command": "argus.desktop.selectTheme",
+        "title": "Change Theme...",
         "category": "Argus Desktop"
       }
     ]
